@@ -28,7 +28,8 @@ namespace Subtitle
                 typeof(SubtitlePatch),
                 typeof(SubtitlePatch.Subtitle_PlayDirectPatch),
                 typeof(LabRadioPatch),
-                typeof(BattleUIScreenPatches)
+                typeof(BattleUIScreenPatches),
+                typeof(VoiceDebugInputPatch)
             };
             foreach (var patch in patches)
             {

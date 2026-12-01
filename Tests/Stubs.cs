@@ -6,7 +6,11 @@ namespace UnityEngine
     public class AudioClip { public string name; public float length = 1; }
     public struct Color { public static Color white => new Color(); }
     public static class ColorUtility { public static string ToHtmlStringRGB(Color c) => "FFFFFF"; }
-    public static class Random { public static int Range(int min, int max) => min; }
+    public static class Random
+    {
+        public static int Calls;
+        public static int Range(int min, int max) => min + Calls++ % (max - min);
+    }
     public static class Debug
     {
         public static void Log(object s) { }
@@ -32,6 +36,10 @@ namespace BepInEx.Logging
         public void LogWarning(object s) { }
     }
     public static class Logger { public static ManualLogSource CreateLogSource(string s) => new ManualLogSource(); }
+}
+namespace BepInEx
+{
+    public static class Paths { public static string ConfigPath; }
 }
 namespace Subtitle.Config
 {
@@ -60,8 +68,9 @@ namespace Subtitle.Config
             VoiceResolutions++;
             return System.IO.Path.Combine(Root, voice + ".jsonc");
         }
+        public static System.Func<string, string, (bool Net, bool General)> Filter;
         public static void GetAllowFlags(string channel, string voice, string phrase, string id,
-            out bool net, out bool general) { net = general = true; }
+            out bool net, out bool general) { (net, general) = Filter?.Invoke(channel, voice) ?? (true, true); }
     }
 }
 namespace Subtitle.Utils

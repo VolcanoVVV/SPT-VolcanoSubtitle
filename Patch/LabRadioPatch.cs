@@ -74,13 +74,16 @@ namespace Subtitle
             }
         }
 
-        // ============ Patch 目标：QueuePlayer.Play(AudioClip) ============
-        // Announcer 节点上就挂着 QueuePlayer，触发时会依次对列表里的 AudioSource 设 clip 并播放
-        // 我们拦在 Play(clip) 的 Postfix 里拿到 clip.name
+#if GAME_IL2CPP
+        // Play is inlined in the 48982 client. Observe the clip as it enters the queue.
+        [HarmonyPatch(typeof(global::QueuePlayer), nameof(global::QueuePlayer.OnItemAdded), new Type[] { typeof(AudioClip) })]
+#else
         [HarmonyPatch(typeof(global::QueuePlayer), "Play", new Type[] { typeof(AudioClip) })]
+#endif
         [HarmonyPostfix]
-        private static void QueuePlayer_Play_Postfix(global::QueuePlayer __instance, AudioClip clip)
+        private static void QueuePlayer_Play_Postfix(global::QueuePlayer __instance, AudioClip __0)
         {
+            AudioClip clip = __0;
             try
             {
                 if (clip == null) return;

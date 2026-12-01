@@ -12,8 +12,8 @@ namespace Subtitle.Utils
             if (separator >= 0)
                 return Localize(status.Substring(0, separator)) + " | " + Localize(status.Substring(separator + 3));
             string[] prefixes = { "FILTER: distance ", "VOICE GENERAL: ", "VOICE: ", "DEFAULT GENERAL: ",
-                "DEFAULT CH GENERAL: ", "DEFAULT CH: ", "DEFAULT: " };
-            string[] keys = { "Distance", "VoiceGeneral", "Voice", "DefaultGeneral", "DefaultChGeneral", "DefaultCh", "Default" };
+                "DEFAULT CH GENERAL: ", "DEFAULT CH: ", "DEFAULT: ", "CUSTOM: " };
+            string[] keys = { "Distance", "VoiceGeneral", "Voice", "DefaultGeneral", "DefaultChGeneral", "DefaultCh", "Default", "Custom" };
             for (int i = 0; i < prefixes.Length; i++)
                 if (status.StartsWith(prefixes[i], StringComparison.Ordinal))
                     return I18n.Text("Diagnostic." + keys[i], prefixes[i]) + status.Substring(prefixes[i].Length);

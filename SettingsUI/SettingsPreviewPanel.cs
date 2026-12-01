@@ -1,3 +1,5 @@
+using SubtitleSystem;
+using TMPro;
 using System;
 using BepInEx.Configuration;
 using Subtitle.Config;
@@ -8,7 +10,7 @@ using UnityEngine.UI;
 namespace Subtitle.SettingsUI
 {
     /// <summary>
-    /// 设置窗口右栏的实时预览（第二阶段）：用普通 uGUI Text 复刻三个字幕通道（底部字幕/弹幕/3D气泡）的效果。
+    /// 设置窗口右栏的实时预览使用与字幕、弹幕和 3D 气泡相同的 TextMesh Pro 样式。
     /// 样式全部走 Settings 里与真实渲染相同的公开入口（Apply*TextOverrides / GetRoleColor / GetTextColor /
     /// WrapRoleTag / BuildSubtitleLayoutSpec / BuildSubtitleBackgroundSpec），预览因此天然与局内一致；
     /// 只有少量测量/强制换行/背景盒计算在 SubtitleComponent、SubtitleWorld3D 里是 private，
@@ -34,6 +36,7 @@ namespace Subtitle.SettingsUI
 
         // 面板宽度监视：窗口被拖拽缩放后自动重排样例（SettingChanged 之外唯一的尺寸变化来源）
         private float _lastPaneW = -1f;
+        private int _refreshAttempts;
 
         // —— 底部控制行 ——
         private Text _kindBtnLabel;
@@ -47,13 +50,13 @@ namespace Subtitle.SettingsUI
         private Text _subCaption;
         private RectTransform _subStage;
         private RectTransform _subRowRt;
-        private Text _subText;
+        private TextMeshProUGUI _subText;
         private Image _subBg; // 懒创建（对应真实实现里的 "BG" 子节点）
 
         // —— 弹幕样例 ——
         private Text _dmCaption;
         private RectTransform _dmStage;
-        private Text _dmText;
+        private TextMeshProUGUI _dmText;
 
         // —— 3D气泡样例 ——
         private Text _w3dCaption;
@@ -61,7 +64,7 @@ namespace Subtitle.SettingsUI
         private RectTransform _w3dBubbleRt;
         private Image _w3dBg;
         private RectTransform _w3dTextRt;
-        private Text _w3dText;
+        private TextMeshProUGUI _w3dText;
 
         private bool _subscribed;
 
@@ -86,12 +89,14 @@ namespace Subtitle.SettingsUI
             BuildControlRow();
         }
 
-        private void Update()
+        private void LateUpdate()
         {
-            // 窗口拖拽缩放时面板宽度变化：自动重排（与 SettingChanged 刷新并列的唯一入口）
             if (_pane == null) return;
-            float w = _pane.rect.width;
-            if (Mathf.Abs(w - _lastPaneW) > 1f) RefreshAll();
+            if (Mathf.Abs(_pane.rect.width - _lastPaneW) > 1f) RequestRefresh();
+            if (_refreshAttempts <= 0) return;
+
+            _refreshAttempts--;
+            if (RefreshAll()) _refreshAttempts = 0;
         }
 
         private void OnEnable()
@@ -131,7 +136,7 @@ namespace Subtitle.SettingsUI
 
         private void OnSettingChanged(object sender, SettingChangedEventArgs e)
         {
-            RefreshAll();
+            RequestRefresh();
         }
 
         internal void RefreshLocalization()
@@ -147,8 +152,10 @@ namespace Subtitle.SettingsUI
                 _linePlaceholder.text = I18n.Text("Preview.LinePlaceholder", "留空使用默认样例");
             if (_randomButtonLabel != null) _randomButtonLabel.text = I18n.Text("Preview.Random", "随机");
             UpdateKindButtonLabel();
-            RefreshAll();
+            RequestRefresh();
         }
+
+        private void RequestRefresh() => _refreshAttempts = 2;
 
         // ---------- 一次性构建（之后只改文本/样式/尺寸，不重建 GameObject） ----------
 
@@ -159,17 +166,17 @@ namespace Subtitle.SettingsUI
             _subStage = CreateStage(_pane, "SubStage");
             _subRowRt = CreateCenteredChild(_subStage, "SubRow");
             _subText = CreateSampleText(_subRowRt, "Text");
-            _subText.supportRichText = true;
-            _subText.verticalOverflow = VerticalWrapMode.Overflow; // 与真实渲染一致：不硬截断台词
+            _subText.richText = true;
+            _subText.overflowMode = TextOverflowModes.Overflow; // 与真实渲染一致：不硬截断台词
 
             // 弹幕：舞台 → 单条静态文本（真实弹幕从右往左滚动，预览只做静态样式样例）
             _dmCaption = CreateCaption(_pane, "DmCaption", I18n.Text("Preview.CaptionDanmaku", "弹幕"));
             _dmStage = CreateStage(_pane, "DmStage");
             _dmText = CreateSampleText(_dmStage, "DmText");
-            _dmText.supportRichText = true;
-            _dmText.alignment = TextAnchor.MiddleLeft; // 与 SubtitleDanmaku 一致
-            _dmText.horizontalOverflow = HorizontalWrapMode.Overflow;
-            _dmText.verticalOverflow = VerticalWrapMode.Overflow;
+            _dmText.richText = true;
+            _dmText.alignment = TextAlignmentOptions.Left; // 与 SubtitleDanmaku 一致
+            _dmText.enableWordWrapping = false;
+            _dmText.overflowMode = TextOverflowModes.Overflow;
 
             // 3D气泡：舞台 → 气泡(背景 Image) → Text（World3D 的 2D 近似）
             _w3dCaption = CreateCaption(_pane, "W3dCaption", I18n.Text("Preview.CaptionWorld3D", "3D气泡"));
@@ -178,10 +185,9 @@ namespace Subtitle.SettingsUI
             _w3dBg = _w3dBubbleRt.gameObject.AddComponent<Image>();
             _w3dBg.raycastTarget = false;
             _w3dTextRt = CreateCenteredChild(_w3dBubbleRt, "Text");
-            _w3dText = _w3dTextRt.gameObject.AddComponent<Text>();
-            _w3dText.font = UiWidgets.DefaultFont;
-            _w3dText.supportRichText = true;
-            _w3dText.verticalOverflow = VerticalWrapMode.Overflow; // 与 SubtitleWorld3D 一致
+            _w3dText = _w3dTextRt.gameObject.AddComponent<TextMeshProUGUI>();
+            _w3dText.richText = true;
+            _w3dText.overflowMode = TextOverflowModes.Overflow; // 与 SubtitleWorld3D 一致
         }
 
         private void BuildNote()
@@ -234,7 +240,7 @@ namespace Subtitle.SettingsUI
                 int idx = System.Array.IndexOf(kCycleKinds, _kind);
                 _kind = kCycleKinds[(idx + 1) % kCycleKinds.Length];
                 UpdateKindButtonLabel();
-                RefreshAll();
+                RequestRefresh();
             });
 
             _lineLabel = UiWidgets.CreateText(row, "LineLabel", I18n.Text("Preview.Line", "台词"), 12, TextAnchor.MiddleLeft, Vector2.zero, Vector2.zero);
@@ -268,7 +274,7 @@ namespace Subtitle.SettingsUI
             input.onValueChanged.AddManagedListener(delegate (string v)
             {
                 _customText = v;
-                RefreshAll();
+                RequestRefresh();
             });
 
             // 随机按钮：挑一条真实语音行（走台词过滤），并联动角色类别
@@ -288,7 +294,7 @@ namespace Subtitle.SettingsUI
                     _lastRandomLine = line;
                     _kind = picked; // voiceKey → aiType → RoleKind，与 F12 测试按钮同一归类链路
                     UpdateKindButtonLabel();
-                    RefreshAll();
+                    RequestRefresh();
                 }
                 else
                 {
@@ -380,6 +386,7 @@ namespace Subtitle.SettingsUI
             var img = rt.gameObject.AddComponent<Image>();
             img.color = StageColor;
             img.raycastTarget = false;
+            rt.gameObject.AddComponent<RectMask2D>();
             return rt;
         }
 
@@ -393,29 +400,49 @@ namespace Subtitle.SettingsUI
             return rt;
         }
 
-        private static Text CreateSampleText(RectTransform parent, string name)
+        private static TextMeshProUGUI CreateSampleText(RectTransform parent, string name)
         {
             var rt = CreateCenteredChild(parent, name);
-            var t = rt.gameObject.AddComponent<Text>();
-            t.font = UiWidgets.DefaultFont;
+            var t = rt.gameObject.AddComponent<TextMeshProUGUI>();
             return t;
         }
 
         // ---------- 刷新入口 ----------
 
-        private void RefreshAll()
+        private bool RefreshAll()
         {
-            if (_pane == null) return;
-            float paneW = _pane.rect.width;
-            if (paneW < 50f) paneW = 400f; // 首帧布局未完成时的兜底
-            _lastPaneW = _pane.rect.width; // 记录真实宽度，供 Update 的宽度监视对比
-
+            _lastPaneW = _pane.rect.width;
+            float paneW = _lastPaneW >= 50f ? _lastPaneW : 400f;
             float y = 2f;
-            try { y = RefreshSubtitle(paneW, y); } catch { }
-            y += 10f;
-            try { y = RefreshDanmaku(paneW, y); } catch { }
-            y += 10f;
-            try { RefreshWorld3D(paneW, y); } catch { }
+            bool subtitleReady = RefreshSample(_subCaption, _subStage, _subText, RefreshSubtitle, paneW, ref y);
+            bool danmakuReady = RefreshSample(_dmCaption, _dmStage, _dmText, RefreshDanmaku, paneW, ref y);
+            bool bubbleReady = RefreshSample(_w3dCaption, _w3dStage, _w3dText, RefreshWorld3D, paneW, ref y);
+            return subtitleReady && danmakuReady && bubbleReady;
+        }
+
+        private static bool RefreshSample(Text caption, RectTransform stage, TextMeshProUGUI text,
+            Func<float, float> refresh, float paneW, ref float y)
+        {
+            const float minStageHeight = 36f;
+            y = PlaceStrip(caption.rectTransform, y, 20f);
+            float height = Mathf.Max(stage.rect.height, minStageHeight);
+            bool ready = false;
+            try
+            {
+                text.enabled = true;
+                height = PositiveSize(refresh(paneW), minStageHeight);
+                ready = true;
+            }
+            catch (Exception e)
+            {
+                // A font change can leave partial geometry. Keep the slot and retry on the next frame.
+                text.enabled = false;
+                if (LogThrottle.Allow("preview." + stage.name, 10))
+                    Plugin.Log?.LogWarning("[SettingsPreview] " + stage.name + ": " + e.Message);
+            }
+
+            y = PlaceStrip(stage, y, height) + 10f;
+            return ready;
         }
 
         // 顶对齐竖排：把条带放在距顶部 y 处，返回条带底边的 y
@@ -429,19 +456,10 @@ namespace Subtitle.SettingsUI
             return y + height;
         }
 
-        private float PlaceCaption(string name, float y)
-        {
-            var tr = _pane.Find(name) as RectTransform;
-            if (tr == null) return y;
-            return PlaceStrip(tr, y, 20f);
-        }
-
         // ---------- 字幕样例 ----------
 
-        private float RefreshSubtitle(float paneW, float y)
+        private float RefreshSubtitle(float paneW)
         {
-            y = PlaceCaption("SubCaption", y);
-
             // 1) 组句：角色标签（可被“显示PMC名字”替换）+ 主播模式打码 + 距离后缀，与 SpeakPatch.EmitPhrase 一致
             string aiType, fallbackLabel, nameForShow;
             GetKindSampleInfo(_kind, out aiType, out fallbackLabel, out nameForShow);
@@ -449,7 +467,7 @@ namespace Subtitle.SettingsUI
                 _kind, Settings.Channel.Subtitle,
                 aiType, fallbackLabel, nameForShow,
                 GetSampleLine(I18n.Text("Preview.SampleSubtitle", "操，接敌！两点钟方向，找掩护！")),
-                Settings.SubtitleShowRoleTag, Settings.SubtitleShowPmcName, Settings.SubtitleShowDistance);
+                Settings.SubtitleShowRoleTag, Settings.SubtitleShowDistance);
 
             // 2) 样式：与 CreateSubtitleLine 同一入口
             Settings.ApplySubtitleTextOverrides(_subText);
@@ -463,16 +481,16 @@ namespace Subtitle.SettingsUI
             {
                 // 与真实渲染一致：换行模式下长度上限充当换行宽度（与原阈值取较小值）
                 int eff = limit > 0 ? (cap > 0 ? Mathf.Min(limit, cap) : limit) : cap;
-                _subText.text = ApplyWrapBySetting(line, true, eff);
+                SubtitleChannelFonts.SetText(_subText, ApplyWrapBySetting(line, true, eff), Settings.Channel.Subtitle);
             }
             else if (cap > 0)
             {
                 // 预览不演示滚动：不换行且超限时统一按“截断+省略号”静态样例（盒宽与真实渲染一致）
-                _subText.text = TruncateVisibleChars(line, cap);
+                SubtitleChannelFonts.SetText(_subText, TruncateVisibleChars(line, cap), Settings.Channel.Subtitle);
             }
             else
             {
-                _subText.text = line;
+                SubtitleChannelFonts.SetText(_subText, line, Settings.Channel.Subtitle);
             }
 
             // 3) 行盒/背景：ApplyRowLayoutAndBackground 的等价简化（面板内无屏幕锚点，只做居中）
@@ -487,9 +505,6 @@ namespace Subtitle.SettingsUI
             // 第一遍按换行宽度测宽，第二遍按最终文本宽复测高度（渲染按最终宽度重新换行，行数可能变多）
             float measureCap = maxWidth;
             if (wrap && cap > 0) measureCap = Mathf.Min(maxWidth, cap * _subText.fontSize);
-            // 与真实渲染一致：先强制一次真实排版，预热动态字体字形度量（冷字形一次性测量会系统性偏小）
-            _subText.rectTransform.sizeDelta = new Vector2(measureCap, 0f);
-            Canvas.ForceUpdateCanvases();
             Vector2 pref = MeasurePreferredSize(_subText, measureCap);
             float textW = pref.x + Mathf.Max(2f, Mathf.Ceil(pref.x * 0.05f));
             float textH = Mathf.Max(pref.y, MeasurePreferredSize(_subText, Mathf.Max(1f, textW)).y) + 2f;
@@ -540,13 +555,13 @@ namespace Subtitle.SettingsUI
             var txtRt = _subText.rectTransform;
             float txtW = Mathf.Min(textW + extraX * 2f, paneLimit);
             txtRt.sizeDelta = new Vector2(txtW, textH + extraY * 2f);
-            txtRt.anchoredPosition = new Vector2(-shadowDx * 0.5f, -shadowDy * 0.5f);
+            float glyphOffset = bgSpec.enabled ? SubtitleSystem.SubtitleGlyphCentering.GetVerticalOffset(_subText) : 0f;
+            txtRt.anchoredPosition = new Vector2(-shadowDx * 0.5f, glyphOffset - shadowDy * 0.5f);
 
             ApplySubtitleBackground(bgSpec, boxW, boxH);
 
             float stageH = boxH + 12f;
-            PlaceStrip(_subStage, y, stageH);
-            return y + stageH;
+            return stageH;
         }
 
         // 背景盒：与 ApplyRowLayoutAndBackground 第 8 步一致（懒建 "BG"、颜色/九宫格/背景投影）
@@ -616,22 +631,20 @@ namespace Subtitle.SettingsUI
 
         // ---------- 弹幕样例 ----------
 
-        private float RefreshDanmaku(float paneW, float y)
+        private float RefreshDanmaku(float paneW)
         {
-            y = PlaceCaption("DmCaption", y);
-
             string aiType, fallbackLabel, nameForShow;
             GetKindSampleInfo(_kind, out aiType, out fallbackLabel, out nameForShow);
             string line = ComposePreviewLine(
                 _kind, Settings.Channel.Danmaku,
                 aiType, fallbackLabel, nameForShow,
                 GetSampleLine(I18n.Text("Preview.SampleDanmaku", "有人吗？操，脚步声就在隔壁！")),
-                Settings.DanmakuShowRoleTag, Settings.DanmakuShowScavName, Settings.DanmakuShowDistance);
+                Settings.DanmakuShowRoleTag, Settings.DanmakuShowDistance);
 
             // 与 SubtitleDanmaku.Spawn 同一入口（对齐/溢出在构建时已按真实实现固定）
             Settings.ApplyDanmakuTextOverrides(_dmText);
             _dmText.color = Settings.GetTextColor(_kind, Settings.Channel.Danmaku);
-            _dmText.text = line;
+            SubtitleChannelFonts.SetText(_dmText, line, Settings.Channel.Danmaku);
 
             // Overflow 模式下 extents 不影响测量，给一个足够大的宽度即可；
             // 宽度钳制在面板内（长行超出部分由 RectMask2D 裁剪，与真实弹幕滚出屏幕的观感一致）
@@ -642,31 +655,28 @@ namespace Subtitle.SettingsUI
             rt.anchoredPosition = Vector2.zero;
 
             float stageH = pref.y + 14f;
-            PlaceStrip(_dmStage, y, stageH);
-            return y + stageH;
+            return stageH;
         }
 
         // ---------- 3D气泡样例 ----------
 
-        private float RefreshWorld3D(float paneW, float y)
+        private float RefreshWorld3D(float paneW)
         {
-            y = PlaceCaption("W3dCaption", y);
-
             string aiType, fallbackLabel, nameForShow;
             GetKindSampleInfo(_kind, out aiType, out fallbackLabel, out nameForShow);
             string line = ComposePreviewLine(
                 _kind, Settings.Channel.World3D,
                 aiType, fallbackLabel, nameForShow,
                 GetSampleLine(I18n.Text("Preview.SampleWorld3D", "这片区域是我的地盘，滚！")),
-                Settings.World3DShowRoleTag, null, Settings.World3DShowDistance);
+                Settings.World3DShowRoleTag, Settings.World3DShowDistance);
 
             // 与 SubtitleWorld3D 同一入口（字体/对齐/换行/描边/投影）
-            Settings.ApplyWorld3DTextOverrides(_w3dText);
+            Settings.ApplyWorld3DTMPOverrides(_w3dText);
             _w3dText.color = Settings.GetTextColor(_kind, Settings.Channel.World3D);
 
             bool wrap = Settings.World3DWrap != null && Settings.World3DWrap.Value;
             int limit = Settings.World3DWrapLength != null ? Settings.World3DWrapLength.Value : 0;
-            _w3dText.text = ApplyWrapBySetting(line, wrap, limit);
+            SubtitleChannelFonts.SetText(_w3dText, ApplyWrapBySetting(line, wrap, limit), Settings.Channel.World3D);
 
             // 气泡盒：text + 2×padding（与 World3DBubble.UpdateLayout 一致）
             float maxWidth = Mathf.Max(60f, Mathf.Min(World3DMaxWidth, paneW - World3DPaddingX * 2f - 16f));
@@ -692,24 +702,23 @@ namespace Subtitle.SettingsUI
                 _w3dBg.color = Settings.World3DBGColor.Value;
 
             float stageH = bubbleH + 12f;
-            PlaceStrip(_w3dStage, y, stageH);
-            return y + stageH;
+            return stageH;
         }
 
         // ---------- 组句（SpeakPatch.EmitPhrase 的等价简化：角色标签可被名字替换、距离后缀、主播模式打码） ----------
 
         private static string ComposePreviewLine(Settings.RoleKind kind, Settings.Channel ch,
             string aiType, string fallbackLabel, string nameForShow, string sampleText,
-            ConfigEntry<bool> showRole, ConfigEntry<bool> showName, ConfigEntry<bool> showDist)
+            ConfigEntry<bool> showRole, ConfigEntry<bool> showDist)
         {
             string body = Subtitle.Utils.StreamerFilter.Apply(sampleText);
             string result = body;
 
             if (showRole == null || showRole.Value)
             {
-                string tag = (showName != null && showName.Value && !string.IsNullOrEmpty(nameForShow))
-                    ? nameForShow
-                    : Settings.GetRoleLabel(aiType, fallbackLabel);
+                string role = Settings.GetRoleLabel(aiType, fallbackLabel);
+                string tag = Settings.ChooseSpeakerLabel(ch, kind == Settings.RoleKind.PmcBear || kind == Settings.RoleKind.PmcUsec,
+                    kind == Settings.RoleKind.Scav, role, nameForShow);
                 result = Settings.WrapRoleTag(tag + "：", kind, ch) + result;
             }
 
@@ -808,15 +817,16 @@ namespace Subtitle.SettingsUI
             return sb.ToString();
         }
 
-        // 对应 MeasurePreferredSize：考虑最大宽度（Wrap 时自动换行）测出首选尺寸
-        private static Vector2 MeasurePreferredSize(Text txt, float maxWidth)
+        private static Vector2 MeasurePreferredSize(TextMeshProUGUI text, float maxWidth)
         {
-            if (txt == null) return Vector2.zero;
-
-            var settings = txt.GetGenerationSettings(new Vector2(maxWidth, 0f));
-            float w = txt.cachedTextGeneratorForLayout.GetPreferredWidth(txt.text, settings) / txt.pixelsPerUnit;
-            float h = txt.cachedTextGeneratorForLayout.GetPreferredHeight(txt.text, settings) / txt.pixelsPerUnit;
-            return new Vector2(Mathf.Ceil(w), Mathf.Ceil(h));
+            if (text == null) return Vector2.zero;
+            var preferred = text.GetPreferredValues(text.text, maxWidth, float.PositiveInfinity);
+            float lineHeight = PositiveSize(text.fontSize, 24f);
+            return new Vector2(Mathf.Ceil(PositiveSize(preferred.x, Mathf.Min(maxWidth, lineHeight))),
+                Mathf.Ceil(PositiveSize(preferred.y, lineHeight)));
         }
+
+        private static float PositiveSize(float value, float fallback) =>
+            value > 0f && !float.IsInfinity(value) ? value : fallback;
     }
 }

@@ -183,6 +183,9 @@ namespace Subtitle.DebugTools
         private bool _dirty = true;
         private float _nextRefresh;
 
+        internal static bool IsOpen =>
+            s_Instance != null && s_Instance._panel != null && s_Instance._panel.activeInHierarchy;
+
         internal static void ToggleVisible()
         {
             if (s_Instance == null)

@@ -1,4 +1,5 @@
 using Subtitle.Utils;
+using PluginPaths = BepInEx.Paths;
 using Newtonsoft.Json; // 需确保项目里已有\
 using Newtonsoft.Json.Linq;
 using Subtitle.Config;
@@ -9,6 +10,9 @@ using System.Text.RegularExpressions;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+#if GAME_IL2CPP
+using UnityEngine.TextCore.LowLevel;
+#endif
 
 namespace SubtitleSystem
 {
@@ -284,8 +288,6 @@ public sealed class BackgroundSpec
     // ———— 工具：字体加载 ————
     internal static class SubtitleFontLoader
     {
-        private static string _fontsDir; // 你原来保留的字段（目前仅用于 file 名推断family）
-        private static string _fontBundleDir; // FontReplace 的 Font 目录
         private static Dictionary<string, Font> _gameFontCache;
         private static Dictionary<string, Font> _bundleFontCache;
         private static Dictionary<string, TMP_FontAsset> _gameTmpFontCache;
@@ -297,14 +299,92 @@ public sealed class BackgroundSpec
         private static HashSet<string> _bundleTmpFontMissCache;
         private const int DynamicFontBaseSize = 32;
 
-        public static void SetFontsDir(string dir)
+        private static IEnumerable<string> GetFontDirectories()
         {
-            _fontsDir = dir;
+            yield return Path.Combine(PluginPaths.PluginPath, "subtitle", "Fonts");
+            yield return Path.Combine(PluginPaths.PluginPath, "FontReplace", "Font");
         }
 
-        public static void SetFontBundleDir(string dir)
+        internal static bool SupportsRawFontFiles(bool useTmp)
         {
-            _fontBundleDir = dir;
+            return useTmp;
+        }
+
+        private static bool IsRawFontFile(string path)
+        {
+            string extension = Path.GetExtension(path);
+            return string.Equals(extension, ".ttf", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(extension, ".otf", StringComparison.OrdinalIgnoreCase);
+        }
+
+        internal static IEnumerable<string> ListFontFiles(bool useTmp)
+        {
+            foreach (string dir in GetFontDirectories())
+            {
+                if (!Directory.Exists(dir)) continue;
+                foreach (string file in Directory.EnumerateFiles(dir))
+                {
+                    string ext = Path.GetExtension(file);
+                    if (string.Equals(ext, ".manifest", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(ext, ".meta", StringComparison.OrdinalIgnoreCase) ||
+                        (!SupportsRawFontFiles(useTmp) && IsRawFontFile(file))) continue;
+                    yield return Path.GetFileName(file);
+                }
+            }
+        }
+
+        private static string FindFontFile(string name, bool useTmp)
+        {
+            if (name == "." || name == ".." || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return null;
+            foreach (string dir in GetFontDirectories())
+            {
+                if (!Directory.Exists(dir)) continue;
+                string exact = Path.Combine(dir, name);
+                if (File.Exists(exact) && (SupportsRawFontFiles(useTmp) || !IsRawFontFile(exact))) return exact;
+                foreach (string file in Directory.EnumerateFiles(dir, name + ".*"))
+                {
+                    if (string.Equals(Path.GetFileNameWithoutExtension(file), name, StringComparison.OrdinalIgnoreCase) &&
+                        (SupportsRawFontFiles(useTmp) || !IsRawFontFile(file)) &&
+                        !string.Equals(Path.GetExtension(file), ".manifest", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(Path.GetExtension(file), ".meta", StringComparison.OrdinalIgnoreCase))
+                        return file;
+                }
+            }
+            return null;
+        }
+
+        private static TMP_FontAsset LoadTmpFontFile(string path)
+        {
+#if GAME_IL2CPP
+            var asset = TMP_FontAsset.CreateFontAsset(path, 0, 90, 9, GlyphRenderMode.SDFAA, 1024, 1024);
+#else
+            var asset = SubtitleMonoFont.Load(path, Path.GetFileName(path), out _);
+#endif
+            if (asset != null && asset.material != null) return asset;
+            if (asset != null) UnityEngine.Object.Destroy(asset);
+            return null;
+        }
+
+        internal static TMP_FontAsset ResolveChannelFontFile(string name)
+        {
+            return string.IsNullOrWhiteSpace(name) ? null : TryLoadBundleTMPFont(new List<string> { name });
+        }
+
+        private static TMP_FontAsset _chineseGameFont;
+
+        internal static TMP_FontAsset FindChineseGameFont()
+        {
+            if (_chineseGameFont != null) return _chineseGameFont;
+            var font = TMP_Settings.defaultFontAsset;
+            if (font != null && font.HasCharacter('中', true, false))
+                return _chineseGameFont = font;
+            var assets = Resources.FindObjectsOfTypeAll<TMP_FontAsset>();
+            foreach (var candidate in assets)
+            {
+                if (candidate != null && candidate.material != null && candidate.HasCharacter(0x4e2d))
+                    return _chineseGameFont = candidate;
+            }
+            return null;
         }
 
         // 清空资源包字体缓存：局内替换/新增同名字体文件后，由设置界面的「刷新」按钮调用，
@@ -433,7 +513,6 @@ public sealed class BackgroundSpec
         private static Font TryLoadBundleFont(List<string> names, int size)
         {
             if (names == null || names.Count == 0) return null;
-            if (string.IsNullOrEmpty(_fontBundleDir) || !Directory.Exists(_fontBundleDir)) return null;
 
             if (_bundleFontCache == null)
                 _bundleFontCache = new Dictionary<string, Font>(StringComparer.OrdinalIgnoreCase);
@@ -449,24 +528,15 @@ public sealed class BackgroundSpec
                 if (_bundleFontCache.TryGetValue(key, out cached)) return cached;
                 if (_bundleFontMissCache.Contains(key)) continue;
 
-                string path = Path.Combine(_fontBundleDir, key);
-                if (!File.Exists(path))
-                {
-                    // 兜底：若没扩展名，尝试匹配任意扩展
-                    var files = Directory.GetFiles(_fontBundleDir, key + ".*", SearchOption.TopDirectoryOnly);
-                    if (files.Length > 0)
-                        path = files[0];
-                }
-
-                if (!File.Exists(path))
-                {
-                    _bundleFontMissCache.Add(key);
-                    continue;
-                }
-
                 AssetBundle ab = null;
                 try
                 {
+                    string path = FindFontFile(key, useTmp: false);
+                    if (string.IsNullOrEmpty(path))
+                    {
+                        _bundleFontMissCache.Add(key);
+                        continue;
+                    }
                     ab = AssetBundle.LoadFromFile(path);
                     if (ab == null)
                     {
@@ -527,7 +597,6 @@ public sealed class BackgroundSpec
         private static TMP_FontAsset TryLoadBundleTMPFont(List<string> names)
         {
             if (names == null || names.Count == 0) return null;
-            if (string.IsNullOrEmpty(_fontBundleDir) || !Directory.Exists(_fontBundleDir)) return null;
 
             if (_bundleTmpFontCache == null)
                 _bundleTmpFontCache = new Dictionary<string, TMP_FontAsset>(StringComparer.OrdinalIgnoreCase);
@@ -543,21 +612,26 @@ public sealed class BackgroundSpec
                 if (_bundleTmpFontCache.TryGetValue(key, out cached)) return cached;
                 if (_bundleTmpFontMissCache.Contains(key)) continue;
 
-                string path = Path.Combine(_fontBundleDir, key);
-                if (!File.Exists(path))
-                {
-                    string[] files = Directory.GetFiles(_fontBundleDir, key + ".*", SearchOption.TopDirectoryOnly);
-                    if (files.Length > 0) path = files[0];
-                }
-                if (!File.Exists(path))
-                {
-                    _bundleTmpFontMissCache.Add(key);
-                    continue;
-                }
-
                 AssetBundle bundle = null;
                 try
                 {
+                    string path = FindFontFile(key, useTmp: true);
+                    if (string.IsNullOrEmpty(path))
+                    {
+                        _bundleTmpFontMissCache.Add(key);
+                        continue;
+                    }
+                    if (IsRawFontFile(path))
+                    {
+                        var rawFont = LoadTmpFontFile(path);
+                        if (rawFont != null)
+                        {
+                            _bundleTmpFontCache[key] = rawFont;
+                            return rawFont;
+                        }
+                        _bundleTmpFontMissCache.Add(key);
+                        continue;
+                    }
                     bundle = AssetBundle.LoadFromFile(path);
                     if (bundle == null)
                     {

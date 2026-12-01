@@ -31,11 +31,7 @@ namespace Subtitle.SettingsUI
         private static readonly string[] s_ChannelPrefixes = { "字幕 ", "弹幕 ", "3D气泡 ", "主播模式 " };
 
         // 各 section 名与 Setting.cs 中 private const 保持一致（字面量副本）
-        private const string GeneralSectionName = "1. 通用";
         private const string DebugSectionName = "99. 测试";
-        private const string SubtitleAdvancedSectionName = "2.1 字幕 - 进阶";
-        private const string DanmakuAdvancedSectionName = "3.1 弹幕 - 进阶";
-        private const string World3DAdvancedSectionName = "4.1 3D气泡 - 进阶";
 
         // ---------- 过滤 ----------
 
@@ -51,8 +47,58 @@ namespace Subtitle.SettingsUI
                 ReferenceEquals(entry, Settings.TextPresetName) ||
                 ReferenceEquals(entry, Settings.SubtitleFontBundleName) ||
                 ReferenceEquals(entry, Settings.DanmakuFontBundleName) ||
-                ReferenceEquals(entry, Settings.World3DFontBundleName)) return true;
+                ReferenceEquals(entry, Settings.World3DFontBundleName) ||
+                ReferenceEquals(entry, Settings.World3DPreferSdfText) || IsFontFamilyCsvEntry(entry)) return true;
+            // Preserve old cfg/preset keys. TMP underlay inherits the text alpha,
+            // and Lab broadcasts have no actor anchor for a 3D bubble.
+            if (ReferenceEquals(entry, Settings.SubtitleShadowUseGraphicAlpha) ||
+                ReferenceEquals(entry, Settings.DanmakuShadowUseGraphicAlpha) ||
+                ReferenceEquals(entry, Settings.World3DShadowUseGraphicAlpha) ||
+                ReferenceEquals(entry, Settings.W3dRole_LabAnnouncer) ||
+                ReferenceEquals(entry, Settings.W3dText_LabAnnouncer)) return true;
             return false;
+        }
+
+        internal static string GetDisplaySection(ConfigEntryBase entry)
+        {
+            // 继续使用旧配置键，界面内按用途显示。
+            if (ReferenceEquals(entry, Settings.SettingsWindowOpacity)) return Settings.InterfaceSection;
+            if (ReferenceEquals(entry, Settings.VoiceDedupWindowSec)) return Settings.CompatibilitySection;
+            if (ReferenceEquals(entry, Settings.World3DShortFadesMigrated)) return Settings.DebugSection;
+            if (IsVoiceRangeEntry(entry)) return Settings.GeneralSection;
+            return entry.Definition.Section;
+        }
+
+        private static bool IsVoiceRangeEntry(ConfigEntryBase entry)
+        {
+            return ReferenceEquals(entry, Settings.SubtitleMaxDistanceMeters) ||
+                   ReferenceEquals(entry, Settings.DanmakuMaxDistanceMeters) ||
+                   ReferenceEquals(entry, Settings.World3DMinDistanceMeters) ||
+                   ReferenceEquals(entry, Settings.World3DMaxDistanceMeters) ||
+                   ReferenceEquals(entry, Settings.SubtitleIgnoreDynamicHearing) ||
+                   ReferenceEquals(entry, Settings.DanmakuIgnoreDynamicHearing) ||
+                   ReferenceEquals(entry, Settings.World3DIgnoreDynamicHearing);
+        }
+
+        internal enum SettingTier
+        {
+            Basic,
+            Advanced,
+            Developer
+        }
+
+        internal static SettingTier GetSettingTier(ConfigEntryBase entry)
+        {
+            var attributes = GetCmAttributes(entry);
+            string section = GetDisplaySection(entry);
+            if (attributes?.IsDeveloperOnly == true || section == DebugSectionName)
+                return SettingTier.Developer;
+            if (attributes?.IsAdvanced == true ||
+                section.EndsWith(" - 进阶", StringComparison.Ordinal) ||
+                section.EndsWith(" - 角色颜色", StringComparison.Ordinal) ||
+                section.EndsWith(" - 角色文本颜色", StringComparison.Ordinal))
+                return SettingTier.Advanced;
+            return SettingTier.Basic;
         }
 
         internal static ConfigurationManagerAttributes GetCmAttributes(ConfigEntryBase entry)
@@ -120,9 +166,9 @@ namespace Subtitle.SettingsUI
             else if (type == typeof(string))
             {
                 // 三个 *FontFamilyCsv 条目走专用字体列表编辑器，其余字符串仍用普通输入框
-                if (IsFontFamilyCsvEntry(entry))
+                if (Settings.IsChannelFontEntry(entry))
                 {
-                    BuildFontFamilyEditor(entry, parent, label, tooltip, setHint);
+                    BuildFontBundleRow(parent, (ConfigEntry<string>)entry, label, setHint);
                 }
                 else
                 {
@@ -145,11 +191,13 @@ namespace Subtitle.SettingsUI
 
         // ---------- 子选项组（Indent 折叠） ----------
 
-        // 折叠状态跨重建保留：键 = 父条目 Definition.Key，值 = 是否已折叠（缺省展开）
-        private static readonly Dictionary<string, bool> s_GroupCollapsed = new Dictionary<string, bool>(StringComparer.Ordinal);
+        // 记录本次游戏会话中展开的组。相同角色名在不同颜色页各用独立状态。
+        private static readonly HashSet<string> s_ExpandedGroups = new HashSet<string>(StringComparer.Ordinal);
+
+        private static string GetCollapseKey(ConfigEntryBase entry) => entry.Definition.ToString();
 
         // 按显示顺序构建整个分类的普通条目，并把连续的 Indent>=1 条目归到最近一个 bool 开关父项下：
-        // - 子项始终构建（默认展开可见），父行最左侧始终带 ▼/▶ 折叠按钮；
+        // - 子项始终构建（默认收起），父行最左侧始终带 ▼/▶ 折叠按钮；
         // - 父开关为 false：子项整组置灰不可编辑（CanvasGroup 半透明 + 禁交互），开启后恢复正常；
         // - 孤儿（缩进条目上方最近的非缩进项不是 bool 开关，如 4.1 进阶的“朝向更新间隔”——
         //   它真正的父项“朝向玩家”在 4.0 分类）：不建组、不置灰，按原样缩进渲染。
@@ -167,6 +215,7 @@ namespace Subtitle.SettingsUI
             int openGroup = -1; // 当前已开组的父项下标（-1 = 不在组内）
             for (int i = 0; i < entries.Count; i++)
             {
+                if (IsVoiceRangeEntry(entries[i])) continue;
                 if (GetIndentLevel(entries[i]) <= 0)
                 {
                     lastHead = i;
@@ -190,17 +239,19 @@ namespace Subtitle.SettingsUI
             // 第二遍：按组构建
             for (int i = 0; i < entries.Count; i++)
             {
+                var entry = entries[i];
+                if (IsVoiceRangeEntry(entry)) continue;
+                bool dynamicHearing = ReferenceEquals(entry, Settings.DynamicHearingRangeEnabled);
                 List<int> kids;
                 if (!childrenOf.TryGetValue(i, out kids))
                 {
-                    Build(entries[i], parent, setHint);
+                    Build(entry, parent, setHint, dynamicHearing ? requestRebuild : null);
+                    if (dynamicHearing) BuildVoiceRangeGroup(parent, setHint, requestRebuild);
                     continue;
                 }
 
                 var head = entries[i];
-                string key = head.Definition.Key;
-                bool collapsed;
-                if (!s_GroupCollapsed.TryGetValue(key, out collapsed)) collapsed = false;
+                string key = GetCollapseKey(head);
 
                 // 父行：bool 开关，切换/重置后需整栏重建以刷新子项组的置灰状态
                 Build(head, parent, setHint, requestRebuild);
@@ -219,7 +270,8 @@ namespace Subtitle.SettingsUI
                 i = kids[kids.Count - 1];
 
                 ApplyGroupGrayState(childRows, IsGroupOn(head));
-                AddGroupCollapseButton(headRow, key, collapsed, childRows);
+                AddGroupCollapseButton(headRow, key, childRows);
+                if (dynamicHearing) BuildVoiceRangeGroup(parent, setHint, requestRebuild);
             }
         }
 
@@ -249,101 +301,257 @@ namespace Subtitle.SettingsUI
             }
         }
 
-        // 父行最左侧的 ▼/▶ 折叠按钮：作为行的 HorizontalLayoutGroup 第一个子节点插入，
-        // 布局组自动把行内容右移腾出位置；点击只做 SetActive 显隐（不触发整栏重建，滚动位置不动）
-        private static void AddGroupCollapseButton(Transform headRow, string key, bool collapsed, List<GameObject> childRows)
+        private static void AddGroupCollapseButton(Transform headRow, string key, List<GameObject> childRows,
+            Action<bool> onExpanded = null)
         {
-            var btn = CreateLayoutButton(headRow as RectTransform, "GroupFold", collapsed ? "▶" : "▼", 22f);
+            var btn = CreateLayoutButton(headRow as RectTransform, "GroupFold", "", 22f);
             btn.transform.SetSiblingIndex(0);
-            // 弱化底色与字号，避免抢“开/关”主按钮的视觉
             var img = btn.GetComponent<Image>();
             if (img != null) img.color = new Color(0.18f, 0.18f, 0.18f, 1f);
             var txt = btn.GetComponentInChildren<Text>(true);
             if (txt != null) txt.fontSize = 11;
 
-            for (int c = 0; c < childRows.Count; c++)
-                if (childRows[c] != null) childRows[c].SetActive(!collapsed);
+            void SetExpanded(bool expanded)
+            {
+                for (int i = 0; i < childRows.Count; i++)
+                    if (childRows[i] != null) childRows[i].SetActive(expanded);
+                if (txt != null) txt.text = expanded ? "▼" : "▶";
+                onExpanded?.Invoke(expanded);
+            }
 
+            SetExpanded(s_ExpandedGroups.Contains(key));
             btn.onClick.AddManagedListener(delegate
             {
-                bool now;
-                if (!s_GroupCollapsed.TryGetValue(key, out now)) now = false;
-                now = !now;
-                s_GroupCollapsed[key] = now;
-                for (int c = 0; c < childRows.Count; c++)
-                    if (childRows[c] != null) childRows[c].SetActive(!now);
-                if (txt != null) txt.text = now ? "▶" : "▼";
+                bool expanded = s_ExpandedGroups.Add(key);
+                if (!expanded) s_ExpandedGroups.Remove(key);
+                SetExpanded(expanded);
+                if (headRow is RectTransform rect) LayoutRebuilder.MarkLayoutForRebuild(rect);
             });
+        }
+
+        private static void BuildVoiceRangeGroup(RectTransform parent, Action<string> setHint, Action requestRebuild)
+        {
+            const string groupKey = "VoiceRange.Group";
+            bool useDynamic = Settings.DynamicHearingRangeEnabled?.Value == true;
+            var head = CreateRow(parent, I18n.Text("VoiceRange.Group", "最大语音接收距离"),
+                I18n.Text("VoiceRange.GroupHint", "分别设置字幕、弹幕和 3D 气泡的接收距离。"), 30f, setHint, out _);
+            int firstRow = parent.childCount;
+            BuildVoiceRangeChannel(parent, I18n.Text("PhraseFilter.Channel.Subtitle", "字幕"),
+                Settings.SubtitleIgnoreDynamicHearing, Settings.SubtitleMaxDistanceMeters, useDynamic, setHint, requestRebuild);
+            BuildVoiceRangeChannel(parent, I18n.Text("PhraseFilter.Channel.Danmaku", "弹幕"),
+                Settings.DanmakuIgnoreDynamicHearing, Settings.DanmakuMaxDistanceMeters, useDynamic, setHint, requestRebuild);
+            BuildVoiceRangeChannel(parent, I18n.Text("PhraseFilter.Channel.World3D", "3D气泡"),
+                Settings.World3DIgnoreDynamicHearing, Settings.World3DMaxDistanceMeters, useDynamic, setHint, requestRebuild);
+
+            var childRows = new List<GameObject>(parent.childCount - firstRow);
+            for (int i = firstRow; i < parent.childCount; i++)
+                childRows.Add(parent.GetChild(i).gameObject);
+            AddGroupCollapseButton(head, groupKey, childRows);
+        }
+
+        private static void BuildVoiceRangeChannel(RectTransform parent, string channel, ConfigEntry<bool> ignoreDynamic,
+            ConfigEntry<float> fixedDistance, bool useDynamic, Action<string> setHint, Action requestRebuild)
+        {
+            bool worldBubbles = ReferenceEquals(fixedDistance, Settings.World3DMaxDistanceMeters);
+            if (useDynamic)
+            {
+                BuildBool(ignoreDynamic, parent,
+                    I18n.Format("VoiceRange.ChannelOverride", "{0} · 无视动态听力限制", channel),
+                    I18n.Text("VoiceRange.OverrideHint", "该频道始终使用自己的固定距离。关闭后跟随动态听力。"),
+                    setHint, requestRebuild);
+                if (!ignoreDynamic.Value)
+                {
+                    if (worldBubbles) BuildWorld3DRange(parent, false, setHint, 2);
+                    return;
+                }
+            }
+            if (worldBubbles)
+            {
+                BuildWorld3DRange(parent, true, setHint, useDynamic ? 2 : 1);
+                return;
+            }
+
+            string label = useDynamic
+                ? I18n.Text("VoiceRange.FixedDistance", "固定距离（米）")
+                : I18n.Format("VoiceRange.ChannelDistance", "{0} · 固定距离（米）", channel);
+            string tooltip = I18n.SettingDesc(fixedDistance.Definition.Key, fixedDistance.Description.Description);
+            BuildNumber(fixedDistance, parent, label, tooltip, setHint, useDynamic ? 2 : 1);
+        }
+
+        private static void BuildWorld3DRange(RectTransform parent, bool fixedMaximum, Action<string> setHint, int indent)
+        {
+            var minimum = Settings.World3DMinDistanceMeters;
+            var maximum = Settings.World3DMaxDistanceMeters;
+            var outerRange = (AcceptableValueRange<float>)maximum.Description.AcceptableValues;
+            float rangeEnd = outerRange.MaxValue;
+
+            string label = fixedMaximum
+                ? I18n.Text("VoiceRange.BubbleRange", "3D气泡 · 显示范围（米）")
+                : I18n.Text("VoiceRange.BubbleNear", "3D气泡 · 近距离隐藏（米）");
+            string hint = fixedMaximum
+                ? I18n.Text("VoiceRange.BubbleRangeHint", "两个手柄分别控制最近与最远距离。最近距离为 0 时不隐藏近处气泡。")
+                : I18n.Text("VoiceRange.BubbleNearHint", "远端跟随动态听力。近端为 0 时不限制；当听力上限低于近端时不显示气泡。");
+            CreateRow(parent, label, hint, 30f, setHint, out var area, indent);
+
+            var control = UiWidgets.CreateRect(area, "BubbleRangeSlider", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            var layout = control.gameObject.AddComponent<LayoutElement>();
+            layout.minWidth = 68f;
+            layout.flexibleWidth = 1f;
+            layout.preferredHeight = 24f;
+            control.gameObject.AddComponent<Image>().color = new Color(1f, 1f, 1f, .01f);
+
+            var track = UiWidgets.CreateRect(control, "Track", Vector2.zero, Vector2.one,
+                new Vector2(7f, 0f), new Vector2(-7f, 0f));
+            var background = UiWidgets.CreateRect(track, "Background", new Vector2(0f, .5f), new Vector2(1f, .5f),
+                new Vector2(0f, -3f), new Vector2(0f, 3f)).gameObject.AddComponent<Image>();
+            background.color = SliderBg;
+            background.raycastTarget = false;
+
+            var fill = UiWidgets.CreateRect(track, "Range", new Vector2(0f, .5f), new Vector2(1f, .5f),
+                new Vector2(0f, -2f), new Vector2(0f, 2f));
+            var fillImage = fill.gameObject.AddComponent<Image>();
+            fillImage.color = new Color(.31f, .63f, .60f, 1f);
+            fillImage.raycastTarget = false;
+            fillImage.enabled = fixedMaximum;
+
+            RectTransform CreateThumb(string name, Color color)
+            {
+                var thumb = UiWidgets.CreateRect(track, name, Vector2.zero, Vector2.zero,
+                    new Vector2(-6f, -6f), new Vector2(6f, 6f));
+                var image = thumb.gameObject.AddComponent<Image>();
+                image.color = color;
+                image.raycastTarget = false;
+                return thumb;
+            }
+
+            var nearThumb = CreateThumb("Near", new Color(.51f, .83f, .79f, 1f));
+            var farThumb = fixedMaximum ? CreateThumb("Far", SliderHandle) : null;
+            var valueLabel = AddAreaText(area, fixedMaximum ? 99f : 54f);
+
+            void Refresh()
+            {
+                float near = World3DBubbleRules.ClampNearDistance(minimum.Value, maximum.Value);
+                float n = near / rangeEnd;
+                float f = maximum.Value / rangeEnd;
+                nearThumb.anchorMin = nearThumb.anchorMax = new Vector2(n, fixedMaximum ? .3f : .5f);
+                if (farThumb != null) farThumb.anchorMin = farThumb.anchorMax = new Vector2(f, .7f);
+                fill.anchorMin = new Vector2(n, .5f);
+                fill.anchorMax = new Vector2(f, .5f);
+                valueLabel.text = fixedMaximum
+                    ? I18n.Format("VoiceRange.BubbleRangeValues", "{0:0.#}–{1:0.#} 米", near, maximum.Value)
+                    : I18n.Format("VoiceRange.BubbleNearValue", "{0:0.#} 米", near);
+            }
+
+            bool dragFar = false;
+            void MoveThumb(BaseEventData data, bool selectThumb)
+            {
+#if GAME_IL2CPP
+                var pointer = data?.TryCast<PointerEventData>();
+#else
+                var pointer = data as PointerEventData;
+#endif
+                if (pointer == null || pointer.button != PointerEventData.InputButton.Left ||
+                    !RectTransformUtility.ScreenPointToLocalPointInRectangle(track, pointer.position,
+                        pointer.pressEventCamera, out var point)) return;
+
+                Rect bounds = track.rect;
+                if (bounds.width <= 0f) return;
+                float normalized = Mathf.InverseLerp(bounds.xMin, bounds.xMax, point.x);
+                float meters = Mathf.Round(normalized * rangeEnd);
+                if (selectThumb && fixedMaximum)
+                {
+                    float pixelNear = Mathf.Abs(normalized - minimum.Value / rangeEnd) * bounds.width;
+                    float pixelFar = Mathf.Abs(normalized - maximum.Value / rangeEnd) * bounds.width;
+                    dragFar = pixelNear < 8f && pixelFar < 8f ? point.y >= bounds.center.y : pixelFar < pixelNear;
+                }
+
+                if (dragFar)
+                    maximum.Value = Mathf.Clamp(meters, Mathf.Max(outerRange.MinValue, minimum.Value), rangeEnd);
+                else
+                    minimum.Value = Mathf.Clamp(meters, 0f, maximum.Value);
+                Refresh();
+            }
+
+            var trigger = control.gameObject.AddComponent<EventTrigger>();
+            var down = new EventTrigger.Entry { eventID = EventTriggerType.PointerDown };
+            down.callback.AddManagedListener((BaseEventData data) => MoveThumb(data, true));
+            trigger.triggers.Add(down);
+            var drag = new EventTrigger.Entry { eventID = EventTriggerType.Drag };
+            drag.callback.AddManagedListener((BaseEventData data) => MoveThumb(data, false));
+            trigger.triggers.Add(drag);
+
+            var reset = CreateLayoutButton(area, "Reset", I18n.Text("Reset.Option", "重置"), 40f);
+            reset.onClick.AddManagedListener(delegate
+            {
+                Settings.ResetEntryToDefault(minimum);
+                if (fixedMaximum) Settings.ResetEntryToDefault(maximum);
+                Refresh();
+            });
+            Refresh();
         }
 
         // ---------- 特殊行（原 F12 CustomDrawer 功能的 GUI 等价物） ----------
 
         // 构建指定分类顶部的特殊行（在自动生成的控件之前）。
         // requestRebuild：应用预设后大量 entry 被批量改写，由调用方（SettingsWindow）重建中栏刷新所有控件。
-        internal static void BuildSpecialRows(string section, RectTransform parent, Action<string> setHint, Action requestRebuild)
+        internal static void BuildSpecialRows(string section, bool showAdvanced, RectTransform parent,
+            Action<string> setHint, Action requestRebuild)
         {
             if (string.IsNullOrEmpty(section) || parent == null) return;
             switch (section)
             {
-                case GeneralSectionName:
+                case Settings.GeneralSection:
                     BuildLanguageRow(parent, setHint);
                     BuildPresetPickerRow(parent, setHint, requestRebuild);
                     BuildSavePresetRow(parent, setHint, requestRebuild);
-                    BuildActionRow(parent, I18n.Text("PhraseFilterPanel.Label", "台词过滤面板"),
+                    BuildActionRow(parent, I18n.Text("CustomDialogue.Title", "台词自定义修改界面"),
                         I18n.Text("PhraseFilterPanel.Button", "打开面板"),
-                        I18n.Text("PhraseFilterPanel.Tooltip", "打开台词过滤面板，用于选择声线/触发器/NetId 的显示规则。"), setHint,
-                        delegate { try { PhraseFilterPanel.ToggleVisible(); } catch { } });
+                        I18n.Text("CustomDialogue.Hint", "先选择台词语言，再展开语音事件编辑条目。修改按语言保存。"),
+                        setHint, SettingsWindow.OpenCustomDialogue, SettingTier.Basic);
+                    if (showAdvanced)
+                        BuildActionRow(parent, I18n.Text("PhraseFilterPanel.Label", "台词过滤面板"),
+                            I18n.Text("PhraseFilterPanel.Button", "打开面板"),
+                            I18n.Text("PhraseFilterPanel.Tooltip", "打开台词过滤面板，用于选择声线/触发器/NetId 的显示规则。"), setHint,
+                            delegate { try { PhraseFilterPanel.ToggleVisible(); } catch { } }, SettingTier.Advanced);
                     break;
                 case DebugSectionName:
                     BuildActionRow(parent, I18n.Text("Debug.OpenVoiceBrowser.Label", "语音浏览与导出"),
                         I18n.Text("Debug.OpenVoiceBrowser.Button", "打开"),
                         I18n.Text("Debug.OpenVoiceBrowser.Tooltip", "打开 VoiceKey / Trigger / NetId 浏览、试听与语音导出面板。需要先启用开发者工具并进入藏身处或战局。"), setHint,
-                        Settings.OpenVoiceDebugPanel);
+                        Settings.OpenVoiceDebugPanel, SettingTier.Developer);
                     BuildActionRow(parent, I18n.Text("Debug.OpenDiagnostics.Label", "实时事件与资源诊断"),
                         I18n.Text("Debug.OpenDiagnostics.Button", "打开"),
                         I18n.Text("Debug.OpenDiagnostics.Tooltip", "打开实时语音事件检查器和当前语言资源检查工具。"), setHint,
-                        Settings.OpenDiagnosticsPanel);
+                        Settings.OpenDiagnosticsPanel, SettingTier.Developer);
                     BuildActionRow(parent, I18n.Text("Debug.ReloadLocale.Label", "重新加载本地化资源"),
                         I18n.Text("Debug.ReloadLocale.Button", "重新加载"),
                         I18n.Text("Debug.ReloadLocale.Tooltip", "清理台词、角色名、主播词表和广播缓存，并重新读取当前语言文件。"), setHint,
-                        Settings.ReloadCurrentLocaleResources);
+                        Settings.ReloadCurrentLocaleResources, SettingTier.Developer);
                     BuildActionRow(parent, I18n.Text("TestSubtitle.Label", "随机测试字幕"),
                         I18n.Text("TestSubtitle.Button", "▶ 发送"),
-                        I18n.Text("TestSubtitle.Tooltip", "随机发送一条测试字幕（任意场景可用）。"), setHint, Settings.SendRandomTestSubtitle);
+                        I18n.Text("TestSubtitle.Tooltip", "随机发送一条测试字幕（任意场景可用）。"), setHint, Settings.SendRandomTestSubtitle, SettingTier.Developer);
                     BuildActionRow(parent, I18n.Text("TestDanmaku.Label", "随机测试弹幕"),
                         I18n.Text("TestDanmaku.Button", "▶ 发送 3 条"),
-                        I18n.Text("TestDanmaku.Tooltip", "随机发送 3 条测试弹幕（任意场景可用）。"), setHint, Settings.SendRandomTestDanmaku);
+                        I18n.Text("TestDanmaku.Tooltip", "随机发送 3 条测试弹幕（任意场景可用）。"), setHint, Settings.SendRandomTestDanmaku, SettingTier.Developer);
                     BuildActionRow(parent, I18n.Text("TestWorld3D.Label", "随机测试 3D 气泡"),
                         I18n.Text("TestWorld3D.Button", "▶ 发送"),
-                        I18n.Text("TestWorld3D.Tooltip", "在本地玩家位置发送一条随机 3D 气泡测试；需要进入藏身处或战局。"), setHint, Settings.SendRandomTestWorld3D);
-                    break;
-                case SubtitleAdvancedSectionName:
-                    if (Settings.IsFontReplaceInstalled())
-                        BuildFontBundleRow(parent, Settings.SubtitleFontBundleName, "字幕 字体资源包", setHint);
-                    break;
-                case DanmakuAdvancedSectionName:
-                    if (Settings.IsFontReplaceInstalled())
-                        BuildFontBundleRow(parent, Settings.DanmakuFontBundleName, "弹幕 字体资源包", setHint);
-                    break;
-                case World3DAdvancedSectionName:
-                    if (Settings.IsFontReplaceInstalled())
-                        BuildFontBundleRow(parent, Settings.World3DFontBundleName, "3D气泡 字体资源包", setHint);
+                        I18n.Text("TestWorld3D.Tooltip", "在本地玩家位置发送一条随机 3D 气泡测试；需要进入藏身处或战局。"), setHint, Settings.SendRandomTestWorld3D, SettingTier.Developer);
                     break;
             }
         }
 
         // 单按钮操作行（台词面板 / 测试按钮）
         private static void BuildActionRow(RectTransform parent, string label, string buttonText, string tooltip,
-            Action<string> setHint, Action onClick)
+            Action<string> setHint, Action onClick, SettingTier tier)
         {
             RectTransform area;
-            CreateRow(parent, label, tooltip, 30f, setHint, out area); // 特殊行不缩进
+            CreateRow(parent, label, tooltip, 30f, setHint, out area, tier: tier);
             var btn = CreateLayoutButton(area, "Action", buttonText, 120f);
             if (onClick != null) btn.onClick.AddManagedListener(delegate { onClick(); });
         }
 
         // 语言的本地名称（native name，非翻译文本，故写死在代码里）：已知代码映射，未知目录显示原始目录名
-        private static string LanguageDisplayName(string code)
+        internal static string LanguageDisplayName(string code)
         {
             switch (code)
             {
@@ -534,9 +742,10 @@ namespace Subtitle.SettingsUI
             if (entry == null) return;
             RectTransform area;
             // 行标题即该隐藏条目的配置键显示名（走 I18n.SettingName，与 GUI 普通行一致）
-            CreateRow(parent, I18n.SettingName(entry.Definition.Key, label),
-                I18n.Text("FontBundle.Tooltip", "从 BepInEx\\plugins\\FontReplace\\Font 选择字体资源包（不覆盖则留空）。"), 30f, setHint, out area);
-
+            string tooltip = I18n.Text("FontBundle.RawTooltip",
+                "支持 TTF、OTF 和 Unity 字体资源包。可从字幕模组的 Fonts 目录或 FontReplace 的 Font 目录读取。");
+            CreateRow(parent, I18n.SettingName(entry.Definition.Key, label), tooltip,
+                30f, setHint, out area, tier: GetSettingTier(entry));
             Settings.GetFontBundleNames(entry); // 确保已扫描
 
             var prev = CreateLayoutButton(area, "Prev", "<", 28f);
@@ -591,7 +800,7 @@ namespace Subtitle.SettingsUI
             Action<string> setHint, Action requestRebuild = null)
         {
             RectTransform area;
-            CreateRow(parent, label, tooltip, 30f, setHint, out area, GetIndentLevel(entry));
+            CreateSettingRow(entry, parent, label, tooltip, setHint, out area);
 
             var btn = CreateLayoutButton(area, "Toggle", "", 72f);
             var txt = btn.GetComponentInChildren<Text>(true);
@@ -620,7 +829,8 @@ namespace Subtitle.SettingsUI
             });
         }
 
-        private static void BuildNumber(ConfigEntryBase entry, RectTransform parent, string label, string tooltip, Action<string> setHint)
+        private static void BuildNumber(ConfigEntryBase entry, RectTransform parent, string label, string tooltip,
+            Action<string> setHint, int? indentLevel = null)
         {
             bool isInt = entry.SettingType == typeof(int);
             float min, max;
@@ -629,7 +839,7 @@ namespace Subtitle.SettingsUI
             {
                 // 有范围 → 滑条 + 数值标签（拖动时实时写入）
                 RectTransform area;
-                CreateRow(parent, label, tooltip, 30f, setHint, out area, GetIndentLevel(entry));
+                CreateRow(parent, label, tooltip, 30f, setHint, out area, indentLevel ?? GetIndentLevel(entry), GetSettingTier(entry));
 
                 bool percent = IsShowAsPercent(entry);
                 Text valueLabel;
@@ -658,7 +868,7 @@ namespace Subtitle.SettingsUI
             {
                 // 无范围 → − / + 步进
                 RectTransform area;
-                CreateRow(parent, label, tooltip, 30f, setHint, out area, GetIndentLevel(entry));
+                CreateSettingRow(entry, parent, label, tooltip, setHint, out area);
 
                 var minus = CreateLayoutButton(area, "Minus", "-", 30f);
                 var valueLabel = AddAreaText(area, 80f);
@@ -679,7 +889,7 @@ namespace Subtitle.SettingsUI
         private static void BuildEnumCycle(ConfigEntryBase entry, RectTransform parent, string label, string tooltip, Action<string> setHint)
         {
             RectTransform area;
-            CreateRow(parent, label, tooltip, 30f, setHint, out area, GetIndentLevel(entry));
+            CreateSettingRow(entry, parent, label, tooltip, setHint, out area);
 
             var values = Enum.GetValues(entry.SettingType);
             var btn = CreateLayoutButton(area, "Cycle", "", 160f);
@@ -714,7 +924,7 @@ namespace Subtitle.SettingsUI
             Action<string> setHint, object[] values)
         {
             RectTransform area;
-            CreateRow(parent, label, tooltip, 30f, setHint, out area, GetIndentLevel(entry));
+            CreateSettingRow(entry, parent, label, tooltip, setHint, out area);
 
             var btn = CreateLayoutButton(area, "Cycle", "", 160f);
             var txt = btn.GetComponentInChildren<Text>(true);
@@ -744,7 +954,7 @@ namespace Subtitle.SettingsUI
         private static void BuildStringInput(ConfigEntryBase entry, RectTransform parent, string label, string tooltip, Action<string> setHint)
         {
             RectTransform area;
-            CreateRow(parent, label, tooltip, 30f, setHint, out area, GetIndentLevel(entry));
+            CreateSettingRow(entry, parent, label, tooltip, setHint, out area);
 
             var go = new GameObject("Input");
             go.transform.SetParent(area, false);
@@ -780,8 +990,6 @@ namespace Subtitle.SettingsUI
             blockGo.transform.SetParent(parent, false);
             var blockRt = blockGo.AddComponent<RectTransform>();
             var le = blockGo.AddComponent<LayoutElement>();
-            le.preferredHeight = 26f + 4f * 24f + 4f * 2f + 4f;
-            le.minHeight = le.preferredHeight;
             var bg = blockGo.AddComponent<Image>();
             bg.color = RowBg;
 
@@ -795,6 +1003,7 @@ namespace Subtitle.SettingsUI
 
             // 标题行
             var head = CreateInnerRow(blockRt, 26f);
+            AddSettingTag(head, GetSettingTier(entry));
             CreateLayoutLabel(head, label, 0f, 14, TextAnchor.MiddleLeft, Color.white);
 
             var swGo = new GameObject("Swatch");
@@ -812,9 +1021,11 @@ namespace Subtitle.SettingsUI
             string[] names = { "R", "G", "B", "A" };
             var channelSliders = new List<Slider>(4);
             var channelLabels = new List<Text>(4);
+            var channelRows = new List<GameObject>(4);
             for (int ch = 0; ch < 4; ch++)
             {
                 var row = CreateInnerRow(blockRt, 24f);
+                channelRows.Add(row.gameObject);
                 CreateLayoutLabel(row, names[ch], 20f, 12, TextAnchor.MiddleCenter, HintGray);
 
                 Text valueLabel;
@@ -836,6 +1047,11 @@ namespace Subtitle.SettingsUI
                 });
             }
 
+            AddGroupCollapseButton(head, GetCollapseKey(entry), channelRows, expanded =>
+            {
+                le.minHeight = le.preferredHeight = expanded ? 134f : 30f;
+            });
+
             // 整块重置（标题行右端）：色板 + 4 条 RGBA 滑条一并回同步到默认值
             AddResetButton(head, entry, delegate
             {
@@ -853,7 +1069,7 @@ namespace Subtitle.SettingsUI
         private static void BuildShortcut(ConfigEntryBase entry, RectTransform parent, string label, string tooltip, Action<string> setHint)
         {
             RectTransform area;
-            CreateRow(parent, label, tooltip, 30f, setHint, out area, GetIndentLevel(entry));
+            CreateSettingRow(entry, parent, label, tooltip, setHint, out area);
 
             // 第一阶段不在界面内捕获按键改绑，只显示当前绑定；改键仍走 F12
             var txt = AddAreaText(area, 160f);
@@ -870,7 +1086,7 @@ namespace Subtitle.SettingsUI
         private static void BuildUnsupported(ConfigEntryBase entry, RectTransform parent, string label, string tooltip, Action<string> setHint)
         {
             RectTransform area;
-            CreateRow(parent, label, tooltip, 30f, setHint, out area, GetIndentLevel(entry));
+            CreateSettingRow(entry, parent, label, tooltip, setHint, out area);
             var txt = AddAreaText(area, 160f);
             txt.text = I18n.Text("Unsupported", "暂不支持在GUI编辑");
             txt.color = HintGray;
@@ -882,6 +1098,8 @@ namespace Subtitle.SettingsUI
         // 再调用 refresh 让本行控件立即显示默认值。单项重置无需确认。
         private static void AddResetButton(RectTransform area, ConfigEntryBase entry, Action refresh)
         {
+            if (!Settings.IsResettable(entry)) return;
+
             var btn = CreateLayoutButton(area, "Reset", I18n.Text("Reset.Option", "重置"), 40f);
             btn.onClick.AddManagedListener(delegate
             {
@@ -996,9 +1214,44 @@ namespace Subtitle.SettingsUI
 
         // ---------- 布局小件 ----------
 
+        private static RectTransform CreateSettingRow(ConfigEntryBase entry, RectTransform parent, string label,
+            string tooltip, Action<string> setHint, out RectTransform area)
+        {
+            return CreateRow(parent, label, tooltip, 30f, setHint, out area, GetIndentLevel(entry), GetSettingTier(entry));
+        }
+
+        private static void AddSettingTag(RectTransform parent, SettingTier tier)
+        {
+            if (tier == SettingTier.Basic) return;
+
+            bool developer = tier == SettingTier.Developer;
+            var badge = new GameObject(developer ? "DeveloperTag" : "AdvancedTag");
+            badge.transform.SetParent(parent, false);
+            var rect = badge.AddComponent<RectTransform>();
+            var layout = badge.AddComponent<LayoutElement>();
+            layout.minWidth = layout.preferredWidth = developer ? 38f : 24f;
+            layout.minHeight = layout.preferredHeight = 24f;
+            var background = badge.AddComponent<Image>();
+            background.color = developer
+                ? new Color(0.36f, 0.25f, 0.47f, 1f)
+                : new Color(0.24f, 0.34f, 0.50f, 1f);
+            background.raycastTarget = false;
+
+            var text = CreateFullChildText(rect, "Label", 10, Color.white);
+            text.rectTransform.offsetMin = Vector2.zero;
+            text.rectTransform.offsetMax = Vector2.zero;
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            text.text = developer
+                ? I18n.Text("Settings.DeveloperTag", "开发者")
+                : I18n.Text("Settings.AdvancedTag", "进阶");
+            text.alignment = TextAnchor.MiddleCenter;
+            text.fontStyle = FontStyle.Bold;
+            text.raycastTarget = false;
+        }
+
         // 一行：左侧名称 + 右侧控件区；整行挂悬停提示。indentLevel>0 时左侧按级别留白（子选项缩进）
         private static RectTransform CreateRow(RectTransform parent, string label, string tooltip, float height,
-            Action<string> setHint, out RectTransform controlArea, int indentLevel = 0)
+            Action<string> setHint, out RectTransform controlArea, int indentLevel = 0, SettingTier tier = SettingTier.Basic)
         {
             var rowGo = new GameObject("Row");
             rowGo.transform.SetParent(parent, false);
@@ -1019,6 +1272,7 @@ namespace Subtitle.SettingsUI
             h.padding = new RectOffset(8 + indentLevel * IndentPxPerLevel, 8, 2, 2);
             h.childAlignment = TextAnchor.MiddleLeft;
 
+            AddSettingTag(rowRt, tier);
             CreateLayoutLabel(rowRt, label, 0f, 14, TextAnchor.MiddleLeft, Color.white)
                 .GetComponent<LayoutElement>().flexibleWidth = 1f;
 

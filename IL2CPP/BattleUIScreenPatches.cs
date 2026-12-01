@@ -1,26 +1,27 @@
 using EFT.UI.Screens;
 using EFT.UI;
 using HarmonyLib;
-using System.Collections.Generic;
-using System.Reflection;
 
 namespace Subtitle.Patch
 {
     [HarmonyPatch]
     internal static class BattleUIScreenPatches
     {
-        private static IEnumerable<MethodBase> TargetMethods()
-        {
-            var battleScreenType = typeof(BattleUIScreen<EftBattleUIScreen.EftBattleUIScreenController, EEftScreenType>);
-            yield return AccessTools.DeclaredMethod(typeof(EftBattleUIScreen.RaidBattleUIScreenController),
-                nameof(EftBattleUIScreen.RaidBattleUIScreenController.ShowAction), new[] { battleScreenType });
-            yield return AccessTools.DeclaredMethod(typeof(EftBattleUIScreen.HideoutBattleUIScreenController),
-                nameof(EftBattleUIScreen.HideoutBattleUIScreenController.ShowAction), new[] { battleScreenType });
-        }
+        [HarmonyPatch(typeof(EftBattleUIScreen.RaidBattleUIScreenController),
+            nameof(EftBattleUIScreen.RaidBattleUIScreenController.ShowAction))]
+        [HarmonyPostfix]
+        private static void OnRaidScreenShown(BattleUIScreen<EftBattleUIScreen.EftBattleUIScreenController, EEftScreenType> __0)
+            => Attach(__0?.TryCast<EftBattleUIScreen>());
 
-        private static void Postfix(BattleUIScreen<EftBattleUIScreen.EftBattleUIScreenController, EEftScreenType> __0)
+        // Hideout ShowAction shares its native body with an unrelated method in this client.
+        [HarmonyPatch(typeof(EftBattleUIScreen.HideoutBattleUIScreenController),
+            nameof(EftBattleUIScreen.HideoutBattleUIScreenController.Subscribe))]
+        [HarmonyPostfix]
+        private static void OnHideoutScreenSubscribed(EftBattleUIScreen.HideoutBattleUIScreenController __instance)
+            => Attach(__instance.Screen?.TryCast<EftBattleUIScreen>());
+
+        private static void Attach(EftBattleUIScreen screen)
         {
-            var screen = __0?.TryCast<EftBattleUIScreen>();
             if (screen == null) return;
 
             Plugin.Instance.TryAttachToBattleUIScreen(screen);

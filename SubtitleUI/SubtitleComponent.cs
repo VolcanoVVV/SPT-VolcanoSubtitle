@@ -1,3 +1,4 @@
+using TMPro;
 using Subtitle.Utils;
 #if GAME_IL2CPP
 using BepInEx.Unity.IL2CPP.Utils;
@@ -87,6 +88,7 @@ namespace SubtitleSystem
             public float TargetHeight;
             public bool HeightAnimating;
             public bool Exiting;
+            internal SubtitleEffectRenderer Effects;
         }
 
         private long _lineSequence;
@@ -195,7 +197,7 @@ namespace SubtitleSystem
             float safeY = 0f;
             if (layout != null && layout.safeArea)
             {
-                var safe = Screen.safeArea;
+                var safe = Subtitle.Utils.UnityCompat.GetScreenSafeArea();
                 float leftPad = safe.xMin;
                 float rightPad = Mathf.Max(0f, Screen.width - safe.xMax);
                 float bottomPad = safe.yMin;
@@ -300,6 +302,26 @@ namespace SubtitleSystem
                 ApplySubtitleLayoutSettings();
             }
             UpdateWorld3DBubbles();
+            UpdateSubtitleEffects();
+        }
+
+        private readonly ListenerSubtitleStatus _listenerSubtitleStatus = new ListenerSubtitleStatus();
+
+        private void UpdateSubtitleEffects()
+        {
+            if (_activeLines.Count == 0 || !_subtitlePanel.activeInHierarchy) return;
+            bool enabled = Subtitle.Config.Settings.SubtitleEffectsEnabled?.Value == true;
+            float now = Time.unscaledTime;
+            var status = _listenerSubtitleStatus.Read(now, enabled);
+            foreach (var line in _activeLines)
+            {
+                if (line == null || !line.activeSelf) continue;
+                var state = line.GetComponent<SubtitleLineState>();
+                if (state == null) continue;
+                if (state.Effects == null && status.HasEffect)
+                    state.Effects = new SubtitleEffectRenderer(line.GetComponentInChildren<TextMeshProUGUI>(true));
+                state.Effects?.Update(now, status, enabled);
+            }
         }
 
         public void SetVisible(bool visible)
@@ -315,7 +337,7 @@ namespace SubtitleSystem
             {
                 var line = _activeLines[i];
                 if (line == null) continue;
-                var text = line.GetComponentInChildren<Text>();
+                var text = line.GetComponentInChildren<TextMeshProUGUI>();
                 if (text == null) continue;
 
                 Subtitle.Config.Settings.ApplySubtitleTextOverrides(text);
@@ -332,11 +354,12 @@ namespace SubtitleSystem
 
                 try
                 {
-                    text.text = ApplySubtitleWrap(raw);
+                    SubtitleChannelFonts.SetText(text, ApplySubtitleWrap(raw), Subtitle.Config.Settings.Channel.Subtitle);
                 }
                 catch { }
 
                 ApplyRowLayoutAndBackground(line, text);
+                line.GetComponent<SubtitleLineState>()?.Effects?.InvalidateStyle();
             }
 
             EnforceSubtitleVisibleLimit();
@@ -372,7 +395,8 @@ namespace SubtitleSystem
             TryAddSubtitle(text, color, durationSec, roleKind);
         }
 
-        internal bool TryAddSubtitle(string text, Color color, float durationSec, Subtitle.Config.Settings.RoleKind roleKind)
+        internal bool TryAddSubtitle(string text, Color color, float durationSec, Subtitle.Config.Settings.RoleKind roleKind,
+            SubtitleEffectPlan effects = null)
         {
             if (_subtitlePanel == null || string.IsNullOrEmpty(text)) return false;
 
@@ -395,7 +419,13 @@ namespace SubtitleSystem
             state.Priority = priority;
             state.Sequence = ++_lineSequence;
             state.Exiting = false;
-            state.Version++;
+            if (effects != null)
+            {
+                if (state.Effects == null)
+                    state.Effects = new SubtitleEffectRenderer(line.GetComponentInChildren<TextMeshProUGUI>(true));
+                state.Effects.SetPlan(effects, Time.unscaledTime, unchecked((int)state.Sequence));
+            }
+            // CreateSubtitleLine already versioned this row for its deferred layout pass.
             int version = state.Version;
 
             _activeLines.Add(line);
@@ -515,7 +545,7 @@ namespace SubtitleSystem
                 if (row != null) break; // 跳过已被外部销毁的池化对象
             }
 
-            Text textComponent;
+            TextMeshProUGUI textComponent;
             if (row == null)
             {
                 // Row 容器
@@ -528,13 +558,13 @@ namespace SubtitleSystem
                 clipGo.GetComponent<RectMask2D>().enabled = false;
 
                 // Text 子节点（挂在裁剪窗口下；窗口不启用裁剪时与直接挂 Row 下视觉一致）
-                var textGo = UnityCompat.CreateGameObject("Text", typeof(RectTransform), typeof(Text));
+                var textGo = UnityCompat.CreateGameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
                 textGo.transform.SetParent(clipGo.transform, false);
-                textComponent = textGo.GetComponent<Text>();
+                textComponent = textGo.GetComponent<TextMeshProUGUI>();
             }
             else
             {
-                textComponent = row.GetComponentInChildren<Text>(true);
+                textComponent = row.GetComponentInChildren<TextMeshProUGUI>(true);
             }
             row.SetActive(true);
 
@@ -552,7 +582,7 @@ namespace SubtitleSystem
             rectTransform.sizeDelta = new Vector2(0, 50); // 宽度为父对象的宽度，高度50
 
             // 配置文本组件
-            textComponent.supportRichText = true;
+            textComponent.richText = true;
             textComponent.fontSize = 24; // 字号
             Subtitle.Config.Settings.ApplySubtitleTextOverrides(textComponent);
 
@@ -572,7 +602,7 @@ namespace SubtitleSystem
                 text = ApplySubtitleWrap(text);
             }
             catch { }
-            textComponent.text = text;
+            SubtitleChannelFonts.SetText(textComponent, text, Subtitle.Config.Settings.Channel.Subtitle);
 
             // 套用布局/背景（会根据测量结果调整行盒宽度，实现“围绕锚点左右延展”或背景条）
             ApplyRowLayoutAndBackground(row, textComponent);
@@ -583,7 +613,7 @@ namespace SubtitleSystem
         }
 
         // 首帧结束后的延迟重铺：行已被回收（池化复用）则直接退出
-        private IEnumerator DeferredRelayoutCoroutine(GameObject row, Text txt, SubtitleLineState state, int version)
+        private IEnumerator DeferredRelayoutCoroutine(GameObject row, TextMeshProUGUI txt, SubtitleLineState state, int version)
         {
             yield return new WaitForEndOfFrame();
             if (!LineStateValid(row, state, version) || txt == null) yield break;
@@ -600,6 +630,7 @@ namespace SubtitleSystem
                 state.Version++;
                 state.Exiting = true;
                 state.HeightAnimating = false;
+                state.Effects?.Clear();
             }
             var mq = line.GetComponent<SubtitleMarqueeState>();
             if (mq != null)
@@ -623,7 +654,7 @@ namespace SubtitleSystem
         }
 
         // 计算并应用布局/背景（subtitle 样式）
-        private void ApplyRowLayoutAndBackground(GameObject row, Text txt)
+        private void ApplyRowLayoutAndBackground(GameObject row, TextMeshProUGUI txt)
         {
             if (row == null || txt == null) return;
 
@@ -633,6 +664,10 @@ namespace SubtitleSystem
             var rowRt = row.GetComponent<RectTransform>();
             var panelRt = _subtitlePanel != null ? _subtitlePanel.GetComponent<RectTransform>() : null;
             if (rowRt == null || panelRt == null) return;
+
+            if (layout.overrideTextAlignment != null &&
+                EnumUtil.TryParseTextAnchor(layout.overrideTextAlignment, out TextAnchor alignment))
+                txt.alignment = Subtitle.Config.Settings.ToTMPAlignment(alignment);
 
             // 1) 计算最大宽度
             float parentW = panelRt.rect.width;
@@ -653,11 +688,11 @@ namespace SubtitleSystem
                 wrapOn = false;
                 marqueeOn = true;
                 capChars = GetLongLineWindowChars();
-                txt.horizontalOverflow = HorizontalWrapMode.Overflow;
+                txt.enableWordWrapping = false;
             }
             // 长度上限的近似像素宽：中文等宽字每字约 1 个字号宽，拉丁字符更窄（估算偏保守，不会裁字）
             float capPx = capChars > 0 ? capChars * txt.fontSize : 0f;
-            txt.verticalOverflow = VerticalWrapMode.Overflow;
+            txt.overflowMode = TextOverflowModes.Overflow;
 
             // 3) 背景 padding / margin
             float padX = 0f, padY = 0f, marY = 0f;
@@ -707,17 +742,15 @@ namespace SubtitleSystem
             Canvas.ForceUpdateCanvases();
             rr = ResizeRowByMeasure(row, txt, rowRt, maxWidth, wrapOn, marqueeOn, capPx,
                 padX, padY, extraX, extraY, shadowDx, shadowDy, bgSpec);
+            if (bgSpec.enabled)
+            {
+                rr.posY += SubtitleGlyphCentering.GetVerticalOffset(txt);
+                txt.rectTransform.anchoredPosition = new Vector2(rr.posX0, rr.posY);
+            }
 
             // 尺寸可能已变化：标记堆叠面板重建，保证行位置/堆叠正确
             LayoutRebuilder.MarkLayoutForRebuild(panelRt);
 
-            // 6) 可选强制文本对齐居中，使"左右对称"更自然
-            if (layout.overrideTextAlignment != null)
-            {
-                TextAnchor ta;
-                if (EnumUtil.TryParseTextAnchor(layout.overrideTextAlignment, out ta))
-                    txt.alignment = ta;
-            }
 
             // 7.5) 滚动状态：版本号 +1 使旧协程退出；滚动模式下启动新协程（池化复用安全）
             var mq = row.GetComponent<SubtitleMarqueeState>();
@@ -814,7 +847,7 @@ namespace SubtitleSystem
         // 幂等：可重复调用（ApplyRowLayoutAndBackground 在预热字体度量后会再调一次）；
         // 背景盒只需最终尺寸，由调用方在末尾统一处理。
         private RowMeasureResult ResizeRowByMeasure(
-            GameObject row, Text txt, RectTransform rowRt,
+            GameObject row, TextMeshProUGUI txt, RectTransform rowRt,
             float maxWidth, bool wrapOn, bool marqueeOn, float capPx,
             float padX, float padY, float extraX, float extraY,
             float shadowDx, float shadowDy,
@@ -932,21 +965,11 @@ namespace SubtitleSystem
             return r;
         }
 
-        // 计算 UGUI Text 的首选尺寸（考虑最大宽度，用于自动换行）
-        private static Vector2 MeasurePreferredSize(Text txt, float maxWidth)
+        private static Vector2 MeasurePreferredSize(TextMeshProUGUI text, float maxWidth)
         {
-            if (txt == null) return Vector2.zero;
-
-
-            // 生成参数：extents.x = 最大宽度；extents.y 设 0 即可
-            var settings = txt.GetGenerationSettings(new Vector2(maxWidth, 0f));
-
-            // 用内置的布局生成器测出宽高；注意要除以像素比
-            float w = txt.cachedTextGeneratorForLayout.GetPreferredWidth(txt.text, settings) / txt.pixelsPerUnit;
-            float h = txt.cachedTextGeneratorForLayout.GetPreferredHeight(txt.text, settings) / txt.pixelsPerUnit;
-
-            // 取整以避免抖动
-            return new Vector2(Mathf.Ceil(w), Mathf.Ceil(h));
+            if (text == null) return Vector2.zero;
+            var preferred = text.GetPreferredValues(text.text, maxWidth, float.PositiveInfinity);
+            return new Vector2(Mathf.Ceil(preferred.x), Mathf.Ceil(preferred.y));
         }
 
         // 单行完整生命周期：快速淡入并展开行高，停留结束后淡出并收缩行高

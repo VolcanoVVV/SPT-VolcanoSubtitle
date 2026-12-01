@@ -23,7 +23,7 @@ using SpeakerClass = PhraseSpeakerClass;
 
 namespace Subtitle.DebugTools
 {
-    public class DebugPhrasePanel : MonoBehaviour
+    public partial class DebugPhrasePanel : MonoBehaviour
     {
 #if GAME_IL2CPP
         public DebugPhrasePanel(System.IntPtr pointer) : base(pointer) { }
@@ -79,12 +79,16 @@ namespace Subtitle.DebugTools
 
             s_Instance = this;
             BuildUI();
-            Hide();
+            _panelBg.SetActive(false);
         }
 
         void OnDestroy()
         {
-            if (s_Instance == this) s_Instance = null;
+            if (s_Instance == this)
+            {
+                if (_panelBg != null && _panelBg.activeSelf) Hide();
+                s_Instance = null;
+            }
         }
 
         public static void RefreshLocalization()
@@ -102,17 +106,17 @@ namespace Subtitle.DebugTools
                 !Subtitle.Config.Settings.EnableDebugTools.Value)
                 return;
 
-            if (_panelBg != null) _panelBg.SetActive(!_panelBg.activeSelf);
-            if (_panelBg != null && _panelBg.activeSelf)
-            {
-                RefreshLocalizationInstance();
-                RefreshVoiceKeys();
-            }
+            if (!IsDebugVisible) Show();
+            else if (_observingRaid) EndRaidObservation();
+            else Hide();
         }
 
         private void Hide()
         {
             if (_panelBg != null) _panelBg.SetActive(false);
+            _observingRaid = false;
+            _observingAltHeld = false;
+            _previousBotHint = null;
         }
 
         // ===== UI 构建 =====
@@ -136,22 +140,20 @@ namespace Subtitle.DebugTools
             bgRT.anchorMax = new Vector2(1f, 1f);
             bgRT.offsetMin = new Vector2(0f, 0f);
             bgRT.offsetMax = new Vector2(0f, 0f);
-            var imgBg = _panelBg.AddComponent<Image>();
-            imgBg.color = new Color(0f, 0f, 0f, 0.4f);
+            _debugBackdrop = _panelBg.AddComponent<Image>();
+            _debugBackdrop.color = new Color(0f, 0f, 0f, 0.4f);
 
             // 主面板
             var panel = new GameObject("Panel");
             panel.transform.SetParent(_panelBg.transform, false);
             _root = panel.AddComponent<RectTransform>();
-            _root.anchorMin = new Vector2(0.1f, 0.1f);
-            _root.anchorMax = new Vector2(0.9f, 0.9f);
-            _root.offsetMin = new Vector2(0f, 0f);
-            _root.offsetMax = new Vector2(0f, 0f);
+            ApplyWindowBounds();
             var imgPanel = panel.AddComponent<Image>();
             imgPanel.color = new Color(0.1f, 0.1f, 0.1f, 0.9f);
+            _debugPanelGroup = panel.AddComponent<CanvasGroup>();
 
             // 顶部栏
-            var top = UiWidgets.CreateRect(panel.transform, "TopBar", new Vector2(0f, 0.9f), new Vector2(1f, 1f), new Vector2(8f, 8f), new Vector2(-8f, -8f));
+            var top = UiWidgets.CreateRect(panel.transform, "TopBar", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(8f, -48f), new Vector2(-8f, -8f));
             var topImg = top.gameObject.AddComponent<Image>();
             topImg.color = new Color(0.15f, 0.15f, 0.15f, 1f);
 
@@ -174,16 +176,18 @@ namespace Subtitle.DebugTools
 
             _btnClose = UiWidgets.CreateButton(top, "Close", I18n.Text("Close", "关闭"), new Vector2(0.85f, 0.1f), new Vector2(0.97f, 0.9f), new Color(0.25f, 0.25f, 0.25f, 1f), 14, false);
             _btnClose.onClick.AddManagedListener(Hide);
+            BuildBotViewingControls(top);
 
             // 底部提示
-            var bottom = UiWidgets.CreateRect(panel.transform, "BottomBar", new Vector2(0f, 0f), new Vector2(1f, 0.08f), new Vector2(8f, 8f), new Vector2(-8f, -8f));
+            var bottom = UiWidgets.CreateRect(panel.transform, "BottomBar", Vector2.zero, new Vector2(1f, 0f), new Vector2(8f, 8f), new Vector2(-26f, 40f));
             var bottomImg = bottom.gameObject.AddComponent<Image>();
             bottomImg.color = new Color(0.15f, 0.15f, 0.15f, 1f);
             _hint = UiWidgets.CreateText(bottom, "Hint", I18n.Text("Debug.Hint", "选择一个 VoiceKey（跨声线） → 右侧选择 trigger/netId → 点击播放"), 14, TextAnchor.MiddleLeft, new Vector2(8f, 4f), new Vector2(-8f, -4f));
             _hint.rectTransform.offsetMin = new Vector2(10f, 0f);
+            BuildBotPlaybackControls(bottom);
 
             // 左：VoiceKey 列表
-            var left = UiWidgets.CreateRect(panel.transform, "Left", new Vector2(0f, 0.08f), new Vector2(0.35f, 0.9f), new Vector2(8f, 8f), new Vector2(-8f, -8f));
+            var left = UiWidgets.CreateRect(panel.transform, "Left", Vector2.zero, new Vector2(.35f, 1f), new Vector2(8f, 48f), new Vector2(-8f, -56f));
             var leftImg = left.gameObject.AddComponent<Image>();
             leftImg.color = new Color(0.12f, 0.12f, 0.12f, 1f);
 
@@ -192,13 +196,15 @@ namespace Subtitle.DebugTools
                 new Color(0.3f, 0.3f, 0.3f, 1f), new Color(0.1f, 0.1f, 0.1f, 1f), 14, "Button", new Vector2(8f, 4f), new Vector2(-8f, -4f), false);
 
             // 右：Trigger/NetId 列表
-            var right = UiWidgets.CreateRect(panel.transform, "Right", new Vector2(0.35f, 0.08f), new Vector2(1f, 0.9f), new Vector2(8f, 8f), new Vector2(-8f, -8f));
+            var right = UiWidgets.CreateRect(panel.transform, "Right", new Vector2(.35f, 0f), Vector2.one, new Vector2(8f, 48f), new Vector2(-8f, -56f));
             var rightImg = right.gameObject.AddComponent<Image>();
             rightImg.color = new Color(0.12f, 0.12f, 0.12f, 1f);
 
             UiWidgets.MakeScrollWithContent(right, out _clipScroll, out _clipContent, false);
             _clipBtnTpl = UiWidgets.CreateFlatButtonTemplate(this.transform, "ClipBtnTpl", 28f, new Color(0.2f, 0.2f, 0.2f, 1f), true,
                 new Color(0.3f, 0.3f, 0.3f, 1f), new Color(0.1f, 0.1f, 0.1f, 1f), 14, "Button", new Vector2(8f, 4f), new Vector2(-8f, -4f), false);
+
+            BuildWindowDragControls();
 
             // 播放器（2D）
             _src2D = this.gameObject.AddComponent<AudioSource>();
@@ -226,7 +232,14 @@ namespace Subtitle.DebugTools
 
         public void Show()
         {
-            if (_panelBg == null) return;
+            if (_panelBg == null || Settings.EnableDebugTools?.Value != true) return;
+            SettingsUI.SettingsWindow.CloseIfOpen();
+            if (_observingRaid)
+            {
+                EndRaidObservation();
+                return;
+            }
+
             _panelBg.SetActive(true);
             RefreshLocalizationInstance();
             RefreshVoiceKeys();
@@ -244,8 +257,10 @@ namespace Subtitle.DebugTools
                 : I18n.Text("Debug.ExportVoice", "导出声线"));
             SetButtonText(_btnStop, I18n.Text("Debug.StopPlayback", "停止播放"));
             SetButtonText(_btnClose, I18n.Text("Close", "关闭"));
+            RefreshBotPlaybackControls();
             if (_hint != null)
                 _hint.text = I18n.Text("Debug.Hint", "选择一个 VoiceKey（跨声线） → 右侧选择 trigger/netId → 点击播放");
+            ApplyBotViewingLayout();
         }
 
         private static void SetButtonText(Button button, string text)
@@ -259,6 +274,13 @@ namespace Subtitle.DebugTools
 
         private void RefreshVoiceKeys()
         {
+            if (_botMode)
+            {
+                RefreshBotTargets();
+                return;
+            }
+
+            _currentSpeakerBtn = null;
             UiWidgets.ClearChildren(_voiceContent);
             UiWidgets.ClearChildren(_clipContent);
             _currentVoiceKey = null;
@@ -575,34 +597,7 @@ namespace Subtitle.DebugTools
                 string trigger = de.Key.ToString();
                 var bank = de.Value;
 
-                // 组容器
-                var group = new GameObject("Group_" + trigger);
-                group.transform.SetParent(_clipContent, false);
-                var groupRT = group.AddComponent<RectTransform>();
-                var groupLayout = group.AddComponent<VerticalLayoutGroup>();
-                groupLayout.childForceExpandHeight = false;
-                groupLayout.childControlHeight = true;
-                groupLayout.spacing = 2f;
-
-                // Header（可折叠）
-                var headerBtn = UiWidgets.InstantiateButton(_clipBtnTpl, groupRT, "▶ " + trigger, new Vector2(8f, 2f), new Vector2(-8f, -2f), false, 28f);
-                headerBtn.onClick.AddManagedListener(delegate {
-                    // 切换子项显隐
-                    bool anyActive = false;
-                    for (int i = 1; i < groupRT.childCount; i++)
-                        if (groupRT.GetChild(i).gameObject.activeSelf) { anyActive = true; break; }
-                    bool newActive = !anyActive;
-                    for (int i = 1; i < groupRT.childCount; i++)
-                        groupRT.GetChild(i).gameObject.SetActive(newActive);
-
-                    // 切换图标
-                    var lbl = headerBtn.GetComponentInChildren<Text>();
-                    if (lbl != null)
-                    {
-                        string body = trigger;
-                        if (newActive) lbl.text = "▼ " + body; else lbl.text = "▶ " + body;
-                    }
-                });
+                var groupRT = CreateClipGroup(trigger);
 
                 // Clips
                 var clips = ExtractTaggedClips(bank); // 用强化版，能抓到所有含 NetId 的集合
@@ -694,6 +689,39 @@ row.onClick.AddManagedListener(delegate {
                 // 初始状态：收起（只显示 header）
                 for (int i = 1; i < groupRT.childCount; i++) groupRT.GetChild(i).gameObject.SetActive(false);
             }
+        }
+
+        private RectTransform CreateClipGroup(string trigger)
+        {
+            // 组容器
+            var group = new GameObject("Group_" + trigger);
+            group.transform.SetParent(_clipContent, false);
+            var groupRT = group.AddComponent<RectTransform>();
+            var groupLayout = group.AddComponent<VerticalLayoutGroup>();
+            groupLayout.childForceExpandHeight = false;
+            groupLayout.childControlHeight = true;
+            groupLayout.spacing = 2f;
+
+            // Header（可折叠）
+            var headerBtn = UiWidgets.InstantiateButton(_clipBtnTpl, groupRT, "▶ " + trigger, new Vector2(8f, 2f), new Vector2(-8f, -2f), false, 28f);
+            headerBtn.onClick.AddManagedListener(delegate {
+                // 切换子项显隐
+                bool anyActive = false;
+                for (int i = 1; i < groupRT.childCount; i++)
+                    if (groupRT.GetChild(i).gameObject.activeSelf) { anyActive = true; break; }
+                bool newActive = !anyActive;
+                for (int i = 1; i < groupRT.childCount; i++)
+                    groupRT.GetChild(i).gameObject.SetActive(newActive);
+
+                // 切换图标
+                var lbl = headerBtn.GetComponentInChildren<Text>();
+                if (lbl != null)
+                {
+                    string body = trigger;
+                    if (newActive) lbl.text = "▼ " + body; else lbl.text = "▶ " + body;
+                }
+            });
+            return groupRT;
         }
 
         private void OnSelectVoiceKey(string voiceKey)

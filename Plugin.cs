@@ -8,7 +8,6 @@ using Subtitle.Config;
 using Subtitle.Patch;
 using SubtitleSystem;
 using System;
-using System.IO;
 using System.Linq;
 using System.Reflection;
 using UnityEngine;
@@ -22,7 +21,7 @@ using static UnityEngine.Object;
 
 namespace Subtitle
 {
-    [BepInPlugin("Volcano.Subtitle", "Volcano-Subtitle 火山家的实时字幕", "2.0.2")]
+    [BepInPlugin("Volcano.Subtitle", "Volcano-Subtitle 火山家的实时字幕", "2.1.0")]
 #if GAME_IL2CPP
     public partial class Plugin : BasePlugin
 #else
@@ -41,18 +40,17 @@ namespace Subtitle
         private GameObject _debugUiGo;
         private GameObject _standaloneCanvasGO;
 
-        private static string PresetsDir
-        {
-            get { return Path.Combine(Application.dataPath, "..", "BepInEx", "plugins", "subtitle", "presets"); }
-        }
-
 #if GAME_IL2CPP
         public override void Load()
 #else
         private void Awake()
 #endif
         {
+#if GAME_IL2CPP
+            Il2CppConfigConverters.Register();
+#endif
             Settings.Init(Config);
+            Subtitle.Api.SubtitleApi.Initialize();
             Instance = this;
 #if GAME_IL2CPP
             RegisterUnityComponents();
@@ -64,10 +62,6 @@ namespace Subtitle
             // 图形化设置窗口：常驻创建（默认隐藏），热键轮询在下方 Plugin.Update 中
             SettingsUI.SettingsWindow.EnsureCreated();
 
-            // 1) 告诉样式系统字体目录（先放着，当前仅用于 file 名推测）
-            SubtitleSystem.SubtitleFontLoader.SetFontsDir(Path.Combine(PresetsDir, "fonts"));
-            SubtitleSystem.SubtitleFontLoader.SetFontBundleDir(
-                Path.Combine(Application.dataPath, "..", "BepInEx", "plugins", "FontReplace", "Font"));
 
             SubtitleSystem.SubtitleTextPreset.Current = null;
 
@@ -238,10 +232,13 @@ namespace Subtitle
             {
                 if (_debugUiGo != null)
                 {
+                    _debugUiGo.SetActive(false);
                     Destroy(_debugUiGo);
                     _debugUiGo = null;
                 }
             }
+
+            Subtitle.Utils.SubtitleInterfaceCursor.Update();
         }
 
         public SubtitleSystem.SubtitleManager GetOrCreateSubtitleManagerAnyScene()

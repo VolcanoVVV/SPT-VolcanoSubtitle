@@ -37,7 +37,6 @@ namespace Subtitle.Config
             new Dictionary<ConfigEntryBase, string>();
         private const string DefaultTextPresetName = "default";
         private const string DefaultTextPresetBaseName = "塔科夫战术";
-        private const string FontReplacePluginGuid = "hiddenhiragi.Volcano.fontreplace";
 
         // —— 批量应用预设时的刷新抑制：批量期间只记录受影响子系统，结束后每个子系统只刷新一次 ——
         private static bool s_BatchApplying;
@@ -724,7 +723,7 @@ namespace Subtitle.Config
         }
 
         // —— 字体包选择器（三个渠道共用一份扫描结果，选择索引按 entry 分别记忆） ——
-        internal static List<string> GetFontBundleNames(ConfigEntry<string> e)
+        internal static List<string> GetFontBundleNames(ConfigEntryBase entry)
         {
             if (!s_FontBundleListLoaded) ScanFontBundles();
             return s_FontBundleNames;
@@ -747,16 +746,17 @@ namespace Subtitle.Config
             // 局内替换同名字体文件后点「刷新」即可立即生效，无需重开战局
             SubtitleSystem.SubtitleFontLoader.InvalidateBundleFontCache();
             TryRefreshByFontBundleEntry(e);
-            return s_FontBundleNames != null ? s_FontBundleNames.Count : 0;
+            return GetFontBundleNames(e).Count;
         }
 
         // 把当前选择写入 entry 并触发对应渠道的运行期样式刷新；返回应用后的显示名
         internal static string ApplyFontBundleSelection(ConfigEntry<string> e)
         {
-            if (e == null || s_FontBundleNames == null || s_FontBundleNames.Count == 0) return null;
+            if (e == null) return null;
+            var names = GetFontBundleNames(e);
             int idx = EnsureFontBundleSelection(e, e.Value);
-            if (idx < 0 || idx >= s_FontBundleNames.Count) idx = 0;
-            var pick = s_FontBundleNames[idx];
+            if (idx < 0 || idx >= names.Count) idx = 0;
+            var pick = names[idx];
             e.Value = pick;
             UpdateFontBundleSelection(e, idx, e.Value);
             TryRefreshByFontBundleEntry(e);
@@ -837,14 +837,14 @@ namespace Subtitle.Config
 
         private static int EnsureFontBundleSelection(ConfigEntryBase entry, string currentValue)
         {
-            if (entry == null) return GetFontBundleIndex(currentValue);
+            if (entry == null) return GetFontBundleIndex(entry, currentValue);
             string last;
             int idx;
             if (!s_FontBundleSelection.TryGetValue(entry, out idx) ||
                 !s_FontBundleSelectionValue.TryGetValue(entry, out last) ||
                 !string.Equals(last ?? "", currentValue ?? "", StringComparison.OrdinalIgnoreCase))
             {
-                idx = GetFontBundleIndex(currentValue);
+                idx = GetFontBundleIndex(entry, currentValue);
                 UpdateFontBundleSelection(entry, idx, currentValue);
             }
             return idx;
@@ -854,21 +854,56 @@ namespace Subtitle.Config
         {
             if (entry == null) return;
             int idx = index;
-            if (s_FontBundleNames != null && s_FontBundleNames.Count > 0)
-            {
-                if (idx < 0) idx = 0;
-                if (idx >= s_FontBundleNames.Count) idx = s_FontBundleNames.Count - 1;
-            }
+            int count = GetFontBundleNames(entry).Count;
+            if (idx < 0) idx = 0;
+            if (idx >= count) idx = count - 1;
             s_FontBundleSelection[entry] = idx;
             s_FontBundleSelectionValue[entry] = currentValue ?? "";
         }
 
-        private static void TryRefreshByFontBundleEntry(ConfigEntry<string> e)
+        internal static bool IsChannelFontEntry(ConfigEntryBase entry) =>
+            ReferenceEquals(entry, SubtitleChineseFont) || ReferenceEquals(entry, SubtitleWesternFont) ||
+            ReferenceEquals(entry, DanmakuChineseFont) || ReferenceEquals(entry, DanmakuWesternFont) ||
+            ReferenceEquals(entry, World3DChineseFont) || ReferenceEquals(entry, World3DWesternFont);
+
+        internal static string GetChannelChineseFont(Channel channel)
         {
-            if (e == null) return;
-            if (ReferenceEquals(e, SubtitleFontBundleName)) { TryRefreshSubtitleStyleRuntime(); return; }
-            if (ReferenceEquals(e, DanmakuFontBundleName)) { TryRefreshDanmakuStyleRuntime(); return; }
-            if (ReferenceEquals(e, World3DFontBundleName)) { TryRefreshWorld3DStyleRuntime(); return; }
+            switch (channel)
+            {
+                case Channel.Danmaku: return DanmakuChineseFont?.Value;
+                case Channel.World3D: return World3DChineseFont?.Value;
+                default: return SubtitleChineseFont?.Value;
+            }
+        }
+
+        private static string GetChannelWesternFont(Channel channel)
+        {
+            switch (channel)
+            {
+                case Channel.Danmaku: return DanmakuWesternFont?.Value;
+                case Channel.World3D: return World3DWesternFont?.Value;
+                default: return SubtitleWesternFont?.Value;
+            }
+        }
+
+        internal static SubtitleSystem.FontSpec GetLegacyChannelFontSpec(Channel channel)
+        {
+            switch (channel)
+            {
+                case Channel.Danmaku: return BuildDanmakuFontSpec();
+                case Channel.World3D: return BuildWorld3DFontSpec();
+                default: return BuildSubtitleFontSpec();
+            }
+        }
+
+        private static void TryRefreshByFontBundleEntry(ConfigEntryBase entry)
+        {
+            if (ReferenceEquals(entry, SubtitleChineseFont) || ReferenceEquals(entry, SubtitleWesternFont))
+                TryRefreshSubtitleStyleRuntime();
+            else if (ReferenceEquals(entry, DanmakuChineseFont) || ReferenceEquals(entry, DanmakuWesternFont))
+                TryRefreshDanmakuStyleRuntime();
+            else if (ReferenceEquals(entry, World3DChineseFont) || ReferenceEquals(entry, World3DWesternFont))
+                TryRefreshWorld3DStyleRuntime();
         }
 
         internal static string FormatFontBundleLabel(string name)
@@ -935,70 +970,38 @@ namespace Subtitle.Config
             PushClientToast(I18n.Text("Debug.LocaleReloaded", "已重新加载当前语言资源。"));
         }
 
-        internal static bool IsFontReplaceInstalled()
+        private static int GetFontBundleIndex(ConfigEntryBase entry, string name)
         {
-            try
+            var names = GetFontBundleNames(entry);
+            for (int i = 0; i < names.Count; i++)
             {
-                return LoadedPlugins != null && LoadedPlugins.ContainsKey(FontReplacePluginGuid);
-            }
-            catch { return false; }
-        }
-
-        private static int GetFontBundleIndex(string name)
-        {
-            if (s_FontBundleNames == null || s_FontBundleNames.Count == 0) return 0;
-            if (string.IsNullOrEmpty(name)) return 0;
-            for (int i = 0; i < s_FontBundleNames.Count; i++)
-            {
-                if (string.Equals(s_FontBundleNames[i], name, StringComparison.OrdinalIgnoreCase))
-                    return i;
+                if (string.Equals(names[i], name, StringComparison.OrdinalIgnoreCase)) return i;
             }
             return 0;
-        }
-
-        private static string GetFontBundleDir()
-        {
-            try
-            {
-                return Path.Combine(Application.dataPath, "..", "BepInEx", "plugins", "FontReplace", "Font");
-            }
-            catch { return null; }
         }
 
         private static void ScanFontBundles()
         {
             try
             {
-                var dir = GetFontBundleDir();
-                var list = new List<string>();
-                list.Add(""); // 不覆盖
-                if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir))
-                {
-                    var files = Directory.GetFiles(dir, "*", SearchOption.TopDirectoryOnly);
-                    for (int i = 0; i < files.Length; i++)
-                    {
-                        var n = Path.GetFileName(files[i]);
-                        if (string.IsNullOrEmpty(n)) continue;
-                        var ext = Path.GetExtension(n);
-                        if (string.Equals(ext, ".manifest", StringComparison.OrdinalIgnoreCase) ||
-                            string.Equals(ext, ".meta", StringComparison.OrdinalIgnoreCase))
-                        {
-                            continue;
-                        }
-                        if (!list.Exists(x => string.Equals(x, n, StringComparison.OrdinalIgnoreCase)))
-                            list.Add(n);
-                    }
-                }
-
-                s_FontBundleNames = list;
-                s_FontBundleListLoaded = true;
+                s_FontBundleNames = BuildFontFileList(useTmp: true);
             }
             catch (Exception e)
             {
                 s_Log.LogWarning("[Settings] ScanFontBundles failed: " + e);
                 s_FontBundleNames = new List<string> { "" };
-                s_FontBundleListLoaded = true;
             }
+            s_FontBundleListLoaded = true;
+            s_FontBundleSelection.Clear();
+            s_FontBundleSelectionValue.Clear();
+        }
+
+        private static List<string> BuildFontFileList(bool useTmp)
+        {
+            var names = new List<string> { "" };
+            names.AddRange(SubtitleSystem.SubtitleFontLoader.ListFontFiles(useTmp)
+                .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(name => name, StringComparer.OrdinalIgnoreCase));
+            return names;
         }
 
         private static string ShortPathFromBepInEx(string absPath)
@@ -1352,54 +1355,13 @@ namespace Subtitle.Config
             return b;
         }
 
-        // 应用“字幕样式”覆盖到 Text
-        public static void ApplySubtitleTextOverrides(Text text)
+        public static void ApplySubtitleTextOverrides(TextMeshProUGUI text)
         {
-            if (text == null) return;
-
-            try
-            {
-                var spec = BuildSubtitleFontSpec();
-                var f = SubtitleSystem.SubtitleFontLoader.ResolveFont(spec);
-                if (f != null && text.font != f) text.font = f;
-
-                if (SubtitleFontSize != null && SubtitleFontSize.Value > 0)
-                    text.fontSize = SubtitleFontSize.Value;
-
-                var bold = SubtitleFontBold != null && SubtitleFontBold.Value;
-                var italic = SubtitleFontItalic != null && SubtitleFontItalic.Value;
-                text.fontStyle = (bold ? (italic ? FontStyle.BoldAndItalic : FontStyle.Bold)
-                                       : (italic ? FontStyle.Italic : FontStyle.Normal));
-            }
-            catch { }
-
-            try
-            {
-                Settings.TextAnchorOption pick = Settings.TextAnchorOption.None;
-
-                // ① 优先：布局里的 override
-                if (SubtitleLayoutOverrideAlign != null && SubtitleLayoutOverrideAlign.Value != Settings.TextAnchorOption.None)
-                    pick = SubtitleLayoutOverrideAlign.Value;
-
-                // ② 其次：常规 Alignment
-                if (pick == Settings.TextAnchorOption.None && SubtitleAlignment != null)
-                    pick = SubtitleAlignment.Value;
-
-                TextAnchor ta;
-                if (TryGetTextAnchor(pick, out ta))
-                    text.alignment = ta;
-            }
-            catch { }
-
-            try
-            {
-                bool wrap = SubtitleWrap != null && SubtitleWrap.Value;
-                text.horizontalOverflow = wrap ? HorizontalWrapMode.Wrap : HorizontalWrapMode.Overflow;
-            }
-            catch { }
-
-            ApplyOutlineOverride(text, SubtitleOutlineEnabled, SubtitleOutlineColor, SubtitleOutlineDistX, SubtitleOutlineDistY, 1.5f);
-            ApplyShadowOverride(text, SubtitleShadowEnabled, SubtitleShadowColor, SubtitleShadowDistX, SubtitleShadowDistY, SubtitleShadowUseGraphicAlpha);
+            var align = SubtitleLayoutOverrideAlign != null && SubtitleLayoutOverrideAlign.Value != TextAnchorOption.None
+                ? SubtitleLayoutOverrideAlign : SubtitleAlignment;
+            ApplyChannelTextStyle(text, Channel.Subtitle, align, SubtitleWrap,
+                SubtitleOutlineEnabled, SubtitleOutlineColor, SubtitleOutlineDistX, SubtitleOutlineDistY, 1.5f,
+                SubtitleShadowEnabled, SubtitleShadowColor, SubtitleShadowDistX, SubtitleShadowDistY);
         }
 
         // 三个渠道共用的描边组件应用逻辑（各自 try/catch 语义保留在 helper 内）
@@ -1604,6 +1566,7 @@ namespace Subtitle.Config
         private static void ReloadLocalizedResources(string language)
         {
             PhraseFilterManager.InvalidateLocaleCaches();
+            SubtitleEffectRules.Invalidate();
             InvalidateRoleLabelCache();
             SubtitleSystem.PhraseSubtitle.InvalidateCache();
             Subtitle.Utils.StreamerFilter.InvalidateCache();
@@ -1667,27 +1630,12 @@ namespace Subtitle.Config
             return BuildFontSpec(DanmakuFontBundleName, DanmakuFontFamilyCsv, DanmakuFontSize, 24, DanmakuFontBold, DanmakuFontItalic);
         }
 
-        public static void ApplyDanmakuTextOverrides(UnityEngine.UI.Text text)
+        public static void ApplyDanmakuTextOverrides(TextMeshProUGUI text)
         {
-            if (text == null) return;
-            try
-            {
-                var spec = BuildDanmakuFontSpec();
-                var f = SubtitleSystem.SubtitleFontLoader.ResolveFont(spec);
-                if (f != null && text.font != f) text.font = f;
-
-                if (DanmakuFontSize != null && DanmakuFontSize.Value > 0)
-                    text.fontSize = DanmakuFontSize.Value;
-
-                var bold = DanmakuFontBold != null && DanmakuFontBold.Value;
-                var italic = DanmakuFontItalic != null && DanmakuFontItalic.Value;
-                text.fontStyle = (bold ? (italic ? FontStyle.BoldAndItalic : FontStyle.Bold)
-                                       : (italic ? FontStyle.Italic : FontStyle.Normal));
-            }
-            catch { }
-
-            ApplyOutlineOverride(text, DanmakuOutlineEnabled, DanmakuOutlineColor, DanmakuOutlineDistX, DanmakuOutlineDistY, 1.2f);
-            ApplyShadowOverride(text, DanmakuShadowEnabled, DanmakuShadowColor, DanmakuShadowDistX, DanmakuShadowDistY, DanmakuShadowUseGraphicAlpha);
+            ApplyChannelTextStyle(text, Channel.Danmaku, null, null,
+                DanmakuOutlineEnabled, DanmakuOutlineColor, DanmakuOutlineDistX, DanmakuOutlineDistY, 1.2f,
+                DanmakuShadowEnabled, DanmakuShadowColor, DanmakuShadowDistX, DanmakuShadowDistY);
+            text.alignment = TextAlignmentOptions.Left;
         }
 
         public static SubtitleSystem.FontSpec BuildWorld3DFontSpec()
@@ -1738,53 +1686,43 @@ namespace Subtitle.Config
 
         public static bool ApplyWorld3DTMPOverrides(TextMeshProUGUI text)
         {
-            if (text == null) return false;
-            TMP_FontAsset font = null;
-            try
-            {
-                font = SubtitleSystem.SubtitleFontLoader.ResolveTMPFont(BuildWorld3DFontSpec());
-                if (font == null) return false;
-                if (text.font != font) text.font = font;
-
-                if (World3DFontSize != null && World3DFontSize.Value > 0)
-                    text.fontSize = World3DFontSize.Value;
-
-                FontStyles style = FontStyles.Normal;
-                if (World3DFontBold != null && World3DFontBold.Value) style |= FontStyles.Bold;
-                if (World3DFontItalic != null && World3DFontItalic.Value) style |= FontStyles.Italic;
-                text.fontStyle = style;
-                text.enableWordWrapping = World3DWrap != null && World3DWrap.Value;
-                text.overflowMode = TextOverflowModes.Overflow;
-                text.richText = true;
-                text.raycastTarget = false;
-
-                if (World3DAlignment != null)
-                {
-                    TextAnchor anchor;
-                    if (TryGetTextAnchor(World3DAlignment.Value, out anchor))
-                        text.alignment = ToTMPAlignment(anchor);
-                }
-
-                bool outlineEnabled = World3DOutlineEnabled != null && World3DOutlineEnabled.Value;
-                float outlineX = World3DOutlineDistX != null ? Mathf.Abs(World3DOutlineDistX.Value) : 1.5f;
-                float outlineY = World3DOutlineDistY != null ? Mathf.Abs(World3DOutlineDistY.Value) : 1.5f;
-                text.outlineWidth = outlineEnabled
-                    ? Mathf.Clamp(Mathf.Max(outlineX, outlineY) * 2f / Mathf.Max(1f, text.fontSize), 0f, 1f)
-                    : 0f;
-                if (outlineEnabled && World3DOutlineColor != null)
-                    text.outlineColor = World3DOutlineColor.Value;
-
-                ApplyWorld3DTMPShadow(text);
-                return true;
-            }
-            catch (Exception e)
-            {
-                Subtitle.Plugin.Log?.LogWarning("[World3D] TMP SDF style apply failed: " + e.Message);
-                return false;
-            }
+            return ApplyChannelTextStyle(text, Channel.World3D, World3DAlignment, World3DWrap,
+                World3DOutlineEnabled, World3DOutlineColor, World3DOutlineDistX, World3DOutlineDistY, 1.5f,
+                World3DShadowEnabled, World3DShadowColor, World3DShadowDistX, World3DShadowDistY);
         }
 
-        private static TextAlignmentOptions ToTMPAlignment(TextAnchor anchor)
+        private static bool ApplyChannelTextStyle(TextMeshProUGUI text, Channel channel,
+            ConfigEntry<TextAnchorOption> alignment, ConfigEntry<bool> wrap,
+            ConfigEntry<bool> outlineEnabled, ConfigEntry<Color> outlineColor,
+            ConfigEntry<float> outlineX, ConfigEntry<float> outlineY, float outlineDefault,
+            ConfigEntry<bool> shadowEnabled, ConfigEntry<Color> shadowColor,
+            ConfigEntry<float> shadowX, ConfigEntry<float> shadowY)
+        {
+            if (text == null) return false;
+            var spec = GetLegacyChannelFontSpec(channel);
+            SubtitleSystem.SubtitleChannelFonts.Apply(text, channel, GetChannelChineseFont(channel),
+                GetChannelWesternFont(channel), spec);
+            if (text.font == null) return false;
+
+            text.fontSize = spec.size;
+            text.fontStyle = (spec.bold ? FontStyles.Bold : FontStyles.Normal) |
+                (spec.italic ? FontStyles.Italic : FontStyles.Normal);
+            text.enableWordWrapping = wrap?.Value == true;
+            text.overflowMode = TextOverflowModes.Overflow;
+            text.richText = true;
+            text.raycastTarget = false;
+            if (alignment != null && TryGetTextAnchor(alignment.Value, out var anchor))
+                text.alignment = ToTMPAlignment(anchor);
+
+            float outline = Mathf.Max(Mathf.Abs(outlineX?.Value ?? outlineDefault), Mathf.Abs(outlineY?.Value ?? outlineDefault));
+            text.outlineWidth = outlineEnabled?.Value == true
+                ? Mathf.Clamp01(outline * 2f / Mathf.Max(1f, text.fontSize)) : 0f;
+            if (outlineColor != null) text.outlineColor = outlineColor.Value;
+            ApplyTMPShadow(text, shadowEnabled, shadowColor, shadowX, shadowY);
+            return true;
+        }
+
+        internal static TextAlignmentOptions ToTMPAlignment(TextAnchor anchor)
         {
             switch (anchor)
             {
@@ -1800,35 +1738,22 @@ namespace Subtitle.Config
             }
         }
 
-        private static void ApplyWorld3DTMPShadow(TextMeshProUGUI text)
+        private static void ApplyTMPShadow(TextMeshProUGUI text, ConfigEntry<bool> enabled,
+            ConfigEntry<Color> color, ConfigEntry<float> x, ConfigEntry<float> y)
         {
-            Material material = text.fontMaterial;
-            if (material == null) return;
-
-            bool enabled = World3DShadowEnabled != null && World3DShadowEnabled.Value;
-            if (!enabled)
+            var material = text.fontMaterial;
+            if (material == null || !material.HasProperty("_UnderlayColor")) return;
+            if (enabled?.Value == true)
+            {
+                material.SetColor("_UnderlayColor", color?.Value ?? Color.black);
+                material.SetFloat("_UnderlayOffsetX", Mathf.Clamp((x?.Value ?? 0f) * 0.16f, -1f, 1f));
+                material.SetFloat("_UnderlayOffsetY", Mathf.Clamp((y?.Value ?? 0f) * 0.16f, -1f, 1f));
+                material.EnableKeyword("UNDERLAY_ON");
+            }
+            else
             {
                 material.DisableKeyword("UNDERLAY_ON");
-                text.SetMaterialDirty();
-                return;
             }
-
-            int colorId = Shader.PropertyToID("_UnderlayColor");
-            int offsetXId = Shader.PropertyToID("_UnderlayOffsetX");
-            int offsetYId = Shader.PropertyToID("_UnderlayOffsetY");
-            if (material.HasProperty(colorId) && World3DShadowColor != null)
-                material.SetColor(colorId, World3DShadowColor.Value);
-            if (material.HasProperty(offsetXId))
-            {
-                float offsetX = World3DShadowDistX != null ? World3DShadowDistX.Value : 2f;
-                material.SetFloat(offsetXId, Mathf.Clamp(offsetX / 4f, -1f, 1f));
-            }
-            if (material.HasProperty(offsetYId))
-            {
-                float offsetY = World3DShadowDistY != null ? World3DShadowDistY.Value : -2f;
-                material.SetFloat(offsetYId, Mathf.Clamp(offsetY / 4f, -1f, 1f));
-            }
-            material.EnableKeyword("UNDERLAY_ON");
             text.SetMaterialDirty();
         }
 
@@ -1927,7 +1852,7 @@ namespace Subtitle.Config
             catch { return false; }
         }
 
-        public static void NormalizeTextRectForBackground(UnityEngine.UI.Text text)
+        public static void NormalizeTextRectForBackground(TextMeshProUGUI text)
         {
             try
             {
@@ -2210,6 +2135,19 @@ namespace Subtitle.Config
         }
 
         // 把“角色名：”包上颜色（供补丁层直接调用）
+        internal static string ChooseSpeakerLabel(Channel channel, bool isPmc, bool isScav, string role, string name)
+        {
+            if (string.IsNullOrEmpty(name)) return role;
+            ConfigEntry<bool> showPmc, showScav;
+            switch (channel)
+            {
+                case Channel.Danmaku: showPmc = DanmakuShowPmcName; showScav = DanmakuShowScavName; break;
+                case Channel.World3D: showPmc = World3DShowPmcName; showScav = World3DShowScavName; break;
+                default: showPmc = SubtitleShowPmcName; showScav = SubtitleShowScavName; break;
+            }
+            return (isPmc && showPmc?.Value == true) || (isScav && showScav?.Value == true) ? name : role;
+        }
+
         public static string WrapRoleTag(string roleTag, RoleKind kind, Channel ch)
         {
             try

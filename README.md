@@ -2,13 +2,13 @@
 
 为 SPT 游戏内角色语音显示字幕，提供普通字幕、弹幕和头顶 3D 气泡，以及实验室广播字幕。文本通过语音事件、声线和剪辑编号匹配本地资源；本项目不包含语音识别或在线机器翻译。
 
-当前插件版本为 **2.0.2**。更新内容见 [更新记录](CHANGELOG.md)，安装包见 [GitHub Releases](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/tag/2.0.2)。
+当前源码版本为 **2.1.0**。更新内容见 [更新记录](CHANGELOG.md)，安装包见 [GitHub Releases](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases)。
 
 ## 版本与依赖
 
 | 项目 | 说明 |
 | --- | --- |
-| SPT | Mono 构建支持 3.11、4.0、4.1。另有 [5.0 BE（IL2CPP）实验构建](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/blob/2.0.2/IL2CPP/README.md)。请选择与本机版本对应的包 |
+| SPT | Mono 构建支持 3.11、4.0、4.1。另有 [5.0 BE（IL2CPP）实验构建](IL2CPP/README.md)。请选择与本机版本对应的包 |
 | BepInEx、SPT 客户端依赖 | 使用对应 SPT 安装自带版本 |
 | FontReplace | 可选，字幕可读取其字体资源包；不使用字体包时可用系统/游戏字体回退 |
 | Fika | 已有远端语音播放适配；仍需在实际主机、客户端环境验证 |
@@ -33,6 +33,9 @@
 - 在设置中分别启用字幕、弹幕、3D 气泡，调整角色、距离、字体、颜色、背景、位置和显示数量。
 - 预设需要点击“应用”；保存预设时同名文件会覆盖。
 - 台词过滤面板按频道、声线、事件和 NetId 控制显示规则。
+- 「F9 → 通用 → 台词自定义修改界面」可选择台词语言，按声线查找，再展开语音事件选择台词。也可搜索触发器、NetId 或正文，编辑后预览、保存或恢复原文。保存 `General` 会替换该声线在此触发器下的通用候选。
+- 自定义台词按语言保存为 `BepInEx/config/Volcano.Subtitle.Dialogue.<语言代码>.json`，已有中文修改继续使用 `Volcano.Subtitle.Dialogue.ch.json`。编辑器的语言选择只决定编辑和保存的语言。游戏内台词继续跟随「通用 → 语言」。
+- 字幕、弹幕和 3D 气泡共用一次选出的文本，各频道照常执行自己的过滤规则。
 - 开启开发者工具并进入藏身处/战局后，可用 **F8** 打开语音浏览面板。也可通过设置里的按钮打开语音浏览、导出和诊断工具。
 - 随机字幕与弹幕测试可在菜单使用；3D 测试需要藏身处或战局。
 

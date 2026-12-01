@@ -17,7 +17,7 @@ namespace Subtitle.SettingsUI
     /// 数据来源为 Settings.ConfigEntries（Bind 顺序即显示顺序）；控件只读写 entry.Value，
     /// 下游 SettingChanged → 运行期刷新沿用现有链路，F12 ConfigurationManager 不受影响。
     /// </summary>
-    public class SettingsWindow : MonoBehaviour
+    public partial class SettingsWindow : MonoBehaviour
     {
 #if GAME_IL2CPP
         public SettingsWindow(System.IntPtr pointer) : base(pointer) { }
@@ -73,7 +73,7 @@ namespace Subtitle.SettingsUI
             get { return I18n.Text("HintBarDefault", "将鼠标悬停在设置项上查看说明。"); }
         }
 
-        // 分类：section 原名 + 显示名 + 过滤后的可见条目；只构建一次，切换分类时仅重建中栏
+        // 分类：section 原名 + 显示名 + 过滤后的可见条目；切换分类时仅重建中栏
         private class Category
         {
             public string Section;
@@ -83,11 +83,13 @@ namespace Subtitle.SettingsUI
         }
         private readonly List<Category> _categories = new List<Category>();
         private int _currentCategory = -1;
+        private bool _showAdvancedOptions;
+        private bool _showDeveloperOptions;
 
-        // 光标：打开时保存并释放，关闭时还原（局内同样生效）
-        private bool _cursorSaved;
-        private CursorLockMode _prevLockState;
-        private bool _prevCursorVisible;
+        private bool SettingVisibilityChanged =>
+            _showAdvancedOptions != (Settings.ShowAdvancedOptions?.Value == true) ||
+            _showDeveloperOptions != (Settings.ShowDeveloperOptions?.Value == true);
+
 
         private static readonly Color CatNormal = new Color(0.20f, 0.20f, 0.20f, 1f);
         private static readonly Color CatSelected = new Color(0.40f, 0.40f, 0.40f, 1f);
@@ -132,13 +134,14 @@ namespace Subtitle.SettingsUI
         private void OnDestroy()
         {
             if (s_instance == this) s_instance = null;
-            // 防御：窗口在打开状态下被销毁时把光标还回去
-            if (_cursorSaved) RestoreCursor();
+
         }
 
         private void Update()
         {
             if (!IsVisible) return;
+            if (SettingVisibilityChanged)
+                RebuildCategoryNavigation();
             // 浮动说明框每帧跟随鼠标（窗口隐藏时它也必然隐藏，无需处理）
             if (_floatingHintRt != null && _floatingHintRt.gameObject.activeSelf)
                 FollowFloatingHint();
@@ -164,48 +167,37 @@ namespace Subtitle.SettingsUI
                 Subtitle.Plugin.Log?.LogWarning("[SettingsUI] Toggle 被调用但窗口未构建（_windowRoot 为空）。");
                 return;
             }
-            if (IsVisible) Hide();
+            if (IsVisible)
+            {
+                if (_canCloseCustomDialogue == null || _canCloseCustomDialogue()) Hide();
+            }
             else Show();
             Subtitle.Plugin.Log?.LogInfo("[SettingsUI] 设置界面已" + (IsVisible ? "打开。" : "关闭。"));
         }
 
+        internal static bool IsOpen => s_instance != null && s_instance.IsVisible;
+
+        internal static void CloseIfOpen()
+        {
+            if (s_instance != null && s_instance.IsVisible)
+                s_instance.Hide();
+        }
+
         private void Show()
         {
+            DebugTools.DebugPhrasePanel.CloseForSettings();
             _windowRoot.SetActive(true);
-            SaveAndFreeCursor();
             // 打开时重新应用一次不透明度（窗口关闭期间若从 F12 改过值也能立即生效）
             ApplyOpacityInstance();
             // 每次打开都重建一次中栏，让控件读到的 entry.Value 是最新的
-            if (_currentCategory < 0 && _categories.Count > 0) _currentCategory = 0;
-            if (_currentCategory >= 0 && _currentCategory < _categories.Count)
-                SelectCategory(_currentCategory);
+            RefreshCurrentCategory();
         }
 
         private void Hide()
         {
+            CloseCustomDialogue();
             if (_windowRoot != null) _windowRoot.SetActive(false);
             HideFloatingHintInstance(); // 防御：窗口关闭时浮动说明框一并收起，避免残留
-            RestoreCursor();
-        }
-
-        // ---------- 光标 ----------
-
-        private void SaveAndFreeCursor()
-        {
-            if (_cursorSaved) return;
-            _prevLockState = Cursor.lockState;
-            _prevCursorVisible = Cursor.visible;
-            _cursorSaved = true;
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
-        }
-
-        private void RestoreCursor()
-        {
-            if (!_cursorSaved) return;
-            _cursorSaved = false;
-            Cursor.lockState = _prevLockState;
-            Cursor.visible = _prevCursorVisible;
         }
 
         // ---------- 分类 ----------
@@ -213,6 +205,8 @@ namespace Subtitle.SettingsUI
         private void BuildCategories()
         {
             _categories.Clear();
+            _showAdvancedOptions = Settings.ShowAdvancedOptions?.Value == true;
+            _showDeveloperOptions = Settings.ShowDeveloperOptions?.Value == true;
             var entries = Settings.ConfigEntries;
             if (entries == null) return;
 
@@ -221,13 +215,11 @@ namespace Subtitle.SettingsUI
             {
                 var entry = entries[i];
                 if (SettingControlFactory.ShouldSkip(entry)) continue;
+                var tier = SettingControlFactory.GetSettingTier(entry);
+                if ((tier == SettingControlFactory.SettingTier.Advanced && !_showAdvancedOptions) ||
+                    (tier == SettingControlFactory.SettingTier.Developer && !_showDeveloperOptions)) continue;
 
-                // 旧版“不透明度”配置键仍留在测试 section，GUI 中虚拟归入界面板块以保持 cfg 兼容。
-                string section = ReferenceEquals(entry, Settings.SettingsWindowOpacity)
-                    ? Settings.InterfaceSection
-                    : ReferenceEquals(entry, Settings.VoiceDedupWindowSec)
-                    ? Settings.CompatibilitySection
-                    : entry.Definition.Section;
+                string section = SettingControlFactory.GetDisplaySection(entry);
                 Category cat;
                 if (!bySection.TryGetValue(section, out cat))
                 {
@@ -244,8 +236,7 @@ namespace Subtitle.SettingsUI
                 }
                 cat.Entries.Add(entry);
             }
-            // 过滤后没有可见条目的分类不显示（例如某分类的条目全部被 ShouldSkip 跳过）
-            _categories.RemoveAll(c => c.Entries == null || c.Entries.Count == 0);
+
             _categories.Sort(delegate(Category a, Category b)
             {
                 int byOrder = a.SortOrder.CompareTo(b.SortOrder);
@@ -255,7 +246,7 @@ namespace Subtitle.SettingsUI
 
         private static int GetCategorySortOrder(string section)
         {
-            if (string.Equals(section, "1. 通用", StringComparison.Ordinal)) return 100;
+            if (string.Equals(section, Settings.GeneralSection, StringComparison.Ordinal)) return 100;
             if (string.Equals(section, Settings.InterfaceSection, StringComparison.Ordinal)) return 110;
             if (string.Equals(section, Settings.CompatibilitySection, StringComparison.Ordinal)) return 120;
 
@@ -288,6 +279,18 @@ namespace Subtitle.SettingsUI
             while (i < section.Length && (char.IsDigit(section[i]) || section[i] == '.')) i++;
             while (i < section.Length && section[i] == ' ') i++;
             return i > 0 && i < section.Length ? section.Substring(i) : section;
+        }
+
+        private void RebuildCategoryNavigation()
+        {
+            string selectedSection = _currentCategory >= 0 && _currentCategory < _categories.Count
+                ? _categories[_currentCategory].Section : null;
+            BuildCategories();
+            BuildCategoryList();
+
+            int index = _categories.FindIndex(c => c.Section == selectedSection);
+            if (index < 0) index = _categories.FindIndex(c => c.Section == Settings.InterfaceSection);
+            SelectCategory(Math.Max(0, index));
         }
 
         private void BuildCategoryList()
@@ -334,11 +337,12 @@ namespace Subtitle.SettingsUI
             if (cat == null || cat.Entries == null) return;
 
             // 分类顶部的特殊行（预设/字体包选择器、台词面板与测试按钮 —— 原 F12 自绘按钮的 GUI 等价物）
-            SettingControlFactory.BuildSpecialRows(cat.Section, _centerContent, SetHint, RefreshCurrentCategory);
+            SettingControlFactory.BuildSpecialRows(cat.Section, _showAdvancedOptions, _centerContent, SetHint, RefreshCurrentCategory);
 
             // 普通条目：按 Indent 元数据归成“开关父项 + 子选项组”（父关 → 子项置灰；父行带折叠按钮），
             // 父开关切换时保留滚动位置整栏重建以刷新子项置灰状态
             SettingControlFactory.BuildGrouped(cat.Entries, _centerContent, SetHint, RefreshCurrentCategoryKeepScroll);
+
 
             LayoutRebuilder.ForceRebuildLayoutImmediate(_centerContent);
             if (_centerScroll != null) _centerScroll.verticalNormalizedPosition = 1f;
@@ -348,8 +352,10 @@ namespace Subtitle.SettingsUI
         // 应用预设后大量 entry 被批量改写：重建当前分类中栏，让已建控件重新读取最新值
         internal void RefreshCurrentCategory()
         {
-            if (_currentCategory >= 0 && _currentCategory < _categories.Count)
-                SelectCategory(_currentCategory);
+            if (SettingVisibilityChanged)
+                RebuildCategoryNavigation();
+            else
+                SelectCategory(Math.Max(0, _currentCategory));
         }
 
         // 组父开关切换后的整栏重建：与 RefreshCurrentCategory 相同，但保留滚动位置（不回顶）
@@ -360,8 +366,8 @@ namespace Subtitle.SettingsUI
             if (_centerScroll != null) _centerScroll.verticalNormalizedPosition = pos;
         }
 
-        // 重置本板块：当前 section 下所有可重置条目恢复默认值（含特殊行背后的值条目，如字体资源包名），
-        // 纯动作条目（按钮/折叠开关）由 Settings.IsResettable 排除；完成后重建中栏让控件显示默认值。
+        // 重置本板块：只重置当前板块列表中可重置的条目，包括当前已展开的进阶模式条目。
+        // 全部重置仍遍历配置项，不受显示过滤影响。
         private void ResetCurrentCategoryEntries()
         {
             if (_currentCategory < 0 || _currentCategory >= _categories.Count) return;
@@ -465,10 +471,7 @@ namespace Subtitle.SettingsUI
             try
             {
                 ApplyChromeTexts();
-                BuildCategories();
-                BuildCategoryList();
-                if (_currentCategory < 0 || _currentCategory >= _categories.Count) _currentCategory = 0;
-                if (_categories.Count > 0) SelectCategory(_currentCategory);
+                RebuildCategoryNavigation();
                 if (_previewPanel != null) _previewPanel.RefreshLocalization();
             }
             catch (Exception e)

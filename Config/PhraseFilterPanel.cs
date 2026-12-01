@@ -12,7 +12,7 @@ using UnityEngine.UI;
 
 namespace Subtitle.Config
 {
-    public class PhraseFilterPanel : MonoBehaviour
+    public partial class PhraseFilterPanel : MonoBehaviour
     {
 #if GAME_IL2CPP
         public PhraseFilterPanel(System.IntPtr pointer) : base(pointer) { }
@@ -103,15 +103,15 @@ namespace Subtitle.Config
         private const float AutoRefreshInterval = 1f;
 
         // 与新版设置窗口共用的中性底色；频道只使用局部强调色，不改变整窗背景。
-        private static readonly Color WindowBg = new Color(0.10f, 0.10f, 0.10f, 0.96f);
-        private static readonly Color PanelBg = new Color(0.12f, 0.12f, 0.12f, 1f);
-        private static readonly Color HeaderBg = new Color(0.15f, 0.15f, 0.15f, 1f);
-        private static readonly Color ButtonNormal = new Color(0.25f, 0.25f, 0.25f, 1f);
-        private static readonly Color VoiceRowNormal = new Color(0.20f, 0.20f, 0.20f, 1f);
+        private static readonly Color WindowBg = UiWidgets.DialogueWindow;
+        private static readonly Color PanelBg = UiWidgets.DialoguePanel;
+        private static readonly Color HeaderBg = UiWidgets.DialogueHeader;
+        private static readonly Color ButtonNormal = UiWidgets.DialogueButton;
+        private static readonly Color VoiceRowNormal = UiWidgets.DialogueRow;
         private static readonly Color VoiceRowDisabled = new Color(0.145f, 0.145f, 0.145f, 1f);
-        private static readonly Color VoiceRowSelected = new Color(0.34f, 0.34f, 0.34f, 1f);
+        private static readonly Color VoiceRowSelected = UiWidgets.DialogueSelected;
         private static readonly Color MutedText = new Color(0.66f, 0.66f, 0.66f, 1f);
-        private static readonly Color SubtitleAccent = new Color(0.28f, 0.62f, 0.82f, 1f);
+        private static readonly Color SubtitleAccent = UiWidgets.DialogueAccent;
         private static readonly Color DanmakuAccent = new Color(0.82f, 0.59f, 0.24f, 1f);
         private static readonly Color World3DAccent = new Color(0.30f, 0.66f, 0.48f, 1f);
 
@@ -119,6 +119,9 @@ namespace Subtitle.Config
         private const float ConfirmWindowSec = 3f;
         private const float TooltipMaxWidth = 420f;
         private static readonly Vector2 TooltipOffset = new Vector2(14f, -14f);
+
+        internal static bool IsOpen =>
+            s_instance != null && s_instance._panelBg != null && s_instance._panelBg.activeInHierarchy;
 
         public static void ToggleVisible()
         {
@@ -184,12 +187,14 @@ namespace Subtitle.Config
             }
             else
             {
+                CloseEffectEditor();
                 StopAutoRefresh();
             }
         }
 
         private void Hide()
         {
+            CloseEffectEditor();
             SaveCurrentScrollPositions(PhraseFilterManager.CurrentChannel, _currentVoiceKey);
             if (_panelBg != null) _panelBg.SetActive(false);
             StopAutoRefresh();
@@ -728,12 +733,7 @@ namespace Subtitle.Config
             UpdateTitle();
         }
 
-        private static void SetButtonBg(Button btn, Color c)
-        {
-            if (btn == null) return;
-            var img = btn.GetComponent<Image>();
-            if (img != null) img.color = c;
-        }
+        private static void SetButtonBg(Button btn, Color c) => UiWidgets.SetDialogueRowColor(btn, c);
 
         private void RefreshLinesForVoice(string voiceKey)
         {
@@ -781,37 +781,9 @@ namespace Subtitle.Config
                     _triggerExpanded[expKey] = false;
                 }
 
-                var triggerRow = new GameObject("TriggerRow");
-                triggerRow.transform.SetParent(_lineContent, false);
-                var triggerRt = triggerRow.AddComponent<RectTransform>();
-                triggerRt.sizeDelta = new Vector2(100f, 28f);
-                var triggerLe = triggerRow.AddComponent<LayoutElement>();
-                triggerLe.preferredHeight = 28f;
-                triggerLe.minHeight = 28f;
-                var triggerLayout = triggerRow.AddComponent<HorizontalLayoutGroup>();
-                triggerLayout.childControlHeight = true;
-                triggerLayout.childControlWidth = true;
-                triggerLayout.childForceExpandHeight = false;
-                triggerLayout.childForceExpandWidth = false;
-                triggerLayout.spacing = 2f;
-                triggerLayout.padding = new RectOffset(0, 0, 0, 0);
-
-                var expandBtn = UiWidgets.InstantiateButton(_lineBtnTpl, triggerRt, expanded ? "▼" : "▶", new Vector2(0f, 0f), new Vector2(-6f, 0f), true, 0f);
-                var expandLe = expandBtn.GetComponent<LayoutElement>();
-                if (expandLe != null)
-                {
-                    expandLe.preferredWidth = 32f;
-                    expandLe.minWidth = 32f;
-                }
-                SetButtonBg(expandBtn, Color.Lerp(HeaderBg, GetChannelAccent(PhraseFilterManager.CurrentChannel), expanded ? 0.28f : 0.08f));
-                var expandText = expandBtn.GetComponentInChildren<Text>(true);
-                if (expandText != null)
-                {
-                    expandText.alignment = TextAnchor.MiddleCenter;
-                    var er = expandText.rectTransform;
-                    er.offsetMin = Vector2.zero;
-                    er.offsetMax = Vector2.zero;
-                }
+                var triggerRt = UiWidgets.CreateDialogueGroupRow(_lineContent);
+                var expandBtn = UiWidgets.CreateDialogueFoldButton(_lineBtnTpl, triggerRt, expanded,
+                    GetChannelAccent(PhraseFilterManager.CurrentChannel));
                 AttachScrollHandlers(expandBtn.gameObject, _lineScroll);
                 expandBtn.onClick.AddManagedListener(delegate {
                     _triggerExpanded[expKey] = !_triggerExpanded[expKey];
@@ -945,6 +917,12 @@ namespace Subtitle.Config
 
                     var capturedId = id;
                     bool isGeneral = string.Equals(capturedId, "General", StringComparison.OrdinalIgnoreCase);
+                    if (!isGeneral && PhraseFilterManager.CurrentChannel == "Subtitle")
+                    {
+                        var editEffect = CreateRightAnchoredButton(row.transform as RectTransform, "Effect",
+                            I18n.Text("DialogueEffect.Button", "特效"), -80f, -6f, ButtonNormal, 12);
+                        editEffect.onClick.AddManagedListener(() => OpenEffectEditor(voiceKey, trigger, capturedId));
+                    }
                     if (isGeneral)
                     {
                         row.onClick.AddManagedListener(delegate {
@@ -1059,7 +1037,7 @@ namespace Subtitle.Config
             return button;
         }
 
-        private InputField CreateSearchInput(RectTransform parent, Vector2 offsetMin, Vector2 offsetMax)
+        private InputField CreateSearchInput(RectTransform parent, Vector2 offsetMin, Vector2 offsetMax, string hint = null)
         {
             var rt = UiWidgets.CreateRect(parent, "VoiceSearch",
                 new Vector2(0f, 0f), new Vector2(1f, 0f), offsetMin, offsetMax);
@@ -1076,7 +1054,7 @@ namespace Subtitle.Config
             text.supportRichText = false;
             input.textComponent = text;
 
-            var placeholder = UiWidgets.CreateText(rt, "Placeholder", I18n.Text("PhraseFilter.SearchPlaceholder", "搜索角色或声线"), 12, TextAnchor.MiddleLeft,
+            var placeholder = UiWidgets.CreateText(rt, "Placeholder", hint ?? I18n.Text("PhraseFilter.SearchPlaceholder", "搜索角色或声线"), 12, TextAnchor.MiddleLeft,
                 new Vector2(8f, 0f), new Vector2(-8f, 0f));
             placeholder.color = MutedText;
             input.placeholder = placeholder;
@@ -1346,7 +1324,7 @@ namespace Subtitle.Config
             return (enabled ? "● " : "○ ") + label;
         }
 
-        private static string GetVoiceDisplayName(string voiceKey)
+        internal static string GetVoiceDisplayName(string voiceKey)
         {
             if (string.IsNullOrEmpty(voiceKey)) return voiceKey;
             if (string.Equals(voiceKey, PhraseFilterManager.DefaultVoiceKey, StringComparison.OrdinalIgnoreCase))
@@ -1356,14 +1334,14 @@ namespace Subtitle.Config
             return voiceKey;
         }
 
-        private static string GetNetIdLabel(string id)
+        internal static string GetNetIdLabel(string id)
         {
             if (string.Equals(id, "General", StringComparison.OrdinalIgnoreCase))
                 return I18n.Text("PhraseFilter.DefaultLine", "默认台词");
             return "NetId: " + id;
         }
 
-        private static void SortNetIdList(List<string> ids)
+        internal static void SortNetIdList(List<string> ids)
         {
             if (ids == null || ids.Count <= 1) return;
             bool hasGeneral = ids.Any(s => string.Equals(s, "General", StringComparison.OrdinalIgnoreCase));
@@ -1525,7 +1503,7 @@ namespace Subtitle.Config
                 { "MumblePhrase", "含糊低语" }
             };
 
-        private static string FormatTriggerLabel(string trigger)
+        internal static string FormatTriggerLabel(string trigger)
         {
             if (string.IsNullOrEmpty(trigger)) return trigger;
             if (s_triggerNameMap.TryGetValue(trigger, out var mapped) && !string.IsNullOrEmpty(mapped))

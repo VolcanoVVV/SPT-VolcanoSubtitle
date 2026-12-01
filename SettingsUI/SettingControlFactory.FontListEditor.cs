@@ -65,6 +65,7 @@ namespace Subtitle.SettingsUI
 
             // 标题行（右端“重置”：整个 CSV 恢复默认候选列表）
             var head = CreateInnerRow(blockRt, 26f);
+            AddSettingTag(head, GetSettingTier(entry));
             CreateLayoutLabel(head, label + I18n.Text("FontList.TitleSuffix", "（优先级从高到低）"), 0f, 14, TextAnchor.MiddleLeft, Color.white);
             AddResetButton(head, entry, delegate { rebuildList(); });
 

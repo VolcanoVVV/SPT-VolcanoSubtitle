@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 using Subtitle;
 using Subtitle.Config;
+using Subtitle.Api;
 using Subtitle.Utils;
 using SubtitleSystem;
 
@@ -29,8 +30,119 @@ internal static class Regression
         string temp = Path.Combine(Path.GetTempPath(), "SubtitleRegression-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temp);
         PhraseFilterManager.Root = temp;
+        BepInEx.Paths.ConfigPath = temp;
         try
         {
+            Check(DynamicHearingRange.Calculate(30, 0f, 1f, 0) == 30f,
+                "dynamic hearing preserves base falloff at neutral skill and headset");
+            Check(DynamicHearingRange.Calculate(40, 0.25f, 1.2f, 5) is float withHeadset &&
+                Math.Abs(withHeadset - 65f) < 0.001f,
+                "dynamic hearing scales the clip by skill and headset before adding meters");
+            Check(DynamicHearingRange.Calculate(20, -0.2f, 1f, -30) == 0f &&
+                DynamicHearingRange.Calculate(40, -0.2f, 1f, -100) == 10f &&
+                DynamicHearingRange.Calculate(40, 0f, 1f, 200) == 140f,
+                "dynamic hearing clamps correction and final distance to their allowed ranges");
+            Check(DynamicHearingRange.Calculate(40, float.NaN, 1f, 0) == null &&
+                DynamicHearingRange.Calculate(40, 0f, float.PositiveInfinity, 0) == null,
+                "invalid hearing data signals fallback to fixed ranges");
+
+            Check(DynamicHearingRange.TinnitusIntensity(20f, 15f) == 1f &&
+                DynamicHearingRange.TinnitusIntensity(7.5f, 15f) == 0.5f &&
+                DynamicHearingRange.TinnitusIntensity(-0.1f, 15f) == 0f,
+                "tinnitus intensity follows the live audio timer and clamps at both ends");
+            Check(DynamicHearingRange.InfectionIntensity(5f, 10f) == 0.5f &&
+                DynamicHearingRange.InfectionIntensity(15f, 10f) == 1f &&
+                DynamicHearingRange.InfectionIntensity(0f, 0f) == 1f,
+                "infection builds over the game duration and supports immediate buildup");
+            var effects = new HearingEffectState(1f, 1f, 0.2f);
+            Check(Math.Abs(effects.GetRangeMultiplier(35, 100) - 0.35f) < 0.001f &&
+                Math.Abs(effects.GetRangeMultiplier(100, 100) - 0.8f) < 0.001f &&
+                effects.GetRangeMultiplier(100, 0) == 1f &&
+                new HearingEffectState(0f, 1f, 0.8f).GetRangeMultiplier(35, 200) == 0f,
+                "hearing effects use the stronger penalty and support independently disabling or scaling each effect");
+            Check(DynamicHearingRange.Calculate(30, 0f, 1f, 100, 0.35f) is float adjusted &&
+                Math.Abs(adjusted - 45.5f) < 0.001f && DynamicHearingRange.Calculate(30, 0f, 1f, 0, float.NaN) == 30f,
+                "hearing effects scale distance after manual correction and ignore invalid multipliers");
+
+            Check(DynamicHearingRange.ResolveChannelLimit(30f, 45f, false) == 45f &&
+                DynamicHearingRange.ResolveChannelLimit(100f, 45f, true) == 100f &&
+                DynamicHearingRange.ResolveChannelLimit(30f, 45f, false) == 45f,
+                "subtitle and 3D bubbles can follow dynamic hearing while danmaku keeps its fixed distance");
+            Check(DynamicHearingRange.ResolveChannelLimit(30f, 0f, false) == 0f &&
+                DynamicHearingRange.ResolveChannelLimit(30f, null, false) == 30f &&
+                DynamicHearingRange.ResolveChannelLimit(100f, null, true) == 100f,
+                "zero dynamic range is valid and missing dynamic range falls back to each channel's fixed distance");
+
+            Check(World3DBubbleRules.ClampNearDistance(50f, 30f) == 30f &&
+                World3DBubbleRules.ClampNearDistance(0f, 30f) == 0f &&
+                World3DBubbleRules.ClampNearDistance(float.NaN, 30f) == 0f,
+                "bubble near distance stays within the fixed range");
+            Check(World3DBubbleRules.IsInRange(5f, 5f, 30f) &&
+                World3DBubbleRules.IsInRange(30f, 5f, 30f) &&
+                !World3DBubbleRules.IsInRange(3f, 5f, 30f) &&
+                !World3DBubbleRules.IsInRange(31f, 5f, 30f) &&
+                !World3DBubbleRules.IsInRange(4f, 5f, 3f),
+                "bubble range includes its bounds and can be empty under dynamic hearing");
+            Check(World3DBubbleRules.DistanceMultiplier(4f, 8f, .5f) == 1f &&
+                World3DBubbleRules.DistanceMultiplier(10f, 8f, .5f) == .8f &&
+                World3DBubbleRules.DistanceMultiplier(30f, 8f, .5f) == .5f,
+                "bubble shrink starts at the threshold and stops at the minimum");
+            Check(World3DBubbleRules.SmoothOpacity(-.5f) == 0f &&
+                World3DBubbleRules.SmoothOpacity(.25f) < .25f &&
+                World3DBubbleRules.SmoothOpacity(1.5f) == 1f,
+                "bubble opacity eases into and out of its endpoints");
+
+            Check(SubtitleStatusAnimation.TremorTail(0f) == 1f &&
+                Math.Abs(SubtitleStatusAnimation.TremorTail(.24f) - .5f) < .001f &&
+                SubtitleStatusAnimation.TremorTail(.5f) == 0f,
+                "tremor motion fades continuously after the status ends");
+            Check(SubtitleStatusAnimation.StunGhost(.8f, 4f) == .8f &&
+                Math.Abs(SubtitleStatusAnimation.StunGhost(.8f, 1.5f) - .4f) < .001f &&
+                SubtitleStatusAnimation.StunGhost(.8f, 0f) == 0f &&
+                SubtitleStatusAnimation.StunGhost(.8f, float.NaN) == 0f,
+                "stun ghost follows live strength and fades through the final three seconds");
+
+            float ghostBoundary = SubtitleStatusAnimation.GhostNoise(7d, 17);
+            Check(Math.Abs(SubtitleStatusAnimation.GhostNoise(6.999d, 17) - ghostBoundary) < .0001f &&
+                Math.Abs(SubtitleStatusAnimation.GhostNoise(7.001d, 17) - ghostBoundary) < .0001f &&
+                SubtitleStatusAnimation.GhostNoise(7d, 113) != ghostBoundary,
+                "ghost noise transitions continuously and separates the left and right echoes");
+            bool jitterBounded = true;
+            for (int i = 0; i < 50; i++)
+            {
+                float noise = SubtitleStatusAnimation.GhostNoise(i * .37d, 17);
+                jitterBounded &= noise >= -1f && noise <= 1f;
+            }
+            Check(jitterBounded, "ghost jitter stays within the configured amplitude");
+            SubtitleStatusAnimation.Warp(4f, 11f, 0f, 1f, 32f, out float flatX, out float flatY);
+            SubtitleStatusAnimation.Warp(4f, 11f, 3f, 1f, 32f, out float nearX, out float nearY);
+            SubtitleStatusAnimation.Warp(96f, 11f, 3f, 1f, 32f, out float farX, out float farY);
+            Check(flatX == 0f && flatY == 0f && Math.Abs(nearX) <= 3f && Math.Abs(nearY) <= 3f &&
+                Math.Abs(nearY - farY) > .1f,
+                "contusion distortion bends different parts of a line and allows zero amplitude");
+
+            string dialogue = "过来 過來 过来";
+            var glyphStarts = SubtitleEffectText.VisibleGlyphs(dialogue);
+            var glyphEffects = new DialogueEffectKind[glyphStarts.Count];
+            Check(SubtitleEffectText.Apply(glyphEffects, dialogue, glyphStarts,
+                    new DialogueEffect(DialogueEffectKind.Shake, "过来", 2)) &&
+                glyphEffects[0] == 0 && glyphEffects[3] == 0 && glyphEffects[4] == DialogueEffectKind.Shake,
+                "word rules can target one occurrence in a localized line");
+            var painting = new SubtitleEffectPlan(2, glyphEffects);
+            string composed = "<color=#FFFF00>头：</color>过来 過來\n过来";
+            string stableText = SubtitleEffectText.Paint(composed, painting, 0, true, false, 3);
+            Check(SubtitleEffectText.VisibleText(stableText) == SubtitleEffectText.VisibleText(composed) &&
+                stableText.EndsWith("<color=#00000000>过来</color>"),
+                "selective effects keep the speaker prefix, rich text and forced wrapping");
+            var obscured = new SubtitleEffectPlan(0, new[] { DialogueEffectKind.Blur, DialogueEffectKind.Garble });
+            string echo = SubtitleEffectText.Paint("甲乙", obscured, 0, false, true, 3, mergeVisibleLayers: true);
+            Check(echo.Contains("<color=#00000000>甲</color>") && !SubtitleEffectText.VisibleText(echo).EndsWith("乙"),
+                "status overlays preserve obscured words and reuse the garbled text");
+
+            var emoji = "a\U0001F600a";
+            Check(SubtitleEffectText.VisibleGlyphs(emoji).Count == 3,
+                "letter effects count a surrogate pair as one visible glyph");
+
             int suppressed;
             Check(LogThrottle.AllowAt("test", 5, 0, out suppressed), "first log emitted immediately");
             Check(!LogThrottle.AllowAt("test", 5, 1, out suppressed), "repeated log suppressed");
@@ -64,6 +176,76 @@ internal static class Regression
             Check(PhraseSubtitle.GetSubtitleForChannel("Subtitle", "broken", "OnFight", "1") == "fallback", "invalid file cached until reload");
             PhraseSubtitle.InvalidateCache();
             Check(PhraseSubtitle.GetSubtitleForChannel("Subtitle", "broken", "OnFight", "1") == "repaired", "reload recovers repaired file");
+
+            File.WriteAllText(Path.Combine(temp, "missing.jsonc"),
+                "{\"OnFight\":{\"1\":[\"原文\"],\"General\":[\"后撤！\",\"散开！\",\"找掩护！\"]}}");
+            PhraseSubtitle.InvalidateCache();
+            UnityEngine.Random.Calls = 0;
+            var eventLines = PhraseSubtitle.GetEventSubtitles("missing", "OnFight", "2", true, true, true);
+            Check(eventLines.Subtitle == "后撤！" && eventLines.Subtitle == eventLines.Danmaku &&
+                eventLines.Subtitle == eventLines.World3D && UnityEngine.Random.Calls == 1, "one random General choice for all channels");
+            PhraseFilterManager.Filter = (channel, voice) => channel == "Danmaku" ? (false, true) : (true, true);
+            var exactAndGeneral = PhraseSubtitle.GetEventSubtitles("missing", "OnFight", "1", true, true, true);
+            Check(exactAndGeneral.Subtitle == "原文" && exactAndGeneral.World3D == "原文" && exactAndGeneral.Danmaku == null,
+                "a channel cannot substitute a different source for the same voice event");
+            var onlyGeneral = PhraseSubtitle.GetEventSubtitles("missing", "OnFight", "1", false, true, false);
+            Check(onlyGeneral.Subtitle == null && onlyGeneral.Danmaku == "散开！" && onlyGeneral.World3D == null,
+                "disabled channels do not choose the shared voice source");
+            PhraseFilterManager.Filter = null;
+
+            string voicesDir = Path.Combine(temp, "ch", "voices");
+            Directory.CreateDirectory(voicesDir);
+            File.Copy(Path.Combine(temp, "missing.jsonc"), Path.Combine(voicesDir, "missing.jsonc"));
+            var editorOriginal = PhraseSubtitle.GetEditorText("ch", "missing", "OnFight", "1");
+            Check(editorOriginal.Original[0] == "原文" && editorOriginal.Edited == null &&
+                PhraseSubtitle.GetEditorVoices("ch").Contains("missing"), "editor browses shipped Chinese voice data");
+            Check(PhraseSubtitle.SaveEditorText("ch", "Missing", "OnFight", "1", "玩家修改 <tag>") &&
+                PhraseSubtitle.SaveEditorText("ch", "missing", "OnFight", "General", "自定义通用") &&
+                PhraseSubtitle.SaveEditorText("ch", "missing", "OnFight", "42", "新增台词"),
+                "editor saves exact, general, and new Chinese entries");
+            var overridden = PhraseSubtitle.GetEventSubtitles("missing", "OnFight", "1", true, true, true);
+            Check(overridden.Subtitle == "玩家修改 ＜tag＞" && overridden.Subtitle == overridden.Danmaku &&
+                overridden.Subtitle == overridden.World3D &&
+                PhraseSubtitle.DescribeResolution("Subtitle", "missing", "OnFight", "1").StartsWith("CUSTOM: ch"),
+                "Chinese overrides apply immediately across channels and render as plain text");
+            PhraseSubtitle.InvalidateCache();
+            Check(PhraseSubtitle.GetEditorIndex("ch", "missing")["OnFight"].Contains("42") &&
+                PhraseSubtitle.GetSubtitleForChannel("Subtitle", "missing", "OnFight", "42") == "新增台词" &&
+                PhraseSubtitle.GetSubtitleForChannel("Subtitle", "missing", "OnFight", "43") == "自定义通用",
+                "Chinese exact and general overrides survive reloading");
+            string englishDir = Path.Combine(temp, "en", "voices");
+            Directory.CreateDirectory(englishDir);
+            File.WriteAllText(Path.Combine(englishDir, "missing.jsonc"), "{\"OnFight\":{\"1\":[\"English original\"]}}");
+            Check(PhraseSubtitle.GetEditorLanguages().Contains("en") &&
+                PhraseSubtitle.GetEditorText("en", "missing", "OnFight", "1").Original[0] == "English original" &&
+                PhraseSubtitle.GetEditorText("ch", "missing", "OnFight", "1").Original[0] == "原文",
+                "editor discovers installed languages and reads each language's own original lines");
+            Check(PhraseSubtitle.SaveEditorText("en", "missing", "OnFight", "1", "My edited subtitle") &&
+                File.Exists(Path.Combine(temp, "Volcano.Subtitle.Dialogue.en.json")) &&
+                PhraseSubtitle.GetSubtitleForChannel("Subtitle", "missing", "OnFight", "1") == "玩家修改 ＜tag＞",
+                "editing another language stays separate from the active subtitle language");
+            I18n.Reload("en");
+            PhraseSubtitle.InvalidateCache();
+            Check(PhraseSubtitle.GetSubtitleForChannel("Subtitle", "missing", "OnFight", "1") == "My edited subtitle" &&
+                PhraseSubtitle.GetEditorText("ch", "missing", "OnFight", "1").Edited == "玩家修改 <tag>",
+                "switching the active locale applies only its own edits");
+            Check(!PhraseSubtitle.GetEditorVoices("ru").Contains("missing") &&
+                PhraseSubtitle.GetEditorText("ru", "missing", "OnFight", "1").Original == null &&
+                !PhraseSubtitle.SaveEditorText("../invalid", "missing", "OnFight", "1", "invalid"),
+                "missing translations stay empty in the editor and unsafe locale codes are rejected");
+            I18n.Reload("ch");
+            PhraseSubtitle.InvalidateCache();
+            Check(PhraseSubtitle.SaveEditorText("ch", "missing", "OnFight", "1", null) &&
+                PhraseSubtitle.GetSubtitleForChannel("Subtitle", "missing", "OnFight", "1") == "原文" &&
+                PhraseSubtitle.GetSubtitleForChannel("Subtitle", "missing", "OnFight", "42") == "新增台词",
+                "restoring one entry uses the original and preserves the remaining edits");
+            string customPath = Path.Combine(temp, "Volcano.Subtitle.Dialogue.ch.json");
+            File.WriteAllText(customPath, "{ broken");
+            PhraseSubtitle.InvalidateCache();
+            Check(!PhraseSubtitle.SaveEditorText("ch", "missing", "OnFight", "1", "新内容") &&
+                File.ReadAllText(customPath) == "{ broken" &&
+                PhraseSubtitle.GetSubtitleForChannel("Subtitle", "missing", "OnFight", "1") == "原文",
+                "malformed override files remain intact and the shipped text stays available");
 
             string message = "Attention \"staff\"\nC:\\Labs";
             var mapping = new JObject

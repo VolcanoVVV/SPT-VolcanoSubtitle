@@ -178,6 +178,10 @@
     <Reference Include="UnityEngine.InputLegacyModule">
       <HintPath>$(GameVersionPath)\EscapeFromTarkov_Data\Managed\UnityEngine.InputLegacyModule.dll</HintPath>
     </Reference>
+    <Reference Include="UnityEngine.TextCoreFontEngineModule">
+      <HintPath>$(GameVersionPath)\EscapeFromTarkov_Data\Managed\UnityEngine.TextCoreFontEngineModule.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
     <Reference Include="UnityEngine.TextRenderingModule, Version=0.0.0.0, Culture=neutral, processorArchitecture=MSIL">
       <SpecificVersion>False</SpecificVersion>
       <HintPath>$(GameVersionPath)\EscapeFromTarkov_Data\Managed\UnityEngine.TextRenderingModule.dll</HintPath>
@@ -195,24 +199,43 @@
     <Compile Include="Config\Settings.Methods.cs" />
     <Compile Include="Config\PhraseFilterManager.cs" />
     <Compile Include="Config\PhraseFilterPanel.cs" />
+    <Compile Include="Config\PhraseFilterPanel.DialogueEffects.cs" />
     <Compile Include="Config\UiWidgets.cs" />
     <Compile Include="SettingsUI\SettingsWindow.cs" />
+    <Compile Include="SettingsUI\SettingsWindow.CustomDialogue.cs" />
     <Compile Include="SettingsUI\SettingControlFactory.cs" />
     <Compile Include="SettingsUI\SettingControlFactory.FontListEditor.cs" />
     <Compile Include="SettingsUI\SettingsPreviewPanel.cs" />
     <Compile Include="Debug\DebugPhrasePanel.cs" />
+    <Compile Include="Debug\DebugPhrasePanel.BotPlayback.cs" />
+    <Compile Include="Debug\DebugPhrasePanel.Viewing.cs" />
     <Compile Include="Debug\DebugDiagnostics.cs" />
     <Compile Include="Patch\BattleUIScreenShowPatch.cs" />
     <Compile Include="Patch\GameWorldPatches.cs" />
+    <Compile Include="Patch\VoiceDebugInputPatch.cs" />
+    <Compile Include="Patch\SubtitleTextWarpPatch.cs" />
     <Compile Include="Patch\LabRadioPatch.cs" />
     <Compile Include="Patch\SpeakPatch.cs" />
     <Compile Include="SubtitleUI\PhraseSubtitle.cs" />
+    <Compile Include="SubtitleUI\CustomDialogueStore.cs" />
     <Compile Include="SubtitleUI\SubtitleComponent.cs" />
     <Compile Include="Config\ConfigurationManagerAttributes.cs" />
     <Compile Include="Plugin.cs" />
     <Compile Include="SubtitleUI\SubtitleDanmaku.cs" />
     <Compile Include="SubtitleUI\SubtitleTextStyle.cs" />
+    <Compile Include="SubtitleUI\SubtitleChannelFonts.cs" />
+    <Compile Include="SubtitleUI\SubtitleMonoFont.cs" />
     <Compile Include="Utils\FriendlyUtils.cs" />
+    <Compile Include="Utils\DynamicHearingRange.cs" />
+    <Compile Include="Utils\World3DBubbleRules.cs" />
+    <Compile Include="Utils\ListenerHearingEffects.cs" />
+    <Compile Include="Utils\ListenerSubtitleStatus.cs" />
+    <Compile Include="Utils\SubtitleStatusAnimation.cs" />
+    <Compile Include="Utils\SubtitleEffectText.cs" />
+    <Compile Include="Utils\SubtitleEffectRules.cs" />
+    <Compile Include="Utils\SubtitleApi.cs" />
+    <Compile Include="SubtitleUI\SubtitleEffectRenderer.cs" />
+    <Compile Include="SubtitleUI\SubtitleGlyphCentering.cs" />
     <Compile Include="Utils\I18n.cs" />
     <Compile Include="Utils\LogThrottle.cs" />
     <Compile Include="Utils\DiagnosticText.cs" />
@@ -222,7 +245,9 @@
     <Compile Include="Utils\StreamerFilter.cs" />
     <Compile Include="Utils\UIStateListener.cs" />
     <Compile Include="Utils\UnityCompat.cs" />
+    <Compile Include="Utils\SubtitleInterfaceCursor.cs" />
     <Compile Include="World3D\SubtitleWorld3D.cs" />
+    <Compile Include="World3D\SubtitleWorld3D.Overlay.cs" />
   </ItemGroup>
   <ItemGroup />
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />

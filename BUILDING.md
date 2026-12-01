@@ -39,6 +39,6 @@ dotnet build IL2CPP/Subtitle.IL2CPP.csproj -c Release
 dotnet build IL2CPP/Subtitle.IL2CPP.csproj -c Release -t:Package
 ```
 
-工程使用 .NET 6 和对应 BE 安装的 BepInEx interop 程序集。可用 `SptGamePath` 指定游戏目录。打包输出在 `ReleasePackages/Release-5.0-IL2CPP`，详细的前置依赖和实机检查见 [IL2CPP/README.md](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/blob/2.0.2/IL2CPP/README.md)。
+工程使用 .NET 10 和对应 BE 安装的 BepInEx interop 程序集。可用 `SptGamePath` 指定游戏目录。打包输出在 `ReleasePackages/Release-5.0-IL2CPP`，详细的前置依赖和实机检查见 [IL2CPP/README.md](IL2CPP/README.md)。
 
 自动测试和实机检查步骤见 [Tests/README.md](Tests/README.md)。

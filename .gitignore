@@ -22,6 +22,8 @@ mono_crash.*
 !Debug/
 Debug/*
 !Debug/DebugDiagnostics.cs
+!Debug/DebugPhrasePanel.BotPlayback.cs
+!Debug/DebugPhrasePanel.Viewing.cs
 [Dd]ebugPublic/
 [Rr]elease/
 [Rr]eleases/

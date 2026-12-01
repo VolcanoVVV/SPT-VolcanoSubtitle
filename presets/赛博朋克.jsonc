@@ -181,8 +181,8 @@
     "World3DFaceUpdateIntervalSec": 0.0,
     "World3DStackMaxLines": 3,
     "World3DStackOffsetY": 0.18,
-    "World3DFadeInSec": 0.15,
-    "World3DFadeOutSec": 0.25,
+    "World3DFadeInSec": 0.06,
+    "World3DFadeOutSec": 0.09,
     "SubRole_Player": [
       0.2,
       1.0,

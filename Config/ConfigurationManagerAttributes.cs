@@ -143,6 +143,9 @@ internal sealed class ConfigurationManagerAttributes
     /// </summary>
     public bool? IsAdvanced;
 
+    // Only shown in the subtitle settings window when developer mode is enabled.
+    public bool IsDeveloperOnly;
+
     /// <summary>
     /// Custom converter from setting type to string for the built-in editor textboxes.
     /// </summary>

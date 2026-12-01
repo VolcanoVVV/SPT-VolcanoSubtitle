@@ -11,9 +11,14 @@
     <Compile Include="Stubs.cs" />
     <Compile Include="../Utils/JsoncUtils.cs" />
     <Compile Include="../Utils/LogThrottle.cs" />
+    <Compile Include="../Utils/DynamicHearingRange.cs" />
+    <Compile Include="../Utils/World3DBubbleRules.cs" />
+    <Compile Include="../Utils/SubtitleEffectText.cs" />
+    <Compile Include="../Utils/SubtitleStatusAnimation.cs" />
     <Compile Include="../Utils/I18n.cs" />
     <Compile Include="../Utils/DiagnosticText.cs" />
     <Compile Include="../Patch/LabRadioPatch.cs" />
     <Compile Include="../SubtitleUI/PhraseSubtitle.cs" />
+    <Compile Include="../SubtitleUI/CustomDialogueStore.cs" />
   </ItemGroup>
 </Project>

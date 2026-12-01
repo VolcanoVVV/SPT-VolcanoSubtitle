@@ -1,10 +1,10 @@
 # SPT 5.0 BE（IL2CPP）开发版
 
-本工程使用主线的共享字幕源码。当前编译使用 SPT 5.0.0 BE、EFT 客户端 `1.1.5.0-47242-bca02170`、Unity 2022.3.43f2 及 BepInEx 6.0.0-be.788 的本机程序集。
+本工程使用主线的共享字幕源码。当前编译使用 SPT 5.0.0 BE、EFT 客户端 `1.3.5.1-48982-6fb17acb`、Unity 6000.5.7f1、BepInXDX 6.0.0-be.59 及 .NET 10 的本机程序集。
 
 ## 构建和打包
 
-在仓库根目录执行：
+安装 .NET 10 SDK 后，在仓库根目录执行：
 
 ```powershell
 dotnet build IL2CPP/Subtitle.IL2CPP.csproj -c Release
@@ -17,7 +17,7 @@ dotnet build IL2CPP/Subtitle.IL2CPP.csproj -c Release -t:Package
 
 ## 实验包状态
 
-2.0.2 的 5.0 BE 包已通过构建、打包和托管静态检查。干净安装的插件加载、真实台词显示和 Fika 联机仍待实机验证。
+2.1.0 的 5.0 BE 构建已验证插件加载、TTF 与 OTF 混排、F9 预览，以及自定义台词的折叠、语言切换与保存。真实战局台词显示和 Fika 联机仍待验证。
 
 ## 游戏内验证
 

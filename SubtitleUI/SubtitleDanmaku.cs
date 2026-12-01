@@ -1,3 +1,4 @@
+using TMPro;
 using Subtitle.Utils;
 #if GAME_IL2CPP
 using BepInEx.Unity.IL2CPP.Utils;
@@ -164,7 +165,7 @@ namespace SubtitleSystem
             for (int i = 0; i < _danmakuLayer.childCount; i++)
             {
                 var child = _danmakuLayer.GetChild(i);
-                var txt = child.GetComponent<Text>();
+                var txt = child.GetComponent<TextMeshProUGUI>();
                 if (txt != null) Subtitle.Config.Settings.ApplyDanmakuTextOverrides(txt);
             }
             ApplyDanmakuOpacityToItems();
@@ -302,14 +303,14 @@ namespace SubtitleSystem
         private bool TrySpawnDanmaku(GameObject go, string text, Color color)
         {
             var rt = (RectTransform)go.transform;
-            var txt = go.GetComponent<Text>();
+            var txt = go.GetComponent<TextMeshProUGUI>();
             Subtitle.Config.Settings.ApplyDanmakuTextOverrides(txt);
 
             // 内容 & 样式
-            txt.text = text;
-            txt.supportRichText = true;
-            txt.horizontalOverflow = HorizontalWrapMode.Overflow;
-            txt.verticalOverflow = VerticalWrapMode.Overflow;
+            SubtitleChannelFonts.SetText(txt, text, Subtitle.Config.Settings.Channel.Danmaku);
+            txt.richText = true;
+            txt.enableWordWrapping = false;
+            txt.overflowMode = TextOverflowModes.Overflow;
             txt.raycastTarget = false;
 
 
@@ -385,14 +386,14 @@ namespace SubtitleSystem
 
             if (go == null)
             {
-                go = UnityCompat.CreateGameObject("DanmakuItem", typeof(RectTransform), typeof(Text), typeof(CanvasGroup));
+                go = UnityCompat.CreateGameObject("DanmakuItem", typeof(RectTransform), typeof(TextMeshProUGUI), typeof(CanvasGroup));
                 go.transform.SetParent(_danmakuLayer, false);
 
-                var txt = go.GetComponent<Text>();
+                var txt = go.GetComponent<TextMeshProUGUI>();
                 Subtitle.Config.Settings.ApplyDanmakuTextOverrides(txt);
-                txt.alignment = TextAnchor.MiddleLeft;
-                txt.horizontalOverflow = HorizontalWrapMode.Overflow;
-                txt.verticalOverflow = VerticalWrapMode.Overflow;
+                txt.alignment = TextAlignmentOptions.Left;
+                txt.enableWordWrapping = false;
+                txt.overflowMode = TextOverflowModes.Overflow;
                 txt.raycastTarget = false;
             }
 

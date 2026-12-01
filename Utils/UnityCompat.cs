@@ -11,6 +11,31 @@ namespace Subtitle.Utils
 {
     internal static class UnityCompat
     {
+#if GAME_IL2CPP
+        private static bool s_ScreenSafeAreaAvailable = true;
+#endif
+
+        internal static Rect GetScreenSafeArea()
+        {
+#if GAME_IL2CPP
+            if (s_ScreenSafeAreaAvailable)
+            {
+                try
+                {
+                    return Screen.safeArea;
+                }
+                catch (Exception error)
+                {
+                    s_ScreenSafeAreaAvailable = false;
+                    Plugin.Log?.LogDebug("Screen safe area unavailable, using full screen: " + error.Message);
+                }
+            }
+            return new Rect(0f, 0f, Screen.width, Screen.height);
+#else
+            return Screen.safeArea;
+#endif
+        }
+
         internal static object ObjectIdentity(object instance)
         {
 #if GAME_IL2CPP

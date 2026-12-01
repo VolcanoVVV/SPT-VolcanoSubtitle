@@ -8,6 +8,47 @@ namespace Subtitle.Config
     // 这里把差异全部参数化，保证两边视觉效果与原来完全一致。
     internal static class UiWidgets
     {
+        internal static readonly Color DialogueWindow = new Color(.10f, .10f, .10f, 1f);
+        internal static readonly Color DialoguePanel = new Color(.12f, .12f, .12f, 1f);
+        internal static readonly Color DialogueHeader = new Color(.15f, .15f, .15f, 1f);
+        internal static readonly Color DialogueButton = new Color(.25f, .25f, .25f, 1f);
+        internal static readonly Color DialogueRow = new Color(.20f, .20f, .20f, 1f);
+        internal static readonly Color DialogueSelected = new Color(.34f, .34f, .34f, 1f);
+        internal static readonly Color DialogueAccent = new Color(.28f, .62f, .82f, 1f);
+
+        internal static RectTransform CreateDialogueGroupRow(RectTransform parent)
+        {
+            var row = CreateRect(parent, "TriggerRow", Vector2.zero, Vector2.right, Vector2.zero, Vector2.zero);
+            var size = row.gameObject.AddComponent<LayoutElement>();
+            size.preferredHeight = size.minHeight = 28f;
+            var layout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+            layout.childControlHeight = layout.childControlWidth = true;
+            layout.childForceExpandHeight = layout.childForceExpandWidth = false;
+            layout.spacing = 3f;
+            return row;
+        }
+
+        internal static Button CreateDialogueFoldButton(Button template, RectTransform row, bool expanded, Color accent)
+        {
+            var button = InstantiateButton(template, row, expanded ? "▼" : "▶", Vector2.zero, Vector2.zero, true, 28f);
+            button.name = "TriggerFold";
+            var size = button.GetComponent<LayoutElement>();
+            size.preferredWidth = size.minWidth = 30f;
+            SetDialogueRowColor(button, Color.Lerp(DialogueHeader, accent, expanded ? .28f : .08f));
+            var label = button.GetComponentInChildren<Text>(true);
+            label.alignment = TextAnchor.MiddleCenter;
+            return button;
+        }
+
+        internal static void SetDialogueRowColor(Button button, Color color)
+        {
+            if (button == null) return;
+            var background = button.GetComponent<Image>();
+            if (background == null) return;
+            button.targetGraphic = background;
+            background.color = color;
+        }
+
         // 内置 Arial 字体只取一次（原来每个文本元素都调用一次 GetBuiltinResource）
         private static Font s_defaultFont;
         internal static Font DefaultFont
@@ -184,7 +225,13 @@ namespace Subtitle.Config
         {
             if (parent == null) return;
             for (int i = parent.childCount - 1; i >= 0; i--)
-                UnityEngine.Object.Destroy(parent.GetChild(i).gameObject);
+            {
+                var child = parent.GetChild(i);
+                // Unity defers destruction. Remove the old row from input and layout immediately.
+                child.gameObject.SetActive(false);
+                child.SetParent(null, false);
+                UnityEngine.Object.Destroy(child.gameObject);
+            }
         }
 
         // withScrollbar=true：PhraseFilterPanel 版（Viewport + RectMask2D + 滚动条）

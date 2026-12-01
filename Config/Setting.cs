@@ -56,7 +56,7 @@ namespace Subtitle.Config
         }
 
         // —— Sections —— //
-        private const string GeneralSection = "1. 通用";
+        internal const string GeneralSection = "1. 通用";
         internal const string InterfaceSection = "1.1 界面";
         internal const string CompatibilitySection = "1.2 兼容性";
 
@@ -91,6 +91,25 @@ namespace Subtitle.Config
 
         // —— Subtitle General —— //
         public static ConfigEntry<bool> EnableSubtitle;
+        public static ConfigEntry<bool> SubtitleEffectsEnabled;
+        public static ConfigEntry<bool> SubtitleTremorEffect;
+        public static ConfigEntry<bool> SubtitleStunEffect;
+        public static ConfigEntry<bool> SubtitleTinnitusBlur;
+        public static ConfigEntry<float> SubtitleTremorMotionScale;
+        public static ConfigEntry<float> SubtitleStunGhostJitter;
+        public static ConfigEntry<float> SubtitleContusionGhostJitter;
+        public static ConfigEntry<float> SubtitleGhostJitterRate;
+        public static ConfigEntry<float> SubtitleContusionSwayScale;
+        public static ConfigEntry<float> SubtitleContusionWarp;
+        public static ConfigEntry<float> SubtitleContusionWarpRate;
+        public static ConfigEntry<bool> DynamicHearingRangeEnabled;
+        public static ConfigEntry<int> DynamicHearingRangeCorrectionMeters;
+        public static ConfigEntry<bool> DynamicHearingEffectsEnabled;
+        public static ConfigEntry<int> DynamicHearingTinnitusRangePercent;
+        public static ConfigEntry<int> DynamicHearingInfectionEffectPercent;
+        public static ConfigEntry<bool> SubtitleIgnoreDynamicHearing;
+        public static ConfigEntry<bool> DanmakuIgnoreDynamicHearing;
+        public static ConfigEntry<bool> World3DIgnoreDynamicHearing;
         public static ConfigEntry<bool> SubtitleShowRoleTag;
         public static ConfigEntry<bool> SubtitleShowPmcName;
         public static ConfigEntry<bool> SubtitleShowScavName;
@@ -128,6 +147,7 @@ namespace Subtitle.Config
         // —— Subtitle - Advanced ——//
         // 字体
         public static ConfigEntry<string> SubtitleFontBundleName;
+        internal static ConfigEntry<string> SubtitleChineseFont, SubtitleWesternFont;
         public static ConfigEntry<string> SubtitleFontFamilyCsv;   // 逗号分隔：SimHei, Microsoft YaHei, game:MainUIFontCN
         public static ConfigEntry<int> SubtitleFontSize;
         public static ConfigEntry<bool> SubtitleFontBold;
@@ -214,6 +234,7 @@ namespace Subtitle.Config
         public static ConfigEntry<int> DanmakuZombieCooldownSec;
         // —— Danmaku-Advanced —— //
         public static ConfigEntry<string> DanmakuFontBundleName;
+        internal static ConfigEntry<string> DanmakuChineseFont, DanmakuWesternFont;
         public static ConfigEntry<string> DanmakuFontFamilyCsv;
         public static ConfigEntry<bool> DanmakuFontBold;
         public static ConfigEntry<bool> DanmakuFontItalic;
@@ -236,11 +257,13 @@ namespace Subtitle.Config
         public static ConfigEntry<bool> World3DShowScavName;
         public static ConfigEntry<SelfPronounOption> World3DPlayerSelfPronoun;
         public static ConfigEntry<SelfPronounOption> World3DTeammateSelfPronoun;
+        public static ConfigEntry<float> World3DMinDistanceMeters;
         public static ConfigEntry<float> World3DMaxDistanceMeters;
         public static ConfigEntry<int> World3DMaxVisibleCharacters;
         public static ConfigEntry<bool> World3DShowDistance;
         public static ConfigEntry<float> World3DDisplayDelaySec;
         public static ConfigEntry<float> World3DVerticalOffsetY;
+        public static ConfigEntry<bool> World3DOverlayEnabled;
         public static ConfigEntry<bool> World3DFacePlayer;
         public static ConfigEntry<bool> World3DBGEnabled;
         public static ConfigEntry<Color> World3DBGColor;
@@ -249,6 +272,7 @@ namespace Subtitle.Config
         public static ConfigEntry<int> World3DZombieCooldownSec;
         // —— World3D-Advanced —— //
         public static ConfigEntry<string> World3DFontBundleName;
+        internal static ConfigEntry<string> World3DChineseFont, World3DWesternFont;
         public static ConfigEntry<string> World3DFontFamilyCsv;
         public static ConfigEntry<int> World3DFontSize;
         public static ConfigEntry<bool> World3DPreferSdfText;
@@ -258,6 +282,9 @@ namespace Subtitle.Config
         public static ConfigEntry<bool> World3DWrap;
         public static ConfigEntry<int> World3DWrapLength;
         public static ConfigEntry<float> World3DWorldScale;
+        public static ConfigEntry<bool> World3DShrinkWithDistance;
+        public static ConfigEntry<float> World3DShrinkStartMeters;
+        public static ConfigEntry<float> World3DShrinkMinPercent;
         public static ConfigEntry<bool> World3DDistanceScaleEnabled;
         public static ConfigEntry<float> World3DDistanceScaleReferenceMeters;
         public static ConfigEntry<float> World3DDistanceScaleMinMultiplier;
@@ -268,6 +295,7 @@ namespace Subtitle.Config
         public static ConfigEntry<float> World3DStackOffsetY;
         public static ConfigEntry<float> World3DFadeInSec;
         public static ConfigEntry<float> World3DFadeOutSec;
+        internal static ConfigEntry<bool> World3DShortFadesMigrated;
         public static ConfigEntry<float> World3DMaxWidthPx;
         public static ConfigEntry<float> World3DPaddingX;
         public static ConfigEntry<float> World3DPaddingY;
@@ -377,6 +405,8 @@ namespace Subtitle.Config
 
         // —— Debug —— //
         public static ConfigEntry<bool> EnableDebugTools;
+        public static ConfigEntry<bool> HoldAltForCursor;
+        public static ConfigEntry<int> BotPlaybackOpacityPercent;
         public static ConfigEntry<KeyboardShortcut> DebugPanelHotkey;
         public static ConfigEntry<bool> VoiceEventDebugLog;
         public static ConfigEntry<bool> DanmakuDebugVerbose;
@@ -384,7 +414,15 @@ namespace Subtitle.Config
         public static ConfigEntry<float> VoiceDedupWindowSec;
         // 设置窗口整体不透明度（纯 GUI 偏好，不进预设快照）：调低后可透过窗口看到测试字幕/弹幕
         public static ConfigEntry<float> SettingsWindowOpacity;
+        public static ConfigEntry<bool> ShowAdvancedOptions;
+        public static ConfigEntry<bool> ShowDeveloperOptions;
         public static ConfigEntry<float> InterfaceScale;
+
+        private static ConfigDescription NewFontChoiceDescription()
+        {
+            return new ConfigDescription("选择 TTF、OTF 或兼容的 Unity 字体资源包。留空时自动使用可用字体。",
+                null, new ConfigurationManagerAttributes());
+        }
 
         public static void Init(ConfigFile config)
         {
@@ -522,6 +560,105 @@ namespace Subtitle.Config
                     new ConfigurationManagerAttributes { }),
                 "EnableWorld3D");
 
+            DynamicHearingRangeEnabled = Reg(
+                GeneralSection,
+                "开启动态听力范围",
+                false,
+                new ConfigDescription(
+                    "根据台词基础距离、玩家听力、当前耳机和状态效果计算字幕、弹幕及 3D 气泡的接收范围。各频道默认跟随动态听力，可在「最大语音接收距离」中单独改用固定距离。观察模式下沿用各频道的固定距离。",
+                    null,
+                    new ConfigurationManagerAttributes { }));
+
+            DynamicHearingRangeCorrectionMeters = Reg(
+                GeneralSection,
+                "动态听力范围修正",
+                0,
+                new ConfigDescription(
+                    "在应用状态效果前额外加减距离，范围为 −30 到 +100 米。默认 0 米。",
+                    new AcceptableValueRange<int>(DynamicHearingRange.MinCorrectionMeters, DynamicHearingRange.MaxCorrectionMeters),
+                    new ConfigurationManagerAttributes { IsAdvanced = true, Indent = 1 }));
+
+            DynamicHearingEffectsEnabled = Reg(
+                GeneralSection,
+                "动态听力 应用状态效果",
+                true,
+                new ConfigDescription(
+                    "让实际触发的耳鸣和丧尸感染缩短动态范围。耳机和游戏提供的听力加成始终参与动态计算。",
+                    null,
+                    new ConfigurationManagerAttributes { IsAdvanced = true, Indent = 1 }));
+
+            DynamicHearingTinnitusRangePercent = Reg(
+                GeneralSection,
+                "动态听力 耳鸣最低范围（%）",
+                DynamicHearingRange.DefaultTinnitusRangePercent,
+                new ConfigDescription(
+                    "耳鸣最强时保留的动态距离百分比，随后随耳鸣逐渐恢复。默认 35%，设为 100% 可关闭这项削弱。",
+                    new AcceptableValueRange<int>(0, DynamicHearingRange.NormalRangePercent),
+                    new ConfigurationManagerAttributes { IsDeveloperOnly = true, Indent = 1 }));
+
+            DynamicHearingInfectionEffectPercent = Reg(
+                GeneralSection,
+                "动态听力 感染削弱强度（%）",
+                DynamicHearingRange.NormalRangePercent,
+                new ConfigDescription(
+                    "缩放游戏当前配置的感染听力减益。默认 100%（游戏减益为 20% 时，累积后保留 80% 的动态距离）。0% 关闭，200% 加倍。",
+                    new AcceptableValueRange<int>(0, DynamicHearingRange.MaxInfectionEffectPercent),
+                    new ConfigurationManagerAttributes { IsDeveloperOnly = true, Indent = 1 }));
+
+            SubtitleEffectsEnabled = Reg(
+                SubtitleGeneralSection, "字幕 启用台词特效", true,
+                new ConfigDescription("启用角色台词、自定义规则和玩家状态的字幕特效。", null,
+                    new ConfigurationManagerAttributes { }));
+            SubtitleTremorEffect = Reg(
+                SubtitleGeneralSection, "字幕 手抖状态特效", true,
+                new ConfigDescription("手抖期间让字幕随手部偏移持续抖动，状态结束后逐渐稳定。", null,
+                    new ConfigurationManagerAttributes { Indent = 1 }));
+            SubtitleStunEffect = Reg(
+                SubtitleGeneralSection, "字幕 眩晕状态特效", true,
+                new ConfigDescription("眩晕期间让字幕产生重影，在最后约三秒逐渐淡出。", null,
+                    new ConfigurationManagerAttributes { Indent = 1 }));
+            SubtitleTinnitusBlur = Reg(
+                SubtitleGeneralSection, "字幕 耳鸣模糊", true,
+                new ConfigDescription("脑震荡或耳鸣时让字幕模糊、产生重影并轻微摇晃。", null,
+                    new ConfigurationManagerAttributes { DispName = "脑震荡与耳鸣特效", Indent = 1 }));
+
+            SubtitleTremorMotionScale = Reg(
+                SubtitleGeneralSection, "字幕 手抖幅度倍率", SubtitleStatusAnimation.DefaultTremorMotionScale,
+                new ConfigDescription("调整玩家手抖驱动的字幕位移。1 为旧版幅度，0 关闭位移。", new AcceptableValueRange<float>(0f, 10f),
+                    new ConfigurationManagerAttributes { IsDeveloperOnly = true, Indent = 1 }));
+            SubtitleStunGhostJitter = Reg(
+                SubtitleGeneralSection, "字幕 眩晕重影晃动（像素）", SubtitleStatusAnimation.DefaultStunGhostJitter,
+                new ConfigDescription("调整眩晕时两层重影各自的随机位移上限。0 关闭随机晃动。", new AcceptableValueRange<float>(0f, 10f),
+                    new ConfigurationManagerAttributes { IsDeveloperOnly = true, Indent = 1 }));
+            SubtitleContusionGhostJitter = Reg(
+                SubtitleGeneralSection, "字幕 脑震荡重影晃动（像素）", SubtitleStatusAnimation.DefaultContusionGhostJitter,
+                new ConfigDescription("调整脑震荡或耳鸣时两层重影各自的随机位移上限。0 关闭随机晃动。", new AcceptableValueRange<float>(0f, 10f),
+                    new ConfigurationManagerAttributes { IsDeveloperOnly = true, Indent = 1 }));
+            SubtitleGhostJitterRate = Reg(
+                SubtitleGeneralSection, "字幕 重影晃动速度（赫兹）", SubtitleStatusAnimation.DefaultGhostJitterRate,
+                new ConfigDescription("每秒挑选多少次新的随机位置，位置之间平滑过渡。眩晕和脑震荡共用。", new AcceptableValueRange<float>(1f, 20f),
+                    new ConfigurationManagerAttributes { IsDeveloperOnly = true, Indent = 1 }));
+            SubtitleContusionSwayScale = Reg(
+                SubtitleGeneralSection, "字幕 脑震荡整体摇晃倍率", SubtitleStatusAnimation.DefaultContusionSwayScale,
+                new ConfigDescription("调整脑震荡或耳鸣时整行字幕的摇晃。0 关闭整行摇晃。", new AcceptableValueRange<float>(0f, 3f),
+                    new ConfigurationManagerAttributes { IsDeveloperOnly = true, Indent = 1 }));
+            SubtitleContusionWarp = Reg(
+                SubtitleGeneralSection, "字幕 脑震荡扭曲幅度（像素）", SubtitleStatusAnimation.DefaultContusionWarp,
+                new ConfigDescription("调整波形对文字字形的扭曲幅度。0 关闭扭曲。", new AcceptableValueRange<float>(0f, 12f),
+                    new ConfigurationManagerAttributes { IsDeveloperOnly = true, Indent = 1 }));
+            SubtitleContusionWarpRate = Reg(
+                SubtitleGeneralSection, "字幕 脑震荡扭曲速度（赫兹）", SubtitleStatusAnimation.DefaultContusionWarpRate,
+                new ConfigDescription("调整脑震荡或耳鸣时文字波形的变化速度。", new AcceptableValueRange<float>(.1f, 2f),
+                    new ConfigurationManagerAttributes { IsDeveloperOnly = true, Indent = 1 }));
+
+            const string ignoreDynamicHearingDescription = "该频道始终使用自己的固定距离。关闭后跟随动态听力。";
+            SubtitleIgnoreDynamicHearing = Reg(GeneralSection, "字幕 无视动态听力限制", false,
+                new ConfigDescription(ignoreDynamicHearingDescription, null, new ConfigurationManagerAttributes { Indent = 1 }));
+            DanmakuIgnoreDynamicHearing = Reg(GeneralSection, "弹幕 无视动态听力限制", false,
+                new ConfigDescription(ignoreDynamicHearingDescription, null, new ConfigurationManagerAttributes { Indent = 1 }));
+            World3DIgnoreDynamicHearing = Reg(GeneralSection, "3D气泡 无视动态听力限制", false,
+                new ConfigDescription(ignoreDynamicHearingDescription, null, new ConfigurationManagerAttributes { Indent = 1 }));
+
             // 主播模式：环境开关，不进预设快照（预设只管视觉样式）
             StreamerModeEnabled = Reg(
                 GeneralSection,
@@ -539,7 +676,7 @@ namespace Subtitle.Config
                 new ConfigDescription(
                     "主播模式的打码样式：\n- Asterisks：等长星号（他妈的 → ***）\n- Blocks：等长方块（他妈的 → ■■■）\n- Grawlix：整词替换为 @#$^#",
                     null,
-                    new ConfigurationManagerAttributes { Indent = 1 }));
+                    new ConfigurationManagerAttributes { IsAdvanced = true, Indent = 1 }));
 
             // 仅 Bind：图形化设置界面入口按钮，不进 折叠/预设快照/刷新 注册表
             entries.Add(SettingsWindowButton = Config.Bind(
@@ -566,6 +703,24 @@ namespace Subtitle.Config
                     null,
                     new ConfigurationManagerAttributes { }));
 
+            ShowAdvancedOptions = Reg(
+                InterfaceSection,
+                "显示进阶选项",
+                false,
+                new ConfigDescription(
+                    "显示所有板块的进阶设置。收起后，已设好的进阶选项仍然生效。",
+                    null,
+                    new ConfigurationManagerAttributes { }));
+
+            ShowDeveloperOptions = Reg(
+                InterfaceSection,
+                "开发者模式",
+                false,
+                new ConfigDescription(
+                    "显示测试与诊断工具和听力调校等开发者选项。关闭后，已设好的选项仍然生效。",
+                    null,
+                    new ConfigurationManagerAttributes { }));
+
             InterfaceScale = Reg(
                 InterfaceSection,
                 "界面与文字缩放",
@@ -573,10 +728,7 @@ namespace Subtitle.Config
                 new ConfigDescription(
                     "图形化设置界面与台词过滤面板的整体缩放（0.75~1.30）。\n会同时放大文字、按钮和间距，适合高分辨率屏幕或远距离观看。",
                     new AcceptableValueRange<float>(0.75f, 1.30f),
-                    new ConfigurationManagerAttributes
-                    {
-                        IsAdvanced = true
-                    }),
+                    new ConfigurationManagerAttributes { }),
                 null, delegate
                 {
                     SettingsUI.SettingsWindow.ApplyScale();
@@ -649,7 +801,7 @@ namespace Subtitle.Config
                 new ConfigDescription(
                     "字幕显示后，额外延迟消失的秒数，避免短语音瞬间出现又消失。",
                     new AcceptableValueRange<float>(0f, 3f),
-                    new ConfigurationManagerAttributes { }),
+                    new ConfigurationManagerAttributes { IsAdvanced = true }),
                 "SubtitleDisplayDelaySec");
 
             SubtitleAnimationEnabled = Reg(
@@ -769,42 +921,42 @@ namespace Subtitle.Config
                 new ConfigDescription(
                     "同时出现的台词超过字幕行数上限时，优先保留高优先级角色；同优先级时保留较新的台词。关闭后所有角色按同一优先级处理。",
                     null,
-                    new ConfigurationManagerAttributes { }),
+                    new ConfigurationManagerAttributes { IsAdvanced = true }),
                 "SubtitleRolePriorityEnabled");
 
             SubtitlePriorityPlayer = Reg(SubtitleGeneralSection, "字幕 优先级 玩家", 100,
                 new ConfigDescription("玩家自己说话的显示优先级（0~100，数值越大越优先）。", new AcceptableValueRange<int>(0, 100),
-                    new ConfigurationManagerAttributes { Indent = 1 }), "SubtitlePriorityPlayer");
+                    new ConfigurationManagerAttributes { IsAdvanced = true, Indent = 1 }), "SubtitlePriorityPlayer");
             SubtitlePriorityTeammate = Reg(SubtitleGeneralSection, "字幕 优先级 队友", 90,
                 new ConfigDescription("队友说话的显示优先级（0~100）。", new AcceptableValueRange<int>(0, 100),
-                    new ConfigurationManagerAttributes { Indent = 1 }), "SubtitlePriorityTeammate");
+                    new ConfigurationManagerAttributes { IsAdvanced = true, Indent = 1 }), "SubtitlePriorityTeammate");
             SubtitlePriorityPmc = Reg(SubtitleGeneralSection, "字幕 优先级 PMC", 70,
                 new ConfigDescription("BEAR 与 USEC 的显示优先级（0~100）。", new AcceptableValueRange<int>(0, 100),
-                    new ConfigurationManagerAttributes { Indent = 1 }), "SubtitlePriorityPmc");
+                    new ConfigurationManagerAttributes { IsAdvanced = true, Indent = 1 }), "SubtitlePriorityPmc");
             SubtitlePriorityScav = Reg(SubtitleGeneralSection, "字幕 优先级 Scav", 50,
                 new ConfigDescription("普通 Scav 的显示优先级（0~100）。", new AcceptableValueRange<int>(0, 100),
-                    new ConfigurationManagerAttributes { Indent = 1 }), "SubtitlePriorityScav");
+                    new ConfigurationManagerAttributes { IsAdvanced = true, Indent = 1 }), "SubtitlePriorityScav");
             SubtitlePriorityRaiderRogue = Reg(SubtitleGeneralSection, "字幕 优先级 Raider与Rogue", 65,
                 new ConfigDescription("Raider 与 Rogue 的显示优先级（0~100）。", new AcceptableValueRange<int>(0, 100),
-                    new ConfigurationManagerAttributes { Indent = 1 }), "SubtitlePriorityRaiderRogue");
+                    new ConfigurationManagerAttributes { IsAdvanced = true, Indent = 1 }), "SubtitlePriorityRaiderRogue");
             SubtitlePriorityCultist = Reg(SubtitleGeneralSection, "字幕 优先级 邪教徒", 60,
                 new ConfigDescription("邪教徒的显示优先级（0~100）。", new AcceptableValueRange<int>(0, 100),
-                    new ConfigurationManagerAttributes { Indent = 1 }), "SubtitlePriorityCultist");
+                    new ConfigurationManagerAttributes { IsAdvanced = true, Indent = 1 }), "SubtitlePriorityCultist");
             SubtitlePriorityBossFollower = Reg(SubtitleGeneralSection, "字幕 优先级 Boss小弟", 75,
                 new ConfigDescription("Boss 小弟的显示优先级（0~100）。", new AcceptableValueRange<int>(0, 100),
-                    new ConfigurationManagerAttributes { Indent = 1 }), "SubtitlePriorityBossFollower");
+                    new ConfigurationManagerAttributes { IsAdvanced = true, Indent = 1 }), "SubtitlePriorityBossFollower");
             SubtitlePriorityZombie = Reg(SubtitleGeneralSection, "字幕 优先级 丧尸", 20,
                 new ConfigDescription("普通丧尸的显示优先级（0~100）。", new AcceptableValueRange<int>(0, 100),
-                    new ConfigurationManagerAttributes { Indent = 1 }), "SubtitlePriorityZombie");
+                    new ConfigurationManagerAttributes { IsAdvanced = true, Indent = 1 }), "SubtitlePriorityZombie");
             SubtitlePriorityGoons = Reg(SubtitleGeneralSection, "字幕 优先级 三狗", 85,
                 new ConfigDescription("三狗的显示优先级（0~100）。", new AcceptableValueRange<int>(0, 100),
-                    new ConfigurationManagerAttributes { Indent = 1 }), "SubtitlePriorityGoons");
+                    new ConfigurationManagerAttributes { IsAdvanced = true, Indent = 1 }), "SubtitlePriorityGoons");
             SubtitlePriorityBosses = Reg(SubtitleGeneralSection, "字幕 优先级 Boss", 85,
                 new ConfigDescription("Boss 的显示优先级（0~100）。", new AcceptableValueRange<int>(0, 100),
-                    new ConfigurationManagerAttributes { Indent = 1 }), "SubtitlePriorityBosses");
+                    new ConfigurationManagerAttributes { IsAdvanced = true, Indent = 1 }), "SubtitlePriorityBosses");
             SubtitlePriorityOther = Reg(SubtitleGeneralSection, "字幕 优先级 其他角色", 40,
                 new ConfigDescription("无法归入以上类别的角色与地图广播的显示优先级（0~100）。", new AcceptableValueRange<int>(0, 100),
-                    new ConfigurationManagerAttributes { Indent = 1 }), "SubtitlePriorityOther");
+                    new ConfigurationManagerAttributes { IsAdvanced = true, Indent = 1 }), "SubtitlePriorityOther");
 
             EnableMapBroadcastSubtitle = Reg(
                 SubtitleGeneralSection,
@@ -839,6 +991,7 @@ namespace Subtitle.Config
                     new AcceptableValueRange<int>(0, 60),
                     new ConfigurationManagerAttributes
                     {
+                        IsAdvanced = true,
                         Indent = 1
                     }),
                 "SubtitleZombieCooldownSec");
@@ -853,6 +1006,11 @@ namespace Subtitle.Config
                         HideDefaultButton = true
                     }),
                 "SubtitleFontBundleName", refreshSubtitleStyle);
+            SubtitleChineseFont = Reg(SubtitleGeneralSection, "字幕 中文字体", "",
+                NewFontChoiceDescription(), "SubtitleChineseFont", refreshSubtitleStyle);
+            SubtitleWesternFont = Reg(SubtitleGeneralSection, "字幕 西文字体", "",
+                NewFontChoiceDescription(), "SubtitleWesternFont", refreshSubtitleStyle);
+
             SubtitleFontFamilyCsv = Reg(
                 SubtitleAdvancedSection, "字幕 字体类型",
                 "SimHei;Microsoft YaHei;Microsoft YaHei UI;DengXian;Noto Sans CJK SC",
@@ -1207,6 +1365,7 @@ namespace Subtitle.Config
                     new AcceptableValueRange<int>(0, 60),
                     new ConfigurationManagerAttributes
                     {
+                        IsAdvanced = true,
                         Indent = 1
                     }),
                 "DanmakuZombieCooldownSec");
@@ -1222,6 +1381,11 @@ namespace Subtitle.Config
                         HideDefaultButton = true
                     }),
                 "DanmakuFontBundleName", refreshDanmakuStyle);
+            DanmakuChineseFont = Reg(DanmakuGeneralSection, "弹幕 中文字体", "",
+                NewFontChoiceDescription(), "DanmakuChineseFont", refreshDanmakuStyle);
+            DanmakuWesternFont = Reg(DanmakuGeneralSection, "弹幕 西文字体", "",
+                NewFontChoiceDescription(), "DanmakuWesternFont", refreshDanmakuStyle);
+
             DanmakuFontFamilyCsv = Reg(
                 DanmakuAdvancedSection, "弹幕 字体类型",
                 "SimHei;Microsoft YaHei;Microsoft YaHei UI;DengXian;Noto Sans CJK SC",
@@ -1509,6 +1673,18 @@ namespace Subtitle.Config
                     new ConfigurationManagerAttributes { }),
                 "World3DTeammateSelfPronoun");
 
+            Action clampWorld3DRange = () =>
+            {
+                if (World3DMinDistanceMeters == null || World3DMaxDistanceMeters == null) return;
+                float minimum = World3DBubbleRules.ClampNearDistance(World3DMinDistanceMeters.Value, World3DMaxDistanceMeters.Value);
+                if (World3DMinDistanceMeters.Value != minimum) World3DMinDistanceMeters.Value = minimum;
+            };
+            World3DMinDistanceMeters = Reg(
+                World3DGeneralSection, "3D气泡 近距离隐藏（米）", 0f,
+                new ConfigDescription("语音来源比此距离更近时隐藏气泡。0 米表示不限制近距离。",
+                    new AcceptableValueRange<float>(0f, 150f), new ConfigurationManagerAttributes { }),
+                "World3DMinDistanceMeters", clampWorld3DRange);
+
             World3DMaxDistanceMeters = Reg(
                 World3DGeneralSection,
                 "3D气泡 最大语音接收距离（米）",
@@ -1517,7 +1693,8 @@ namespace Subtitle.Config
                     "当语音来源距离玩家超过该距离时，不显示气泡。\n10~150 米，默认 30 米",
                     new AcceptableValueRange<float>(10f, 150f),
                     new ConfigurationManagerAttributes { }),
-                "World3DMaxDistanceMeters");
+                "World3DMaxDistanceMeters", clampWorld3DRange);
+            clampWorld3DRange();
 
             World3DMaxVisibleCharacters = Reg(
                 World3DGeneralSection,
@@ -1546,7 +1723,7 @@ namespace Subtitle.Config
                 new ConfigDescription(
                     "3D气泡显示后，额外延迟消失的秒数，避免短语音瞬间出现又消失。",
                     new AcceptableValueRange<float>(0f, 3f),
-                    new ConfigurationManagerAttributes { }),
+                    new ConfigurationManagerAttributes { IsAdvanced = true }),
                 "World3DDisplayDelaySec");
 
             World3DShowSelf = Reg(
@@ -1576,7 +1753,7 @@ namespace Subtitle.Config
                 new ConfigDescription(
                     "丧尸类台词的最小间隔（秒）。第一条丧尸台词出现后，在此设置时间区间内其它丧尸台词会被忽略。\n0 表示不限制。推荐5-10以上，否则会导致大量的台词刷屏。",
                     new AcceptableValueRange<int>(0, 60),
-                    new ConfigurationManagerAttributes { Indent = 1 }),
+                    new ConfigurationManagerAttributes { IsAdvanced = true, Indent = 1 }),
                 "World3DZombieCooldownSec");
 
             World3DVerticalOffsetY = Reg(
@@ -1586,15 +1763,25 @@ namespace Subtitle.Config
                 new ConfigDescription(
                     "气泡整体向上/向下的偏移量（米）。正值向上，负值向下。",
                     new AcceptableValueRange<float>(-1.0f, 1.0f),
-                    new ConfigurationManagerAttributes { }),
+                    new ConfigurationManagerAttributes { IsAdvanced = true }),
                 "World3DVerticalOffsetY", refreshWorld3DStyle);
+
+            World3DOverlayEnabled = Reg(
+                World3DGeneralSection,
+                "3D气泡 高清渲染",
+                true,
+                new ConfigDescription(
+                    "使用屏幕 UI 层绘制角色头顶的气泡。关闭可切回原版世界空间渲染。",
+                    null,
+                    new ConfigurationManagerAttributes { }),
+                "World3DOverlayEnabled", refreshWorld3DStyle);
 
             World3DFacePlayer = Reg(
                 World3DGeneralSection,
                 "3D气泡 朝向玩家",
                 true,
                 new ConfigDescription(
-                    "是否让气泡始终朝向玩家视角。",
+                    "原版世界空间渲染下，是否让气泡始终朝向玩家视角。",
                     null,
                     new ConfigurationManagerAttributes { }),
                 "World3DFacePlayer", refreshWorld3DStyle);
@@ -1630,6 +1817,11 @@ namespace Subtitle.Config
                         HideDefaultButton = true
                     }),
                 "World3DFontBundleName", refreshWorld3DStyle);
+            World3DChineseFont = Reg(World3DGeneralSection, "3D气泡 中文字体", "",
+                NewFontChoiceDescription(), "World3DChineseFont", refreshWorld3DStyle);
+            World3DWesternFont = Reg(World3DGeneralSection, "3D气泡 西文字体", "",
+                NewFontChoiceDescription(), "World3DWesternFont", refreshWorld3DStyle);
+
             World3DFontFamilyCsv = Reg(
                 World3DAdvancedSection, "3D气泡 字体类型",
                 "SimHei;Microsoft YaHei;Microsoft YaHei UI;DengXian;Noto Sans CJK SC",
@@ -1734,6 +1926,22 @@ namespace Subtitle.Config
                 "World3DShadowUseGraphicAlpha", refreshWorld3DStyle);
 
             // —— World3D 缩放/朝向/堆叠/淡入淡出 ——
+            World3DShrinkWithDistance = Reg(
+                World3DAdvancedSection, "3D气泡 远距离缩小", false,
+                new ConfigDescription("从指定距离开始缩小气泡，直到达到最小比例。开启时优先使用该模式。",
+                    null, new ConfigurationManagerAttributes { }),
+                "World3DShrinkWithDistance", refreshWorld3DStyle);
+            World3DShrinkStartMeters = Reg(
+                World3DAdvancedSection, "3D气泡 开始缩小距离（米）", 8f,
+                new ConfigDescription("超过此距离后开始缩小。",
+                    new AcceptableValueRange<float>(1f, 150f), new ConfigurationManagerAttributes { Indent = 1 }),
+                "World3DShrinkStartMeters", refreshWorld3DStyle);
+            World3DShrinkMinPercent = Reg(
+                World3DAdvancedSection, "3D气泡 最小显示比例（%）", 55f,
+                new ConfigDescription("远距离气泡保留的最小尺寸百分比。",
+                    new AcceptableValueRange<float>(10f, 100f), new ConfigurationManagerAttributes { Indent = 1 }),
+                "World3DShrinkMinPercent", refreshWorld3DStyle);
+
             World3DDistanceScaleEnabled = Reg(
                 World3DAdvancedSection, "3D气泡 启用距离尺寸补偿", false,
                 new ConfigDescription("根据观察距离调整世界缩放：近处缩小、远处放大，使气泡在屏幕上的视觉尺寸更稳定。",
@@ -1789,16 +1997,27 @@ namespace Subtitle.Config
                 "World3DStackOffsetY", refreshWorld3DStyle);
 
             World3DFadeInSec = Reg(
-                World3DAdvancedSection, "3D气泡 淡入时长（秒）", 0.15f,
+                World3DAdvancedSection, "3D气泡 淡入时长（秒）", World3DBubbleRules.DefaultFadeIn,
                 new ConfigDescription("3D气泡淡入耗时。", new AcceptableValueRange<float>(0f, 1.0f),
                     new ConfigurationManagerAttributes { IsAdvanced = true }),
                 "World3DFadeInSec", refreshWorld3DStyle);
 
             World3DFadeOutSec = Reg(
-                World3DAdvancedSection, "3D气泡 淡出时长（秒）", 0.25f,
+                World3DAdvancedSection, "3D气泡 淡出时长（秒）", World3DBubbleRules.DefaultFadeOut,
                 new ConfigDescription("3D气泡淡出耗时。", new AcceptableValueRange<float>(0f, 1.5f),
                     new ConfigurationManagerAttributes { IsAdvanced = true }),
                 "World3DFadeOutSec", refreshWorld3DStyle);
+
+            // 旧版写入 cfg 的默认值只迁移一次。自定义时长（包括 0）仍然可用。
+            World3DShortFadesMigrated = Reg("Migration", "ShortWorld3DBubbleFades", false,
+                new ConfigDescription("记录旧版气泡淡入淡出默认值是否已迁移。关闭后下次启动会重新检查，并仅替换与旧默认值相同的时长。",
+                    null, new ConfigurationManagerAttributes { Browsable = false, IsDeveloperOnly = true }));
+            if (!World3DShortFadesMigrated.Value)
+            {
+                if (World3DFadeInSec.Value == .15f) World3DFadeInSec.Value = World3DBubbleRules.DefaultFadeIn;
+                if (World3DFadeOutSec.Value == .25f) World3DFadeOutSec.Value = World3DBubbleRules.DefaultFadeOut;
+                World3DShortFadesMigrated.Value = true;
+            }
 
             World3DMaxWidthPx = Reg(
                 World3DAdvancedSection, "3D气泡 最大文本宽度（px）", 420f,
@@ -1960,6 +2179,17 @@ namespace Subtitle.Config
             IsAdvanced = true
                     })));
 
+            HoldAltForCursor = Reg(
+                DebugSection, "按住 Alt 呼出光标", false,
+                new ConfigDescription("开启后，可在已打开的字幕界面中按住左或右 Alt 临时使用鼠标。观察战局时，松开 Alt 恢复游戏操作。",
+                    null, new ConfigurationManagerAttributes { IsDeveloperOnly = true }));
+
+            BotPlaybackOpacityPercent = Reg(
+                DebugSection, "Bot 播放窗口不透明度（%）", 75,
+                new ConfigDescription("设置 Bot 播放窗口的不透明度。窗口顶部按钮也能快速切换。",
+                    new AcceptableValueRange<int>(30, 100), new ConfigurationManagerAttributes { IsDeveloperOnly = true }),
+                null, DebugTools.DebugPhrasePanel.ApplyBotOpacity);
+
             entries.Add(VoiceDedupWindowSec = Config.Bind(
                 DebugSection,
                 "语音去重窗口（秒）",
@@ -1972,7 +2202,8 @@ namespace Subtitle.Config
                         DispName = "语音去重窗口（秒）",
                         Category = "99.调试",
                         Description = "0~1.0，默认 0.40。窗口内重复触发只显示一次。设为 0 可关闭。",
-                        IsAdvanced = true
+                        IsAdvanced = true,
+                        IsDeveloperOnly = true
                     })));
 
             entries.Add(VoiceEventDebugLog = Config.Bind(
@@ -2032,8 +2263,7 @@ namespace Subtitle.Config
                     {
                         DispName = "界面不透明度",
                         Category = "99.调试",
-                        Description = "图形化设置界面与台词过滤面板的整体不透明度（0.2~1.0）。",
-            IsAdvanced = true
+                        Description = "图形化设置界面与台词过滤面板的整体不透明度（0.2~1.0）。"
                     }),
                 null, delegate
                 {
@@ -2049,17 +2279,18 @@ namespace Subtitle.Config
             RecalcOrder();
             ApplySlimConfigurationManagerVisibility();
 
-            // 图形化设置入口是纯动作条目，不参与“重置本板块/全部重置”。
+            // 动作入口与一次性迁移状态不参与普通重置。
             // TextPresetName/三个字体资源包名是值条目（默认值有效），仍可重置。
             s_NonResettable.Clear();
             if (SettingsWindowButton != null) s_NonResettable.Add(SettingsWindowButton);
+            s_NonResettable.Add(World3DShortFadesMigrated);
 
             // 加载界面语言文件（ locales/<语言>/UI.jsonc ）；缺失/损坏时所有显示回落到上面的中文原文
             I18n.Init(UiLanguage.Value);
             ApplySlimConfigurationManagerLocalization();
         }
 
-        /// <summary>纯动作条目（按钮/折叠开关）没有有意义的值，重置时跳过；其余条目均可重置。</summary>
+        /// <summary>重置时跳过动作入口和一次性迁移状态。</summary>
         public static bool IsResettable(ConfigEntryBase entry)
         {
             return entry != null && !s_NonResettable.Contains(entry);
