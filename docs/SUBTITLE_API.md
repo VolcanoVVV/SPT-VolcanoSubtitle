@@ -36,4 +36,16 @@ bool shown = SubtitleApi.TryShowDialogue(
 
 使用 Unity 主线程，在开始播放语音或推进剧情时投递。字幕界面尚未就绪、字幕已关闭或容量限制拒绝时返回 false。接口只在本机显示普通字幕，调用方负责翻译、语音播放及向联机客户端发送剧情事件。SourceModId 与 LineId 要保持稳定，便于用户写匹配规则。需要让信息完全无法读出时，请在传入的台词里直接用占位符替代该信息。
 
-现有的 PhraseSubtitle.GetSubtitleForChannel 可查询内置语音表。SubtitleManager、World3D、弹幕及调试类的公开成员属于运行期实现，第三方统一调用入口是 SubtitleApi。注册角色名称、声线表、Boss 分类以及提供世界锚点可以后续逐项扩充。
+现有的 PhraseSubtitle.GetSubtitleForChannel 可查询内置语音表。SubtitleManager、World3D、弹幕及调试类的公开成员属于运行期实现。脚本台词使用 SubtitleApi，5.0 BE 对话窗口可使用下方的对话呈现接口。
+
+## 5.0 BE 原生对话呈现 v5
+
+`DialogueCaptionSession.CreateCaptionPresenter(Func<DialogueCaption, bool>, Action, bool)` 为一个对话窗口创建会话。沿用 `SetLine(speaker, fallbackText, nativeCueKeys)` 提供文本回退与原生台词键，关闭窗口时调用 `Dispose()`。`RegisterTraderCaptionPresenter(Func<DialogueCaption, bool>, Action)` 则注册窗口之外的商人字幕呈现器，注册结果同样需要释放。
+
+- `DialogueCaption.Body` 是主文本，`Original` 是可选的原声文本。两者分别应用对应语言的主播词表。没有原文时 `Original` 为 null，文本回退也沿用这个规则。
+- `Speaker`、`TraderId` 与 `Source` 按可用信息提供。呈现器自行决定副行样式和布局。返回 true 代表已成功显示，可以遮蔽原生字幕。返回 false 或出现回调异常时，原生或模组内置字幕继续接手。
+- 接口在 Unity 主线程调用。现有字符串回调继续接收原来的主文本，升级外部呈现器时可用 v5 接口独立读取副行。
+
+## 游戏自定义声线
+
+HeadVoiceSelector 等模组注册的声线，在游戏正常播放时可通过各语言的 `locales/<语言>/voices/<VoiceKey>.jsonc` 匹配字幕。声线键以游戏播放事件传出的 `Speaker.PlayerVoice` 为准。每个语音事件内用 `TaggedClip.NetId` 区分录音。可用 [VillV 声线示范](../examples/HeadVoiceSelector-VillV/README.md) 对照注册配置、音频包索引和字幕表。

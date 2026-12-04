@@ -21,7 +21,10 @@ using static UnityEngine.Object;
 
 namespace Subtitle
 {
-    [BepInPlugin("Volcano.Subtitle", "Volcano-Subtitle 火山家的实时字幕", "2.1.0")]
+    [BepInPlugin("Volcano.Subtitle", "Volcano-Subtitle 火山家的实时字幕", "2.3.0")]
+#if GAME_4_1 && !GAME_IL2CPP
+    [BepInDependency(MonoCompatibility.VisitApiSubtitles.PluginGuid, BepInDependency.DependencyFlags.SoftDependency)]
+#endif
 #if GAME_IL2CPP
     public partial class Plugin : BasePlugin
 #else
@@ -50,6 +53,10 @@ namespace Subtitle
             Il2CppConfigConverters.Register();
 #endif
             Settings.Init(Config);
+            VoiceLanguages.Initialize();
+#if GAME_4_1 || GAME_IL2CPP
+            MerchantOriginals.WarmUp();
+#endif
             Subtitle.Api.SubtitleApi.Initialize();
             Instance = this;
 #if GAME_IL2CPP
@@ -110,6 +117,9 @@ namespace Subtitle
             }
 
             new BattleUIScreenShowPatch().Enable();
+#if GAME_4_1
+            MonoCompatibility.NativeSubtitleCompatibility.Install(harmony);
+#endif
 #endif
             new GameWorldRegisterPlayerPatch().Enable();
             new GameWorldUnregisterPlayerPatch().Enable();
@@ -194,6 +204,10 @@ namespace Subtitle
             }
             LabRadioPatch.ResetPlaybackState();
         }
+
+#if GAME_4_1 && !GAME_IL2CPP
+        private void OnDestroy() => MonoCompatibility.NativeSubtitleCompatibility.Shutdown();
+#endif
 
         void Update()
         {

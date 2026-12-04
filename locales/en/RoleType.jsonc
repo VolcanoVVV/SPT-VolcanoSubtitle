@@ -50,6 +50,7 @@
 
   "assaultGroup": "Scav",
   "assault": "Scav",
+  "assaultTutorial": { "Name": "Tutorial Scav", "Kind": "Scav" },
   "marksman": { "Name": "Sniper Scav", "Kind": "Scav" },
   "test": "Test AI",
   "cursedAssault": "Cursed Scav",

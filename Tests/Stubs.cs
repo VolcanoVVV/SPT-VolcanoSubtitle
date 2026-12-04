@@ -39,7 +39,7 @@ namespace BepInEx.Logging
 }
 namespace BepInEx
 {
-    public static class Paths { public static string ConfigPath; }
+    public static class Paths { public static string ConfigPath; public static string GameRootPath; public static string PluginPath; }
 }
 namespace Subtitle.Config
 {
@@ -47,12 +47,19 @@ namespace Subtitle.Config
     public static class Settings
     {
         public enum RoleKind { Unknown }
+        public enum Channel { Subtitle, Danmaku, World3D }
         public static Entry<bool> EnableSubtitle = new Entry<bool>(true), EnableDanmaku = new Entry<bool>(true),
             EnableMapBroadcastSubtitle = new Entry<bool>(true), EnableMapBroadcastDanmaku = new Entry<bool>(true),
             MapBroadcastDebug = new Entry<bool>(false), SubtitleShowRoleTag = new Entry<bool>(false),
             DanmakuShowRoleTag = new Entry<bool>(false);
         public static Entry<UnityEngine.Color> SubRole_LabAnnouncer, SubText_LabAnnouncer,
             DmRole_LabAnnouncer, DmText_LabAnnouncer;
+        public static Entry<bool> StreamerModeEnabled = new Entry<bool>(false);
+        public static Entry<Utils.StreamerMaskStyle> StreamerMaskStyle =
+            new Entry<Utils.StreamerMaskStyle>(Utils.StreamerMaskStyle.Asterisks);
+        public static Entry<Utils.BilingualMode> BilingualSubtitleMode = new Entry<Utils.BilingualMode>(Utils.BilingualMode.Off);
+        public static Entry<Utils.BilingualMode> BilingualDanmakuMode = new Entry<Utils.BilingualMode>(Utils.BilingualMode.Off);
+        public static Entry<Utils.BilingualMode> BilingualWorld3DMode = new Entry<Utils.BilingualMode>(Utils.BilingualMode.Off);
         public static string GetRoleLabel(string key, string fallback) => fallback;
     }
     public static class PhraseFilterManager
@@ -73,10 +80,6 @@ namespace Subtitle.Config
             out bool net, out bool general) { (net, general) = Filter?.Invoke(channel, voice) ?? (true, true); }
     }
 }
-namespace Subtitle.Utils
-{
-    public static class StreamerFilter { public static string Apply(string text) => text; }
-}
 namespace SubtitleSystem
 {
     public class SubtitleManager
@@ -87,7 +90,8 @@ namespace SubtitleSystem
         public readonly System.Collections.Generic.List<string> Danmaku = new System.Collections.Generic.List<string>();
         public void AddSubtitle(string text, UnityEngine.Color color, float duration) => Subtitles.Add(text);
         public void AddDanmaku(string text, UnityEngine.Color color) => Danmaku.Add(text);
-        public bool TryAddSubtitle(string text, UnityEngine.Color color, float duration, Subtitle.Config.Settings.RoleKind kind)
+        public bool TryAddSubtitle(string text, UnityEngine.Color color, float duration, Subtitle.Config.Settings.RoleKind kind,
+            float voiceDurationSec = 0f)
         { AddSubtitle(text, color, duration); return true; }
         public bool TryAddDanmaku(string text, UnityEngine.Color color)
         { AddDanmaku(text, color); return true; }

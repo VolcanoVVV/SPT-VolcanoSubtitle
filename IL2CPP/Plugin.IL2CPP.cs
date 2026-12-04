@@ -29,7 +29,15 @@ namespace Subtitle
                 typeof(SubtitlePatch.Subtitle_PlayDirectPatch),
                 typeof(LabRadioPatch),
                 typeof(BattleUIScreenPatches),
-                typeof(VoiceDebugInputPatch)
+                typeof(VoiceDebugInputPatch),
+                typeof(NativeSubtitlesViewPatch),
+                typeof(MerchantBilingualPatch),
+                typeof(NativeSubtitlesAuthorityPatch),
+                typeof(NativeSequenceSubtitlePatch),
+                typeof(NativeIntroVideoSubtitlePatch),
+                typeof(NativeSubtitlesStopPatch),
+                typeof(NativeQueueBroadcastPatch),
+                typeof(NativeAdvancedBroadcastPatch)
             };
             foreach (var patch in patches)
             {
@@ -49,6 +57,11 @@ namespace Subtitle
             public SubtitleUpdateBehaviour(IntPtr pointer) : base(pointer) { }
 
             private void Update() => Instance?.Update();
+            private void LateUpdate()
+            {
+                NativeNarration.Update();
+                NativeBroadcastDedup.Update();
+            }
         }
     }
 }

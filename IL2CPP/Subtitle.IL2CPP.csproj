@@ -14,7 +14,7 @@
     <Compile Include="..\Plugin.cs;..\Config\*.cs;..\Debug\*.cs;..\Patch\*.cs;..\SettingsUI\*.cs;..\SubtitleUI\*.cs;..\Utils\*.cs;..\World3D\*.cs" />
     <Reference Include="$(BepInExPath)\core\0Harmony.dll;$(BepInExPath)\core\BepInEx.Core.dll;$(BepInExPath)\core\BepInEx.Unity.IL2CPP.dll;$(BepInExPath)\core\Il2CppInterop.Runtime.dll;$(BepInExPath)\core\Il2CppInterop.Common.dll" Private="false" />
     <Reference Include="$(ManagedJsonPath);$(BepInExPath)\plugins\sptushonka\SPTushonka.Reflection.dll" Private="false" />
-    <Reference Include="$(BepInExPath)\interop\Assembly-CSharp.dll;$(BepInExPath)\interop\PlayerEnums.dll;$(BepInExPath)\interop\Il2Cppmscorlib.dll;$(BepInExPath)\interop\Il2CppSystem.dll;$(BepInExPath)\interop\Comfort.dll;$(BepInExPath)\interop\Comfort.Unity.dll;$(BepInExPath)\interop\CoreServices.dll;$(BepInExPath)\interop\DOTween.dll;$(BepInExPath)\interop\DissonanceVoip.dll;$(BepInExPath)\interop\Sirenix.Serialization.dll;$(BepInExPath)\interop\Unity.TextMeshPro.dll;$(BepInExPath)\interop\UnityEngine*.dll" Private="false" />
+    <Reference Include="$(BepInExPath)\interop\Assembly-CSharp.dll;$(BepInExPath)\interop\BitPacking.dll;$(BepInExPath)\interop\PlayerEnums.dll;$(BepInExPath)\interop\RenderStack.dll;$(BepInExPath)\interop\Il2Cppmscorlib.dll;$(BepInExPath)\interop\Il2CppSystem.dll;$(BepInExPath)\interop\Il2CppSystem.Core.dll;$(BepInExPath)\interop\Comfort.dll;$(BepInExPath)\interop\Comfort.Unity.dll;$(BepInExPath)\interop\CoreServices.dll;$(BepInExPath)\interop\DOTween.dll;$(BepInExPath)\interop\DissonanceVoip.dll;$(BepInExPath)\interop\Sirenix.Serialization.dll;$(BepInExPath)\interop\Unity.TextMeshPro.dll;$(BepInExPath)\interop\UnityEngine*.dll" Private="false" />
     <PackageResource Include="..\locales\**\*">
       <RelativePath>locales\%(RecursiveDir)%(Filename)%(Extension)</RelativePath>
     </PackageResource>
@@ -25,6 +25,9 @@
     <PackageResource Include="..\PhraseFilter.jsonc">
       <RelativePath>PhraseFilter.jsonc</RelativePath>
     </PackageResource>
+    <PackageResource Include="..\SettingsLayout.default.json" Condition="Exists('..\SettingsLayout.default.json')">
+      <RelativePath>SettingsLayout.default.json</RelativePath>
+    </PackageResource>
   </ItemGroup>
 
   <Target Name="CheckSptReferences" BeforeTargets="ResolveAssemblyReferences">
@@ -34,6 +37,7 @@
 
   <Target Name="Package" DependsOnTargets="Build">
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(PackagePath)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="..\LICENSE.txt" DestinationFolder="$(PackagePath)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="README.md" DestinationFiles="$(PackageRoot)\README.md" SkipUnchangedFiles="true" Condition="'$(PackageRoot)' != ''" />
     <Copy SourceFiles="@(PackageDoc)" DestinationFolder="$(PackageRoot)" SkipUnchangedFiles="true" Condition="'$(PackageRoot)' != ''" />
     <Copy SourceFiles="@(PackageResource)" DestinationFiles="@(PackageResource->'$(PackagePath)\%(RelativePath)')" SkipUnchangedFiles="true" />

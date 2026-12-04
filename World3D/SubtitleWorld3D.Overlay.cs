@@ -57,7 +57,11 @@ namespace SubtitleSystem
                 _view = camera.worldToCameraMatrix;
                 var projection = camera.nonJitteredProjectionMatrix;
                 _projection = projection.m00 != 0f && projection.m11 != 0f ? projection : camera.projectionMatrix;
+#if GAME_IL2CPP
+                _viewport = World3DRenderViewport.GetOutputRect(camera);
+#else
                 _viewport = camera.rect;
+#endif
                 _nearClip = camera.nearClipPlane;
                 _farClip = camera.farClipPlane;
                 _canvasSize = canvasSize;
@@ -97,7 +101,7 @@ namespace SubtitleSystem
 
         private void UpdateWorld3DOverlayGroup(World3DBubbleGroup group, Camera cam, in OverlayProjection projection, float now)
         {
-            var world = group.Anchor.position + Vector3.up * (group.BaseYOffset + _w3dSnap.ExtraOffsetY);
+            var world = group.Anchor.Position + Vector3.up * (group.Anchor.VerticalOffset + _w3dSnap.ExtraOffsetY);
             if (group.OverlayCamera != cam)
             {
                 group.OverlayCamera = cam;

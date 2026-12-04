@@ -251,6 +251,15 @@ namespace SubtitleSystem
             return languages;
         }
 
+        internal static List<string> GetEditorVoices()
+        {
+            var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { DefaultVoice };
+            foreach (string language in GetEditorLanguages())
+                keys.UnionWith(GetEditorVoices(language));
+            keys.UnionWith(VoiceLanguages.MarkedVoiceKeys());
+            return SortEditorVoices(keys);
+        }
+
         internal static List<string> GetEditorVoices(string language)
         {
             var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { DefaultVoice };
@@ -258,8 +267,12 @@ namespace SubtitleSystem
             if (dir != null)
                 foreach (var file in EnumerateEditorVoiceFiles(dir)) keys.Add(Path.GetFileNameWithoutExtension(file));
             var store = GetDialogueStore(language);
-            if (store != null)
-                foreach (var voice in store.VoiceKeys()) keys.Add(voice);
+            if (store != null) keys.UnionWith(store.VoiceKeys());
+            return SortEditorVoices(keys);
+        }
+
+        private static List<string> SortEditorVoices(HashSet<string> keys)
+        {
             keys.Remove(DefaultVoice);
             var sorted = new List<string>(keys);
             sorted.Sort(StringComparer.OrdinalIgnoreCase);

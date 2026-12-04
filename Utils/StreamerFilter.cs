@@ -25,6 +25,9 @@ namespace Subtitle.Utils
     {
         private const string WordsFileName = "StreamerWords.jsonc";
         private const string GrawlixReplacement = "@#$^#";
+        private static readonly Regex RichTextTags = new Regex(
+            @"(</?(?:b|i|u|s|color|font|size|alpha|mark|sub|sup|voffset|link|nobr|sprite|br)(?=[\s=>])[^<>\r\n]*>|<#[0-9a-f]{3,8}>)",
+            RegexOptions.IgnoreCase);
 
         // 内置默认词表：文件缺失/损坏/目录不存在时的兜底
         private static readonly string[] s_defaultWords =
@@ -39,16 +42,24 @@ namespace Subtitle.Utils
 
         private static bool s_loaded;
         private static Regex s_regex;
+        private static readonly Dictionary<string, Regex> s_otherLanguages = new Dictionary<string, Regex>(StringComparer.OrdinalIgnoreCase);
 
         // 词表缓存失效（下次 Apply 时重新读盘，供将来“重载词表”使用）
         public static void InvalidateCache()
         {
             s_loaded = false;
             s_regex = null;
+            s_otherLanguages.Clear();
         }
 
         // 对一行字幕文本打码；未启用/文本为空/无词表时原样返回
-        public static string Apply(string text)
+        public static string Apply(string text) => Apply(text, false);
+        internal static string Apply(string text, string language) => Apply(text, false, language);
+        internal static string StripRichText(string text) => string.IsNullOrEmpty(text) ? text : RichTextTags.Replace(text, "");
+
+        internal static string ApplyToRichText(string text) => Apply(text, true);
+
+        private static string Apply(string text, bool richText, string language = null)
         {
             if (string.IsNullOrEmpty(text)) return text;
 
@@ -61,8 +72,22 @@ namespace Subtitle.Utils
             catch { enabled = false; }
             if (!enabled) return text;
 
-            EnsureLoaded();
-            if (s_regex == null) return text;
+            Regex regex;
+            if (string.IsNullOrEmpty(language) || string.Equals(language, I18n.CurrentLanguage, StringComparison.OrdinalIgnoreCase))
+            {
+                EnsureLoaded();
+                regex = s_regex;
+            }
+            else if (!s_otherLanguages.TryGetValue(language, out regex))
+            {
+                string root = I18n.LocaleRootDir;
+                string path = string.IsNullOrEmpty(root) ? null : Path.Combine(root, language, WordsFileName);
+                string fallback = string.IsNullOrEmpty(root) ? null : Path.Combine(root, I18n.DefaultLanguage, WordsFileName);
+                regex = CreateRegex((File.Exists(path) ? TryParseWordsFile(path) :
+                    File.Exists(fallback) ? TryParseWordsFile(fallback) : null) ?? new List<string>(s_defaultWords));
+                s_otherLanguages[language] = regex;
+            }
+            if (regex == null) return text;
 
             StreamerMaskStyle style = StreamerMaskStyle.Asterisks;
             try
@@ -72,7 +97,21 @@ namespace Subtitle.Utils
             }
             catch { }
 
-            return s_regex.Replace(text, delegate (Match m) { return MaskToken(m.Value, style); });
+            string Mask(string value) => regex.Replace(value, m => MaskToken(m.Value, style));
+            if (!richText || text.IndexOf('<') < 0) return Mask(text);
+
+            var parts = RichTextTags.Split(text);
+            if (parts.Length == 1) return Mask(text);
+            var plain = new StringBuilder(text.Length);
+            for (int i = 0; i < parts.Length; i += 2) plain.Append(parts[i]);
+            string visible = plain.ToString();
+            string masked = Mask(visible);
+            if (masked == visible) return text;
+
+            for (int i = 0; i < parts.Length; i += 2) parts[i] = Mask(parts[i]);
+            string styled = string.Concat(parts);
+            // A word split by formatting still has to be masked in full.
+            return RichTextTags.Replace(styled, "") == masked ? styled : masked;
         }
 
         private static string MaskToken(string matched, StreamerMaskStyle style)
@@ -123,7 +162,7 @@ namespace Subtitle.Utils
             if (words == null)
                 words = new List<string>(s_defaultWords);
 
-            BuildRegex(words);
+            s_regex = CreateRegex(words);
         }
 
         // 解析词表文件；失败返回 null（调用方退回内置词表）
@@ -152,13 +191,9 @@ namespace Subtitle.Utils
         }
 
         // 词表拼成一个正则：先转义，按长度降序（保证“他妈的”先于“他妈”命中）
-        private static void BuildRegex(List<string> words)
+        private static Regex CreateRegex(List<string> words)
         {
-            if (words == null || words.Count == 0)
-            {
-                s_regex = null;
-                return;
-            }
+            if (words == null || words.Count == 0) return null;
 
             words.Sort(delegate (string a, string b) { return b.Length.CompareTo(a.Length); });
 
@@ -169,7 +204,7 @@ namespace Subtitle.Utils
                 sb.Append(Regex.Escape(words[i]));
             }
 
-            s_regex = new Regex(sb.ToString(), RegexOptions.Compiled | RegexOptions.IgnoreCase);
+            return new Regex(sb.ToString(), RegexOptions.Compiled | RegexOptions.IgnoreCase);
         }
 
         // 文件缺失时写出默认词表（带说明注释头）；写失败不影响内置词表兜底

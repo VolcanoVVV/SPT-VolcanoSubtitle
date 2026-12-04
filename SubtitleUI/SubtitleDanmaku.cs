@@ -29,6 +29,7 @@ namespace SubtitleSystem
 
         // ===== 弹幕层字段 =====
         private RectTransform _danmakuLayer;
+        private CanvasGroup _danmakuGroup;
         private bool _danmakuInited;
 
         // 车道（lane）控制
@@ -41,6 +42,8 @@ namespace SubtitleSystem
 
         private DanmakuLane[] _lanes;
         private int _laneCount = 8;
+        private float _danmakuLaneHeight;
+        private float _danmakuClearAt;
 
         // 运动/间隔参数（会在 ApplyDanmakuSettings 重载）
         private float _speedPxPerSec = 180f;
@@ -73,8 +76,12 @@ namespace SubtitleSystem
             if (this == null || this.transform == null) return;
 
             // 创建全屏 RectTransform 容器
-            var go = UnityCompat.CreateGameObject("DanmakuLayer", typeof(RectTransform));
+            var go = UnityCompat.CreateGameObject("DanmakuLayer", typeof(RectTransform), typeof(CanvasGroup));
             go.transform.SetParent(this.transform, false);
+            _danmakuGroup = go.GetComponent<CanvasGroup>();
+            _danmakuGroup.interactable = false;
+            _danmakuGroup.blocksRaycasts = false;
+            _danmakuGroup.alpha = _combatVisibility.DanmakuOpacity;
             _danmakuLayer = go.GetComponent<RectTransform>();
             _danmakuLayer.anchorMin = new Vector2(0f, 0f);
             _danmakuLayer.anchorMax = new Vector2(1f, 1f);
@@ -166,7 +173,11 @@ namespace SubtitleSystem
             {
                 var child = _danmakuLayer.GetChild(i);
                 var txt = child.GetComponent<TextMeshProUGUI>();
-                if (txt != null) Subtitle.Config.Settings.ApplyDanmakuTextOverrides(txt);
+                if (txt == null) continue;
+                Subtitle.Config.Settings.ApplyDanmakuTextOverrides(txt);
+                var raw = child.GetComponent<SubtitleRawText>();
+                if (raw != null)
+                    SubtitleChannelFonts.SetText(txt, raw.Value, Subtitle.Config.Settings.Channel.Danmaku);
             }
             ApplyDanmakuOpacityToItems();
         }
@@ -241,14 +252,14 @@ namespace SubtitleSystem
         }
 
         // ===== 内部：移动协程（右→左） =====
-        private IEnumerator CoMoveLeft(GameObject go, float x, float endX, float speedPxPerSec)
+        private IEnumerator CoMoveLeft(GameObject go, float x, float endX, float speedPxPerSec, int lane, float parentHeight)
         {
             var rt = (RectTransform)go.transform;
             bool first = true;
             while (x > endX)
             {
                 x -= speedPxPerSec * Time.unscaledDeltaTime;
-                rt.anchoredPosition = new Vector2(x, rt.anchoredPosition.y);
+                rt.anchoredPosition = new Vector2(x, GetDanmakuLaneY(lane, parentHeight));
                 if (first)
                 {
                     DLog("[Danmaku] moving... x=" + x + " y=" + rt.anchoredPosition.y);
@@ -259,6 +270,9 @@ namespace SubtitleSystem
             DLog("[Danmaku] recycle");
             Recycle(go);
         }
+
+        private float GetDanmakuLaneY(int lane, float parentHeight) =>
+            parentHeight * (0.5f - _danmakuTopOffsetPercent) - (lane + 0.5f) * _danmakuLaneHeight;
 
         private int PickLaneGreedy(int laneCountEffective, float incomingSpeed, float parentWidth)
         {
@@ -307,6 +321,8 @@ namespace SubtitleSystem
             Subtitle.Config.Settings.ApplyDanmakuTextOverrides(txt);
 
             // 内容 & 样式
+            var raw = go.GetComponent<SubtitleRawText>() ?? go.AddComponent<SubtitleRawText>();
+            raw.Value = text;
             SubtitleChannelFonts.SetText(txt, text, Subtitle.Config.Settings.Channel.Danmaku);
             txt.richText = true;
             txt.enableWordWrapping = false;
@@ -329,8 +345,11 @@ namespace SubtitleSystem
             if (parentW < 1f || parentH < 1f) { parentW = Screen.width; parentH = Screen.height; }
 
             // 区域与车道
-            float laneH = Mathf.Max(textHeight + _laneVerticalSpacingPx, txt.fontSize + _laneVerticalSpacingPx);
-            float topMarginPx = parentH * _danmakuTopOffsetPercent;
+            float laneH = Mathf.Max(textHeight, txt.fontSize) + _laneVerticalSpacingPx;
+            if (BilingualSubtitles.Mode(Subtitle.Config.Settings.Channel.Danmaku) != BilingualMode.Off)
+                laneH = Mathf.Max(laneH, txt.GetPreferredValues("Aa\n<size=82%>Aa</size>").y + _laneVerticalSpacingPx);
+            if (Time.unscaledTime >= _danmakuClearAt) _danmakuLaneHeight = 0f;
+            laneH = Mathf.Max(laneH, _danmakuLaneHeight);
             float maxAreaH = Mathf.Max(laneH, parentH * _danmakuAreaMaxPercent);
 
             int maxByArea = Mathf.Max(1, Mathf.FloorToInt(maxAreaH / laneH));
@@ -344,9 +363,8 @@ namespace SubtitleSystem
                 return false;
             }
 
-            // Y 位置（从上到下）
-            float yTopCenter = (parentH * 0.5f) - topMarginPx - (laneH * 0.5f);
-            float y = yTopCenter - lane * laneH;
+            // Single and bilingual rows share the same lane spacing.
+            _danmakuLaneHeight = laneH;
 
             // 起止点（右进左出）
             float margin = 20f;
@@ -356,7 +374,8 @@ namespace SubtitleSystem
             // 放置起点
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
             rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.anchoredPosition = new Vector2(startX, y);
+            rt.sizeDelta = new Vector2(textWidth, textHeight);
+            rt.anchoredPosition = new Vector2(startX, GetDanmakuLaneY(lane, parentH));
             go.SetActive(true);
 
             // 占用记录
@@ -365,7 +384,8 @@ namespace SubtitleSystem
             _lanes[lane].lastSpeed = itemSpeed;
 
             // 开始移动
-            this.StartCoroutine(CoMoveLeft(go, startX, endX, itemSpeed));
+            _danmakuClearAt = Mathf.Max(_danmakuClearAt, Time.unscaledTime + (startX - endX) / itemSpeed);
+            this.StartCoroutine(CoMoveLeft(go, startX, endX, itemSpeed, lane, parentH));
             return true;
         }
 

@@ -63,7 +63,11 @@ namespace Subtitle.SettingsUI
             var editPane = UiWidgets.CreateRect(body, "Editor", new Vector2(.60f, 0f), Vector2.one, Vector2.zero, Vector2.zero);
 
             var voiceSearch = DialogueField(voicePane, "VoiceSearch", I18n.Text("PhraseFilter.SearchPlaceholder", "搜索角色或声线"),
-                Vector2.up, Vector2.one, new Vector2(0f, -33f), Vector2.zero);
+                Vector2.up, Vector2.one, new Vector2(0f, -33f), new Vector2(-35f, 0f));
+            var addVoice = DialogueButton(voicePane, "AddVoice", "+", Vector2.one, Vector2.one,
+                new Vector2(-32f, -33f), Vector2.zero);
+            var voiceLanguage = DialogueButton(voicePane, "VoiceLanguage", "", Vector2.up, Vector2.one,
+                new Vector2(0f, -68f), new Vector2(0f, -37f));
             var lineSearch = DialogueField(listPane, "LineSearch", I18n.Text("CustomDialogue.Search", "搜索触发器、NetId 或台词"),
                 Vector2.up, Vector2.one, new Vector2(0f, -33f), new Vector2(-74f, 0f));
             var add = DialogueButton(listPane, "Add", I18n.Text("CustomDialogue.Add", "新增"),
@@ -72,7 +76,7 @@ namespace Subtitle.SettingsUI
                 Vector2.up, new Vector2(.5f, 1f), new Vector2(0f, -63f), new Vector2(-2f, -38f));
             var collapseAll = DialogueButton(listPane, "CollapseAll", I18n.Text("PhraseFilter.CollapseAll", "全部收起"),
                 new Vector2(.5f, 1f), Vector2.one, new Vector2(2f, -63f), new Vector2(0f, -38f));
-            var voiceScroll = UiWidgets.CreateRect(voicePane, "VoiceScroll", Vector2.zero, Vector2.one, Vector2.zero, new Vector2(0f, -40f));
+            var voiceScroll = UiWidgets.CreateRect(voicePane, "VoiceScroll", Vector2.zero, Vector2.one, Vector2.zero, new Vector2(0f, -74f));
             var lineScroll = UiWidgets.CreateRect(listPane, "LineScroll", Vector2.zero, Vector2.one, new Vector2(0f, 37f), new Vector2(0f, -69f));
             voiceScroll.gameObject.AddComponent<Image>().color = UiWidgets.DialoguePanel;
             lineScroll.gameObject.AddComponent<Image>().color = UiWidgets.DialoguePanel;
@@ -124,8 +128,24 @@ namespace Subtitle.SettingsUI
             void UpdateLanguageLabel() => languageLabel.text = I18n.Format("CustomDialogue.Language",
                 "台词语言 · {0}", SettingControlFactory.LanguageDisplayName(language));
 
-            var voices = PhraseSubtitle.GetEditorVoices(language);
+            var voices = PhraseSubtitle.GetEditorVoices();
             string voice = voices[0], trigger = null, netId = null, savedText = "", originalSample = "";
+            var originalLanguages = new List<string> { null, "ru", "en", VoiceLanguages.Unknown };
+            foreach (string code in languages)
+                if (!originalLanguages.Exists(value => string.Equals(value, code, StringComparison.OrdinalIgnoreCase)))
+                    originalLanguages.Add(code);
+            var voiceLanguageLabel = voiceLanguage.GetComponentInChildren<Text>(true);
+            void RefreshVoiceLanguage()
+            {
+                voiceLanguage.interactable = VoiceLanguages.IsVoice(voice);
+                string marked = voiceLanguage.interactable ? VoiceLanguages.VoiceOverride(voice) : VoiceLanguages.Unknown;
+                string name = marked == VoiceLanguages.Unknown ? I18n.Text("CustomDialogue.OriginalUnknown", "未知") :
+                    marked != null ? SettingControlFactory.LanguageDisplayName(marked) :
+                    I18n.Format("CustomDialogue.OriginalDefault", "默认（{0}）",
+                        SettingControlFactory.LanguageDisplayName(VoiceLanguages.ForVoice(voice)));
+                voiceLanguageLabel.text = I18n.Format("CustomDialogue.OriginalLanguage", "原声语言 · {0}", name);
+                voiceLanguage.gameObject.SetActive(voiceLanguage.interactable);
+            }
             var index = PhraseSubtitle.GetEditorIndex(language, voice);
             var expanded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var searchCollapsed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -249,6 +269,7 @@ namespace Subtitle.SettingsUI
             void SelectVoice(string key)
             {
                 voice = key;
+                RefreshVoiceLanguage();
                 index = PhraseSubtitle.GetEditorIndex(language, voice);
                 expanded.Clear();
                 searchCollapsed.Clear();
@@ -309,11 +330,36 @@ namespace Subtitle.SettingsUI
                 if (!CanSwitch()) return;
                 languageIndex = (languageIndex + 1) % languages.Count;
                 language = languages[languageIndex];
-                voices = PhraseSubtitle.GetEditorVoices(language);
                 voiceSearch.SetTextWithoutNotify("");
                 UpdateLanguageLabel();
-                SelectVoice(voices[0]);
+                SelectVoice(voice);
                 voiceScrollRect.verticalNormalizedPosition = 1f;
+            });
+            voiceLanguage.onClick.AddManagedListener(delegate
+            {
+                string current = VoiceLanguages.VoiceOverride(voice);
+                int choice = originalLanguages.FindIndex(code => string.Equals(code, current, StringComparison.OrdinalIgnoreCase));
+                string nextLanguage = originalLanguages[(choice + 1) % originalLanguages.Count];
+                if (VoiceLanguages.SaveVoice(voice, nextLanguage))
+                {
+                    RefreshVoiceLanguage();
+                    Settings.TryRefreshSubtitleStyleRuntime();
+                }
+                else status.text = I18n.Text("PhraseFilter.SaveFailed", "保存失败，请查看日志。");
+            });
+            addVoice.onClick.AddManagedListener(delegate
+            {
+                if (!CanSwitch()) return;
+                string key = voiceSearch.text.Trim();
+                string known = voices.Find(value => string.Equals(value, key, StringComparison.OrdinalIgnoreCase));
+                if (known == null && !VoiceLanguages.SaveVoice(key, VoiceLanguages.DefaultLanguage))
+                {
+                    status.text = I18n.Text("CustomDialogue.EnterVoiceKey", "请在声线搜索框填写有效的 VoiceKey。");
+                    return;
+                }
+                voices = PhraseSubtitle.GetEditorVoices();
+                voiceSearch.SetTextWithoutNotify("");
+                SelectVoice(known ?? key);
             });
             voiceSearch.onValueChanged.AddManagedListener(delegate { RefreshVoices(); voiceScrollRect.verticalNormalizedPosition = 1f; });
             lineSearch.onValueChanged.AddManagedListener(delegate { searchCollapsed.Clear(); RefreshLines(true); });
@@ -329,6 +375,7 @@ namespace Subtitle.SettingsUI
             discard.onClick.AddManagedListener(() => SelectLine(trigger, netId, adding));
             save.onClick.AddManagedListener(() => SaveLine(false));
             UpdateLanguageLabel();
+            RefreshVoiceLanguage();
             SelectLine(null, null, false);
             RefreshVoices();
             RefreshLines(true);

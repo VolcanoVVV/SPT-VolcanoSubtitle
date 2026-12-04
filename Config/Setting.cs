@@ -59,6 +59,14 @@ namespace Subtitle.Config
         internal const string GeneralSection = "1. 通用";
         internal const string InterfaceSection = "1.1 界面";
         internal const string CompatibilitySection = "1.2 兼容性";
+#if GAME_4_1 && !GAME_IL2CPP
+        internal const string ModIntegrationSection = "1.3 Mod 兼容 / 联动";
+        internal static ConfigEntry<string> IntegrationChineseFont, IntegrationWesternFont;
+        internal static ConfigEntry<int> IntegrationFontSize, IntegrationOffsetX, IntegrationOffsetY;
+        internal static ConfigEntry<bool> IntegrationBackground, IntegrationTypewriter;
+        internal static ConfigEntry<Color> IntegrationBackgroundColor;
+        internal static ConfigEntry<float> IntegrationPaddingX, IntegrationPaddingY, IntegrationCharactersPerSecond;
+#endif
 
         private const string SubtitleGeneralSection = "2 字幕 - 通用";
         private const string SubtitleAdvancedSection = "2.1 字幕 - 进阶";
@@ -91,6 +99,11 @@ namespace Subtitle.Config
 
         // —— Subtitle General —— //
         public static ConfigEntry<bool> EnableSubtitle;
+        internal static ConfigEntry<BilingualMode> BilingualSubtitleMode, BilingualDanmakuMode, BilingualWorld3DMode;
+        internal static ConfigEntry<bool> CombatSubtitleEnabled, CombatSubtitleOnFire;
+        internal static ConfigEntry<CombatSubtitleMode> CombatSubtitleStack, CombatSubtitleDanmaku, CombatSubtitleWorld3D;
+        internal static ConfigEntry<int> CombatSubtitleOpacity;
+        internal static ConfigEntry<float> CombatSubtitleFadeOut, CombatSubtitleFadeIn, CombatSubtitleFireDelay;
         public static ConfigEntry<bool> SubtitleEffectsEnabled;
         public static ConfigEntry<bool> SubtitleTremorEffect;
         public static ConfigEntry<bool> SubtitleStunEffect;
@@ -314,6 +327,15 @@ namespace Subtitle.Config
         public static ConfigEntry<bool> World3DShadowUseGraphicAlpha;
 
         // ===== 颜色 · 角色名颜色（字幕） =====
+#if GAME_IL2CPP || GAME_4_1
+        internal static ConfigEntry<bool> ReplaceNativeSubtitles;
+        internal static ConfigEntry<Color> SubRole_NativeStory;
+        internal static ConfigEntry<Color> SubText_Narrator;
+#endif
+#if GAME_IL2CPP
+        internal static ConfigEntry<Color> SubRole_Narrator;
+        internal static ConfigEntry<Color> SubRole_NativeMerchant;
+#endif
         public static ConfigEntry<Color> SubRole_Player;
         public static ConfigEntry<Color> SubRole_Teammate;
         public static ConfigEntry<Color> SubRole_PmcBear;
@@ -537,10 +559,48 @@ namespace Subtitle.Config
                    }),
                "EnableSubtitle");
 
+            BilingualSubtitleMode = Reg(SubtitleGeneralSection, "字幕 双语字幕", BilingualMode.Off,
+                new ConfigDescription("有精确原文时，在主字幕下方显示较小的英文或俄文原声。", null,
+                    new ConfigurationManagerAttributes()), "BilingualSubtitleMode", refreshSubtitleStyle);
+            BilingualDanmakuMode = Reg(DanmakuGeneralSection, "弹幕 双语字幕", BilingualMode.Off,
+                new ConfigDescription("有精确原文时，在主弹幕下方显示较小的英文或俄文原声。", null,
+                    new ConfigurationManagerAttributes()), "BilingualDanmakuMode");
+            BilingualWorld3DMode = Reg(World3DGeneralSection, "3D气泡 双语字幕", BilingualMode.Off,
+                new ConfigDescription("有精确原文时，在气泡台词下方显示较小的英文或俄文原声。", null,
+                    new ConfigurationManagerAttributes()), "BilingualWorld3DMode");
+
+            CombatSubtitleEnabled = Reg(SubtitleGeneralSection, "瞄准与连射简化", true,
+                new ConfigDescription("本地玩家开镜或持续开火时，按各频道设置隐藏字幕或降低不透明度。", null,
+                    new ConfigurationManagerAttributes { DispName = "开火/开镜隐藏字幕" }));
+            CombatSubtitleStack = Reg(SubtitleGeneralSection, "瞄准简化 字幕", CombatSubtitleMode.Off,
+                new ConfigDescription("为普通字幕选择关闭、淡出隐藏或降低不透明度。", null,
+                    new ConfigurationManagerAttributes { Indent = 1 }));
+            CombatSubtitleDanmaku = Reg(SubtitleGeneralSection, "瞄准简化 弹幕", CombatSubtitleMode.Hide,
+                new ConfigDescription("为弹幕选择关闭简化、淡出隐藏或降低透明度。", null,
+                    new ConfigurationManagerAttributes { Indent = 1 }));
+            CombatSubtitleWorld3D = Reg(SubtitleGeneralSection, "瞄准简化 3D 气泡", CombatSubtitleMode.Hide,
+                new ConfigDescription("为 3D 气泡选择关闭简化、淡出隐藏或降低透明度。", null,
+                    new ConfigurationManagerAttributes { Indent = 1 }));
+            CombatSubtitleFadeOut = Reg(SubtitleGeneralSection, "瞄准简化 淡出时长（秒）", 0.25f,
+                new ConfigDescription("隐藏或降低透明度所需的时间。设为 0 时立即切换。",
+                    new AcceptableValueRange<float>(0f, 2f), new ConfigurationManagerAttributes { Indent = 1 }));
+            CombatSubtitleOpacity = Reg(SubtitleGeneralSection, "瞄准简化 保留透明度（%）", 30,
+                new ConfigDescription("降低透明度模式下保留的原有不透明度比例。0% 为隐藏，100% 为完整显示。",
+                    new AcceptableValueRange<int>(0, 100), new ConfigurationManagerAttributes { Indent = 1 }));
+            CombatSubtitleFadeIn = Reg(SubtitleGeneralSection, "瞄准简化 恢复时长（秒）", 0.25f,
+                new ConfigDescription("退出瞄准且停止连射后恢复显示所需的时间。设为 0 时立即恢复。",
+                    new AcceptableValueRange<float>(0f, 2f), new ConfigurationManagerAttributes { Indent = 1 }));
+            CombatSubtitleOnFire = Reg(SubtitleGeneralSection, "持续开火也触发简化", true,
+                new ConfigDescription("连续实际出弹达到下方时长时，即使腰射也会触发简化。", null,
+                    new ConfigurationManagerAttributes { Indent = 1 }));
+            CombatSubtitleFireDelay = Reg(SubtitleGeneralSection, "瞄准简化 连射触发时长（秒）", 1.5f,
+                new ConfigDescription("从连射的第一发起算。出弹间隔超过 0.35 秒时重新计时。",
+                    new AcceptableValueRange<float>(0.1f, 10f), new ConfigurationManagerAttributes { Indent = 1 }));
+
             EnableDanmaku = Reg(
                 GeneralSection,
                 "弹幕启动",
-                true,
+                false,
                 new ConfigDescription(
                     "启用弹幕显示。",
                     null,
@@ -605,6 +665,16 @@ namespace Subtitle.Config
                     new AcceptableValueRange<int>(0, DynamicHearingRange.MaxInfectionEffectPercent),
                     new ConfigurationManagerAttributes { IsDeveloperOnly = true, Indent = 1 }));
 
+#if GAME_IL2CPP || GAME_4_1
+#if GAME_IL2CPP
+            const string nativeSubtitleDescription = "以模组字幕样式在底部独立显示游戏原生剧情与旁白，保留游戏的字幕语言和开关。";
+#else
+            const string nativeSubtitleDescription = "适配 VisitAPI，包括 Storyline Backport 和 Terminal Commander 通过 VisitAPI 显示的字幕。同时接管 SPT 4.1 原生剧情字幕，沿用字幕来源的语言和时间轴。";
+#endif
+            ReplaceNativeSubtitles = Reg(SubtitleGeneralSection, "接管游戏原生字幕", true,
+                new ConfigDescription(nativeSubtitleDescription, null,
+                    new ConfigurationManagerAttributes { }));
+#endif
             SubtitleEffectsEnabled = Reg(
                 SubtitleGeneralSection, "字幕 启用台词特效", true,
                 new ConfigDescription("启用角色台词、自定义规则和玩家状态的字幕特效。", null,
@@ -667,7 +737,7 @@ namespace Subtitle.Config
                 new ConfigDescription(
                     "启用后，字幕/弹幕/3D气泡与地图广播中的脏话会被打码。\n词表文件：locales/<界面语言>/StreamerWords.jsonc，缺失时回退 ch，可自由增删。",
                     null,
-                    new ConfigurationManagerAttributes { }));
+                    new ConfigurationManagerAttributes { }), refresh: refreshSubtitleStyle);
 
             StreamerMaskStyle = Reg(
                 GeneralSection,
@@ -676,7 +746,7 @@ namespace Subtitle.Config
                 new ConfigDescription(
                     "主播模式的打码样式：\n- Asterisks：等长星号（他妈的 → ***）\n- Blocks：等长方块（他妈的 → ■■■）\n- Grawlix：整词替换为 @#$^#",
                     null,
-                    new ConfigurationManagerAttributes { IsAdvanced = true, Indent = 1 }));
+                    new ConfigurationManagerAttributes { IsAdvanced = true, Indent = 1 }), refresh: refreshSubtitleStyle);
 
             // 仅 Bind：图形化设置界面入口按钮，不进 折叠/预设快照/刷新 注册表
             entries.Add(SettingsWindowButton = Config.Bind(
@@ -889,7 +959,7 @@ namespace Subtitle.Config
                 "字幕 普通滚动速度（字符/秒）",
                 2.5f,
                 new ConfigDescription(
-                    "非超长规则触发的单行滚动速度；速度会按字号换算为像素。",
+                    "没有可用语音时长时，普通单行滚动采用此速度，并按字号换算为像素。",
                     new AcceptableValueRange<float>(1f, 20f),
                     new ConfigurationManagerAttributes { IsAdvanced = true }),
                 "SubtitleMarqueeCharsPerSecond", refreshSubtitleStyle);
@@ -1082,7 +1152,7 @@ namespace Subtitle.Config
                 "SubtitleLongLineWindowChars", refreshSubtitleStyle);
             SubtitleLongLineCharsPerSecond = Reg(
                 SubtitleAdvancedSection, "字幕 超长台词滚动速度", 8f,
-                new ConfigDescription("超长台词每秒滚动的近似字符数（2~20）。数值越小，留给阅读的时间越长。",
+                new ConfigDescription("没有可用语音时长时，超长台词每秒滚动的近似字符数（2~20）。有语音时长时自动同步。",
                     new AcceptableValueRange<float>(2f, 20f), new ConfigurationManagerAttributes { Indent = 1 }),
                 "SubtitleLongLineCharsPerSecond", refreshSubtitleStyle);
             SubtitleLongLineEndHoldSec = Reg(
@@ -1177,6 +1247,41 @@ namespace Subtitle.Config
                 new ConfigDescription("背景内边距 Y（像素）", null,
                     new ConfigurationManagerAttributes { IsAdvanced = true, Indent = 1 }),
                 "SubtitleBgPaddingY", refreshSubtitleStyle);
+
+#if GAME_4_1 && !GAME_IL2CPP
+            Action refreshIntegration = MonoCompatibility.NativeSubtitleCompatibility.InvalidateStyle;
+            IntegrationChineseFont = Reg(ModIntegrationSection, "兼容字幕 中文字体", "",
+                NewFontChoiceDescription(), "IntegrationChineseFont", refreshIntegration);
+            IntegrationWesternFont = Reg(ModIntegrationSection, "兼容字幕 西文字体", "",
+                NewFontChoiceDescription(), "IntegrationWesternFont", refreshIntegration);
+            IntegrationFontSize = Reg(ModIntegrationSection, "兼容字幕 文本尺寸", 0,
+                new ConfigDescription("字号为 0 时沿用普通字幕的字号。", new AcceptableValueRange<int>(0, 120),
+                    new ConfigurationManagerAttributes()), "IntegrationFontSize", refreshIntegration);
+            IntegrationBackground = Reg(ModIntegrationSection, "兼容字幕 文本背景", SubtitleBgEnabled.Value,
+                new ConfigDescription("显示兼容字幕的背景。", null, new ConfigurationManagerAttributes()),
+                "IntegrationBackground", refreshIntegration);
+            IntegrationBackgroundColor = Reg(ModIntegrationSection, "兼容字幕 背景颜色", SubtitleBgColor.Value,
+                new ConfigDescription("设置背景颜色和透明度。", null, new ConfigurationManagerAttributes { Indent = 1 }),
+                "IntegrationBackgroundColor", refreshIntegration);
+            IntegrationPaddingX = Reg(ModIntegrationSection, "兼容字幕 背景内边距 X", SubtitleBgPaddingX.Value,
+                new ConfigDescription("字幕背景的左右内边距。", new AcceptableValueRange<float>(0f, 128f),
+                    new ConfigurationManagerAttributes { Indent = 1 }), "IntegrationPaddingX", refreshIntegration);
+            IntegrationPaddingY = Reg(ModIntegrationSection, "兼容字幕 背景内边距 Y", SubtitleBgPaddingY.Value,
+                new ConfigDescription("字幕背景的上下内边距。", new AcceptableValueRange<float>(0f, 128f),
+                    new ConfigurationManagerAttributes { Indent = 1 }), "IntegrationPaddingY", refreshIntegration);
+            IntegrationTypewriter = Reg(ModIntegrationSection, "兼容字幕 逐字显示", false,
+                new ConfigDescription("按顺序显示新台词中的文字。台词结束和切换沿用来源的时间轴。", null,
+                    new ConfigurationManagerAttributes()), "IntegrationTypewriter");
+            IntegrationCharactersPerSecond = Reg(ModIntegrationSection, "兼容字幕 逐字显示速度", 35f,
+                new ConfigDescription("每秒显示的字符数。", new AcceptableValueRange<float>(1f, 180f),
+                    new ConfigurationManagerAttributes { Indent = 1 }), "IntegrationCharactersPerSecond");
+            IntegrationOffsetX = Reg(ModIntegrationSection, "兼容字幕 屏幕偏移 X", 0,
+                new ConfigDescription("相对于原字幕位置的横向屏幕像素偏移。正值向右。", new AcceptableValueRange<int>(-2000, 2000),
+                    new ConfigurationManagerAttributes { IsAdvanced = true }), "IntegrationOffsetX");
+            IntegrationOffsetY = Reg(ModIntegrationSection, "兼容字幕 屏幕偏移 Y", 100,
+                new ConfigDescription("相对于原字幕位置的纵向屏幕像素偏移。正值向上。", new AcceptableValueRange<int>(-2000, 2000),
+                    new ConfigurationManagerAttributes { IsAdvanced = true }), "IntegrationOffsetY");
+#endif
 
             SubtitleBgMarginY = Reg(
                 SubtitleAdvancedSection, "字幕 文本背景外边距 Y", 6f,
@@ -2062,6 +2167,18 @@ namespace Subtitle.Config
                 "World3DRotationSmoothSpeed", refreshWorld3DStyle);
 
             // ——  Color —— //
+#if GAME_IL2CPP
+            SubRole_Narrator = Reg(SubRoleColorSection, "旁白 角色颜色", new Color(.95f, .82f, .47f, 1f),
+                new ConfigDescription("游戏原生字幕的旁白标签颜色。", null, new ConfigurationManagerAttributes { }), "SubRole_Narrator", refreshSubtitleStyle);
+#endif
+#if GAME_IL2CPP || GAME_4_1
+            SubRole_NativeStory = Reg(SubRoleColorSection, "剧情与磁带角色 角色颜色", new Color(.53f, .84f, 1f, 1f),
+                new ConfigDescription("游戏原生剧情与磁带里具名角色的标签颜色。", null, new ConfigurationManagerAttributes { }), "SubRole_NativeStory", refreshSubtitleStyle);
+#endif
+#if GAME_IL2CPP
+            SubRole_NativeMerchant = Reg(SubRoleColorSection, "商人与剧情设备 角色颜色", new Color(.63f, .91f, .70f, 1f),
+                new ConfigDescription("游戏原生商人与剧情设备的说话者标签颜色。", null, new ConfigurationManagerAttributes { }), "SubRole_NativeMerchant", refreshSubtitleStyle);
+#endif
             SubRole_Player = Reg(SubRoleColorSection, "玩家 角色颜色", new Color(1f, 1f, 1f, 1f), new ConfigDescription("字幕-说话角色的颜色", null, new ConfigurationManagerAttributes { }), "SubRole_Player");
             SubRole_Teammate = Reg(SubRoleColorSection, "队友 角色颜色", new Color(0.15f, 0.35f, 0.95f, 1f), new ConfigDescription("字幕-说话角色的颜色", null, new ConfigurationManagerAttributes { }), "SubRole_Teammate");
             SubRole_PmcBear = Reg(SubRoleColorSection, "Bear 角色颜色", new Color(1f, 0f, 0f, 1f), new ConfigDescription("字幕-说话角色的颜色", null, new ConfigurationManagerAttributes { }), "SubRole_PmcBear");
@@ -2076,6 +2193,14 @@ namespace Subtitle.Config
             SubRole_Bosses = Reg(SubRoleColorSection, "Boss 角色颜色", new Color(1f, 0f, 0f, 1f), new ConfigDescription("字幕-说话角色的颜色", null, new ConfigurationManagerAttributes { }), "SubRole_Bosses");
             SubRole_LabAnnouncer = Reg(SubRoleColorSection, "实验室广播 角色颜色", new Color(1f, 0f, 0f, 1f), new ConfigDescription("字幕-说话角色的颜色", null, new ConfigurationManagerAttributes { }), "SubRole_LabAnnouncer");
 
+#if GAME_IL2CPP
+            SubRole_Player.SettingChanged += (_, __) => NativeNarration.InvalidateStyle();
+            SubRole_LabAnnouncer.SettingChanged += (_, __) => NativeNarration.InvalidateStyle();
+#endif
+#if GAME_IL2CPP || GAME_4_1
+            SubText_Narrator = Reg(SubRoleTextColorSection, "旁白 文本颜色", Color.white,
+                new ConfigDescription("所有游戏原生字幕共用的正文颜色。", null, new ConfigurationManagerAttributes { }), "SubText_Narrator", refreshSubtitleStyle);
+#endif
             SubText_Player = Reg(SubRoleTextColorSection, "玩家 文本颜色", new Color(1f, 1f, 1f, 1f), new ConfigDescription("字幕-说话角色的 台词文本 颜色", null, new ConfigurationManagerAttributes { }), "SubText_Player");
             SubText_Teammate = Reg(SubRoleTextColorSection, "队友 文本颜色", new Color(0.15f, 0.35f, 0.95f, 1f), new ConfigDescription("字幕-说话角色的 台词文本 颜色", null, new ConfigurationManagerAttributes { }), "SubText_Teammate");
             SubText_PmcBear = Reg(SubRoleTextColorSection, "Bear 文本颜色", new Color(1f, 0f, 0f, 1f), new ConfigDescription("字幕-说话角色的 台词文本 颜色", null, new ConfigurationManagerAttributes { }), "SubText_PmcBear");

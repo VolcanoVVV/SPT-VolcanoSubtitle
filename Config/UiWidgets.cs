@@ -49,6 +49,18 @@ namespace Subtitle.Config
             background.color = color;
         }
 
+        internal static RectTransform CreateNestedRows(RectTransform parent, string name, int indent)
+        {
+            var rows = CreateRect(parent, name, Vector2.zero, Vector2.right, Vector2.zero, Vector2.zero);
+            var layout = rows.gameObject.AddComponent<VerticalLayoutGroup>();
+            layout.childControlWidth = layout.childControlHeight = true;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = false;
+            layout.spacing = 2f;
+            layout.padding = new RectOffset(indent, 0, 0, 0);
+            return rows;
+        }
+
         // 内置 Arial 字体只取一次（原来每个文本元素都调用一次 GetBuiltinResource）
         private static Font s_defaultFont;
         internal static Font DefaultFont

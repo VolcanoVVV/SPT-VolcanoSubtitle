@@ -285,11 +285,11 @@ public static class SubtitlePatch
         if (speakerPlayer == null) speakerPlayer = SpeakerResolver.TryResolveFallback(__instance);
 
         // 4) 三键：voiceKey / trigger / netId（trigger.ToString() 只算一次）
+        trigger = __result.Trigger;
         string netIdStr = clip.NetId.ToString();
         string trigStr = trigger.ToString();
 
-        // 玩家优先的智能解析
-        string voiceKey = ResolveVoiceKeySmart(speakerPlayer, __instance);
+        string voiceKey = ResolveVoiceKey(speakerPlayer, __instance);
 
         // 5) 三键查字幕
         var (textSub, textDm, textW3d) = PhraseSubtitle.GetEventSubtitles(voiceKey, trigStr, netIdStr,
@@ -420,6 +420,14 @@ public static class SubtitlePatch
 
         // 仅对“非本地玩家/AI”应用距离过滤
         float? distMeters = (!isLocalSpeaker) ? ComputeDistanceMeters(speakerPlayer, mainPlayer) : (float?)null;
+        if (!localPlayPath && speakerPlayer == null)
+        {
+            var track = speakerInstance.TrackTransform?.Original;
+            if (track == null || mainPlayer == null) return;
+            float distance = Vector3.Distance(track.position, mainPlayer.Position);
+            if (float.IsNaN(distance) || float.IsInfinity(distance)) return;
+            distMeters = distance;
+        }
         bool allowSubtitle = !string.IsNullOrEmpty(textSub);
         bool allowDanmaku = !string.IsNullOrEmpty(textDm);
         bool allowWorld3d = !string.IsNullOrEmpty(textW3d);
@@ -574,14 +582,34 @@ public static class SubtitlePatch
         SubtitleEffectPlan botEffects = null;
         bool botPlayback = Subtitle.DebugTools.DebugPhrasePanel.IsBotPlayback(speakerInstance, trigger, netIdStr);
         float dur = clipLength >= 0f ? Mathf.Max(0f, clipLength) + 0.5f : 0.8f;
+        string WithOriginal(string full, string dialogue, string prefix, Settings.Channel channel)
+        {
+            string original = BilingualSubtitles.VoiceOriginal(voiceKey, triggerText, netIdStr, channel);
+            if (original == null || string.Equals(original, dialogue, StringComparison.OrdinalIgnoreCase)) return full;
+            if (channel == Settings.Channel.Danmaku)
+            {
+                full = full.Replace('\r', ' ').Replace('\n', ' ');
+                original = original.Replace('\r', ' ').Replace('\n', ' ');
+            }
+            return BilingualSubtitles.Append(full, original, prefix);
+        }
         if (subStatus == "PENDING")
         {
             try
             {
+                float voiceDuration = clipLength;
+                try
+                {
+                    var audioClip = clip?.Clip;
+                    float audioLength = audioClip != null ? audioClip.length : 0f;
+                    if (audioLength > 0f) voiceDuration = audioLength;
+                }
+                catch { /* The tagged clip duration still works when its audio asset is unavailable. */ }
                 var plan = SubtitleEffectRules.Build(showRoleSub ? roleColoredSub : null, textSub, aiTypeRaw,
                     voiceKey, triggerText, netIdStr, cultist: kind == Settings.RoleKind.Cultist);
                 bool accepted = manager != null && manager.isActiveAndEnabled &&
-                    manager.TryAddSubtitle(fullSub, colorSub, dur, kind, plan);
+                    manager.TryAddSubtitle(WithOriginal(fullSub, textSub, showRoleSub ? roleColoredSub : null,
+                        Settings.Channel.Subtitle), colorSub, dur, kind, plan, voiceDurationSec: voiceDuration);
                 if (botPlayback && accepted) botEffects = plan;
                 subStatus = manager == null || !manager.isActiveAndEnabled ? "DROP: manager unavailable" :
                     accepted ? "ACCEPTED | " + (diagnosticsOn ? PhraseSubtitle.DescribeResolution("Subtitle", voiceKey, triggerText, netIdStr) : "") : "DROP: subtitle capacity or panel";
@@ -597,7 +625,9 @@ public static class SubtitlePatch
         {
             try
             {
-                bool accepted = manager != null && manager.isActiveAndEnabled && manager.TryAddDanmaku(fullDm, colorDm);
+                bool accepted = manager != null && manager.isActiveAndEnabled &&
+                    manager.TryAddDanmaku(WithOriginal(fullDm, textDm, showRoleDm ? roleColoredDm : null,
+                        Settings.Channel.Danmaku), colorDm);
                 dmStatus = manager == null || !manager.isActiveAndEnabled ? "DROP: manager unavailable" :
                     accepted ? "QUEUED | " + (diagnosticsOn ? PhraseSubtitle.DescribeResolution("Danmaku", voiceKey, triggerText, netIdStr) : "") : "DROP: danmaku layer";
                 if (accepted && isZombieNonTagilla) s_LastZombieDanmakuTime = Time.unscaledTime;
@@ -613,7 +643,8 @@ public static class SubtitlePatch
             try
             {
                 bool accepted = manager != null && manager.isActiveAndEnabled && speakerPlayer != null &&
-                    manager.TryAddWorld3D(speakerPlayer, fullW3d, colorW3d, dur, dynamicLimitW3d);
+                    manager.TryAddWorld3D(speakerPlayer, WithOriginal(fullW3d, textW3d, showRoleW3d ? roleColoredW3d : null,
+                        Settings.Channel.World3D), colorW3d, dur, dynamicLimitW3d);
                 w3dStatus = manager == null || !manager.isActiveAndEnabled ? "DROP: manager unavailable" :
                     speakerPlayer == null ? "DROP: speaker unresolved" :
                     accepted ? "ACCEPTED | " + (diagnosticsOn ? PhraseSubtitle.DescribeResolution("World3D", voiceKey, triggerText, netIdStr) : "") : "DROP: world anchor or capacity";
@@ -1082,17 +1113,11 @@ public static class SubtitlePatch
         }
     }
 
-    private static string ResolveVoiceKeySmart(IPlayer ip, SpeakerClass speaker)
-    {
-        // 本地玩家与 AI/观察对象顺序一致：先试档案多路径，再退回说话器
-        string key = TryVoiceKeyFromProfile(ip);
-        if (string.IsNullOrEmpty(key))
-            key = TryVoiceKeyFromSpeaker(speaker);
-
-        if (string.IsNullOrEmpty(key))
-            key = "_default";
-        return key;
-    }
+    // PlayerVoice identifies the bank actually loaded by the speaker, including replicated voices.
+    private static string ResolveVoiceKey(IPlayer player, SpeakerClass speaker) =>
+        VoiceLanguages.NormalizeVoiceKey(TryVoiceKeyFromSpeaker(speaker)) ??
+        VoiceLanguages.NormalizeVoiceKey(TryVoiceKeyFromProfile(player)) ??
+        "_default";
 
     // 从 Profile 里各种可能的路径尝试拿 Voice
     private static string TryVoiceKeyFromProfile(IPlayer player)
@@ -1341,15 +1366,6 @@ public static class SubtitlePatch
         {
             try
             {
-                // 1) 反解说话者 IPlayer（强解析 → 兜底，兜底内含 TrackRoot 策略）
-                IPlayer speaker = SpeakerIndex.TryGetBySpeaker(__instance);
-                if (speaker == null) speaker = SpeakerResolver.TryResolveStrong(__instance);
-                if (speaker == null) speaker = SpeakerResolver.TryResolveFallback(__instance);
-                if (speaker == null) return;
-
-                // 2) 本地玩家仍由 Play(...) 处理，这里只管“他人/AI”
-                if (speaker.IsYourPlayer) return;
-
                 // PlayDirect uses the bank index. Translation and targeted effects use the clip's NetId.
                 if (index < 0 || __instance.PhrasesBanks?.TryGetValue(trigger, out var bank) != true)
                     return;
@@ -1357,6 +1373,19 @@ public static class SubtitlePatch
                 if (clips == null || index >= clips.Length || clips[index] == null)
                     return;
                 TaggedClip clip = clips[index];
+                trigger = bank.Trigger;
+
+                var gw = Singleton<GameWorld>.Instance;
+                var main = gw?.MainPlayer;
+                IPlayer mainPlayer = main as IPlayer;
+                if (main != null && UnityCompat.SameObject(main.Speaker, __instance)) return;
+                IPlayer speaker = SpeakerIndex.TryGetBySpeaker(__instance) ?? TryResolveByProfileMap(__instance) ??
+                    SpeakerResolver.TryResolveStrong(__instance) ?? SpeakerResolver.TryResolveFallback(__instance);
+                if (speaker?.IsYourPlayer == true) return;
+
+                // Subtitles and danmaku can use the replicated bank while the actor is still unindexed.
+                // The 3D channel needs the actor's transform and is gated in EmitPhrase.
+                string voiceKey = ResolveVoiceKey(speaker, __instance);
                 string netIdStr = clip.NetId.ToString();
                 // —— 去重（防护 PlayDirect 自身的重复调用；本地玩家已被提前 return）——
                 if (SuppressDuplicate(__instance, netIdStr, trigger))
@@ -1365,20 +1394,19 @@ public static class SubtitlePatch
                     Subtitle.DebugTools.DebugPhrasePanel.ObserveBotPlayback(__instance, trigger, netIdStr, duplicate, duplicate, duplicate);
                     if ((Settings.EnableDebugTools != null && Settings.EnableDebugTools.Value) ||
                         (Settings.VoiceEventDebugLog != null && Settings.VoiceEventDebugLog.Value))
-                        Subtitle.DebugTools.DebugDiagnostics.RecordVoice(ResolveVoiceKeySmart(speaker, __instance),
+                        Subtitle.DebugTools.DebugDiagnostics.RecordVoice(voiceKey,
                             trigger.ToString(), netIdStr, GetDisplayName(speaker), GetAITypeOrPlayer(speaker), null,
                             duplicate, duplicate, duplicate);
                     return;
                 }
                 string trigStr = trigger.ToString();
-                string voiceKey = ResolveVoiceKeySmart(speaker, __instance);
                 var (textSub, textDm, textW3d) = PhraseSubtitle.GetEventSubtitles(voiceKey, trigStr, netIdStr,
                     Settings.EnableSubtitle?.Value == true, Settings.EnableDanmaku?.Value == true,
                     Settings.EnableWorld3D?.Value != false);
 
                 // 4) 友军判定（每事件一次）
                 bool isFriendly = false;
-                try { isFriendly = speaker.IsFriendlyToMain(); } catch { }
+                try { isFriendly = speaker != null && speaker.IsFriendlyToMain(); } catch { }
 
                 // 5) 玩家元数据每事件只解析一次，后续全部复用
                 string aiTypeRaw = GetAITypeOrPlayer(speaker);
@@ -1399,9 +1427,6 @@ public static class SubtitlePatch
                     }
                     catch { }
                 }
-
-                var gw = Singleton<GameWorld>.Instance;
-                IPlayer mainPlayer = gw != null ? gw.MainPlayer as IPlayer : null;
 
                 // 8) 统一输出管线（PlayDirect 路径已提前去重，丧尸规则由本机统一应用）
                 EmitPhrase(__instance, speaker, voiceKey, netIdStr, trigger,

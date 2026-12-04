@@ -30,6 +30,10 @@ namespace Subtitle.Utils
         private static readonly FieldInfo TinnitusEndTime = AccessTools.Field(typeof(BetterAudio), "float_2");
 #if GAME_4_1
         private static readonly FieldInfo TinnitusPaused = AccessTools.Field(typeof(BetterAudio), "_isInitialized");
+        // 4.1 client builds expose this field under different names.
+        private static readonly FieldInfo InfectionBuildupTime =
+            AccessTools.Field(typeof(EffectsSettings.ZombieInfectionSettings), "СumulativeTime") ??
+            AccessTools.Field(typeof(EffectsSettings.ZombieInfectionSettings), "float_0");
 #else
         private static readonly FieldInfo TinnitusPaused = AccessTools.Field(typeof(BetterAudio), "bool_0");
 #endif
@@ -100,7 +104,8 @@ namespace Subtitle.Utils
                     if (settings != null)
                     {
 #if GAME_4_1
-                        float buildup = settings.СumulativeTime;
+                        if (!(InfectionBuildupTime?.GetValue(settings) is float buildup))
+                            return new HearingEffectState(tinnitus, 0f, 0f);
 #else
                         float buildup = settings.float_0;
 #endif

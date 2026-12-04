@@ -48,6 +48,7 @@
   "blackDivision": "Чёрный дивизион",
   "assaultGroup": "Дикий",
   "assault": "Дикий",
+  "assaultTutorial": { "Name": "Учебный дикий", "Kind": "Scav" },
   "marksman": {
     "Name": "Дикий-снайпер",
     "Kind": "Scav"

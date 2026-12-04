@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Globalization;
 using System.Reflection;
 using System.Collections.Generic;
 using System.Linq;
@@ -7,6 +8,8 @@ using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 using Subtitle;
 using Subtitle.Config;
+using Subtitle.MonoCompatibility;
+using Subtitle.SettingsUI;
 using Subtitle.Api;
 using Subtitle.Utils;
 using SubtitleSystem;
@@ -25,14 +28,300 @@ internal static class Regression
         typeof(LabRadioPatch).GetMethod("QueuePlayer_Play_Postfix", BindingFlags.NonPublic | BindingFlags.Static)
             .Invoke(null, new object[] { new QueuePlayer(), new UnityEngine.AudioClip { name = name } });
     }
+
+    private static void CheckSettingsLayout()
+    {
+        var general = new LayoutSection { Id = "general" };
+        var interfaceSection = new LayoutSection { Id = "interface", Name = "我的界面" };
+        var group = new LayoutRow { Id = "group:style", Name = "样式" };
+        var toggle = new LayoutRow { Id = "setting:interface/show", Tier = LayoutTier.Developer, Name = "可见性" };
+        var color = new LayoutRow { Id = "setting:general/color" };
+        var unknown = new LayoutRow { Id = "setting:new-version/option" };
+        general.Rows.AddRange(new[] { color, group });
+        interfaceSection.Rows.AddRange(new[] { toggle, unknown });
+        var layout = new SettingsLayout { Sections = { general, interfaceSection } };
+        Check(layout.Move(toggle, general, group, after: false, inside: true) &&
+            group.Children.Single() == toggle && interfaceSection.Rows.Single() == unknown,
+            "layout drag moves an option to a group in a different section");
+        Check(!layout.Move(group, general, toggle, after: false, inside: true) &&
+            general.Rows.Contains(group), "layout drag refuses to place a group inside itself or its descendants");
+        Check(layout.Move(color, general, group, after: true, inside: false) &&
+            general.Rows.SequenceEqual(new[] { group, color }) &&
+            layout.Move(interfaceSection, general, after: false) && layout.Sections.First() == interfaceSection,
+            "layout drag reorders both rows and sections by relative position");
+
+        var reopened = SettingsLayout.Parse(layout.ToJson());
+        Check(reopened.Sections.First().Name == "我的界面" &&
+            reopened.AllRows().Single(r => r.Id == toggle.Id).Tier == LayoutTier.Developer &&
+            reopened.AllRows().Single(r => r.Id == toggle.Id).Name == "可见性",
+            "JSON layout round trip retains display names, tier, and nesting");
+
+        var newDefault = new SettingsLayout { Sections = {
+            new LayoutSection { Id = "general", Rows = {
+                new LayoutRow { Id = color.Id }, new LayoutRow { Id = "setting:general/new-version" } } },
+            new LayoutSection { Id = "interface", Rows = { new LayoutRow { Id = toggle.Id } } }
+        } };
+        reopened.AddMissingOptions(newDefault);
+        reopened.AddMissingOptions(newDefault);
+        Check(reopened.AllRows().Count(r => r.Id == toggle.Id) == 1 &&
+            reopened.Sections.Last().Rows.Last().Id == "setting:general/new-version" &&
+            reopened.Sections.First().Rows.Single().Id == unknown.Id,
+            "template upgrade adds future options once and preserves moved and cross-version options");
+        var restoredGroup = reopened.AllRows().Single(r => r.Id == group.Id);
+        reopened.Ungroup(restoredGroup);
+        Check(reopened.Sections.Last().Rows.First().Id == toggle.Id && !reopened.AllRows().Contains(restoredGroup),
+            "dissolving a group preserves all child settings");
+
+        var sectionGroup = new LayoutSection { Id = "section-group:channels", Name = "频道设置" };
+        var hierarchy = new SettingsLayout { Sections = { sectionGroup, general, interfaceSection } };
+        Check(hierarchy.Move(interfaceSection, sectionGroup, after: false, inside: true) &&
+            hierarchy.Move(general, sectionGroup, after: false, inside: true) &&
+            hierarchy.Move(general, interfaceSection, after: false) &&
+            sectionGroup.Children.SequenceEqual(new[] { general, interfaceSection }) &&
+            !hierarchy.Move(sectionGroup, general, after: false),
+            "sections can nest and reorder without nesting section groups");
+        var groupedLayout = SettingsLayout.Parse(hierarchy.ToJson());
+        var savedGroup = groupedLayout.Sections.Single();
+        Check(savedGroup.Name == sectionGroup.Name && groupedLayout.AllSections().Count() == 2 &&
+            groupedLayout.AllRows().Count(r => r.Id == toggle.Id) == 1,
+            "section hierarchy round trip retains child settings");
+        var savedSection = savedGroup.Children[0];
+        Check(groupedLayout.Move(savedSection, savedGroup, after: false) && groupedLayout.Sections[0] == savedSection,
+            "dragging to the edge of a section group puts the section outside it");
+        groupedLayout.Ungroup(savedGroup);
+        Check(groupedLayout.Sections.Select(section => section.Id).SequenceEqual(new[] { general.Id, interfaceSection.Id }),
+            "dissolving a section group preserves section order and content");
+        Check(SettingsLayout.Parse("{\"version\":1,\"sections\":[{\"id\":\"general\",\"rows\":[]}]}").AllSections().Count() == 1,
+            "version one flat templates remain readable");
+
+        string file = SettingsLayoutStore.TemplatePath("我的布局");
+        SettingsLayoutStore.Write(file, layout);
+        SettingsLayoutStore.Write(file, reopened);
+        Check(SettingsLayoutStore.Read(file).Sections.Last().Rows.First().Id == toggle.Id &&
+            !File.Exists(SettingsLayoutStore.ActivePath),
+            "export atomically updates a named template without changing the active layout");
+        try
+        {
+            SettingsLayoutStore.TemplatePath("../unsafe");
+            Check(false, "invalid template filenames are rejected");
+        }
+        catch (ArgumentException) { Check(true, "invalid template filenames are rejected"); }
+        try
+        {
+            SettingsLayout.Parse("{\"version\":1,\"sections\":[{\"id\":\"general\",\"rows\":[{\"id\":\"a\"},{\"id\":\"a\"}]}]}");
+            Check(false, "invalid template structure is rejected");
+        }
+        catch (InvalidDataException) { Check(true, "invalid template structure is rejected"); }
+    }
+
     public static void Main(string[] args)
     {
         string temp = Path.Combine(Path.GetTempPath(), "SubtitleRegression-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temp);
         PhraseFilterManager.Root = temp;
         BepInEx.Paths.ConfigPath = temp;
+        BepInEx.Paths.GameRootPath = temp;
+        BepInEx.Paths.PluginPath = Path.Combine(temp, "plugins");
         try
         {
+            CheckSettingsLayout();
+            var timedMarquee = new SubtitleMarqueeTiming(22f, .15f, 3f);
+            Check(timedMarquee.Progress(0f) == 0f && timedMarquee.Progress(11f) == .5f &&
+                timedMarquee.Progress(21.9f) < 1f && timedMarquee.Progress(22f) == 1f &&
+                !timedMarquee.HasHeldAtEnd(22.9f, 1f) && timedMarquee.HasHeldAtEnd(23f, 1f),
+                "marquee reaches the end at the voice duration and holds the last words");
+            Check(new SubtitleMarqueeTiming(22f, .15f, 9f).Progress(11f) == timedMarquee.Progress(11f),
+                "remasuring a timed marquee keeps its voice progress");
+            var fallbackMarquee = new SubtitleMarqueeTiming(float.NaN, .25f, 4f);
+            Check(!fallbackMarquee.UsesVoiceDuration && fallbackMarquee.Progress(.25f) == 0f &&
+                fallbackMarquee.Progress(2.25f) == .5f && fallbackMarquee.Progress(4.25f) == 1f &&
+                !new SubtitleMarqueeTiming(float.PositiveInfinity, 0f, 4f).UsesVoiceDuration,
+                "untimed marquee keeps its fade delay and manual scroll speed");
+            var combat = new CombatSubtitleVisibility();
+            const CombatSubtitleMode hide = CombatSubtitleMode.Hide;
+            const CombatSubtitleMode dim = CombatSubtitleMode.Dim;
+            const CombatSubtitleMode off = CombatSubtitleMode.Off;
+            combat.Update(0f, true, off, hide, dim, 0.30f, 0.25f, 0.25f);
+            combat.Update(0.125f, true, off, hide, dim, 0.30f, 0.25f, 0.25f);
+            Check(combat.StackOpacity == 1f && combat.DanmakuOpacity == 0.5f && Math.Abs(combat.World3DOpacity - 0.65f) < 0.001f,
+                "danmaku and bubbles fade independently over the same duration");
+            combat.Update(0.25f, true, off, hide, dim, 0.30f, 0.25f, 0.25f);
+            Check(combat.DanmakuOpacity == 0f && combat.World3DOpacity == 0.30f,
+                "combat fades reach full hiding and the configured retained opacity");
+            combat.Update(0.25f, false, off, hide, dim, 0.30f, 0.25f, 0.25f);
+            combat.Update(0.375f, false, off, hide, dim, 0.30f, 0.25f, 0.25f);
+            Check(combat.DanmakuOpacity == 0.5f && Math.Abs(combat.World3DOpacity - 0.65f) < 0.001f,
+                "releasing aim fades each channel back to its original opacity");
+            combat.Update(0.375f, true, off, hide, dim, 0.30f, 0.25f, 0.25f);
+            Check(combat.DanmakuOpacity == 0.5f, "re-aiming halfway through a fade does not jump");
+            combat.Update(0.4f, true, hide, off, dim, 0.00f, 0f, 0f);
+            Check(combat.StackOpacity == 0f && combat.DanmakuOpacity == 1f && combat.World3DOpacity == 0f,
+                "channels can opt out independently and zero durations switch instantly");
+            combat.Update(0.4f, true, hide, hide, dim, 1f, 0f, 0f);
+            Check(combat.DanmakuOpacity == 0f && combat.World3DOpacity == 1f,
+                "100 percent retained opacity leaves the dimmed channel fully visible");
+            combat.Reset();
+            Check(combat.StackOpacity == 1f && combat.DanmakuOpacity == 1f && combat.World3DOpacity == 1f,
+                "leaving the local player session restores both channels");
+            combat.RecordShot(1f);
+            Check(!combat.IsSustainedFire(2.5f, 1.5f), "one actual shot does not trigger simplification");
+            for (int shot = 0; shot < 6; shot++) combat.RecordShot(3f + 0.25f * shot);
+            Check(!combat.IsSustainedFire(4.5f, 1.5f), "a burst needs actual shots spanning the full delay");
+            combat.RecordShot(4.5f);
+            Check(combat.IsSustainedFire(4.5f, 1.5f) && !combat.IsSustainedFire(4.86f, 1.5f),
+                "continuous shots trigger after 1.5 seconds and fade back after a pause");
+            combat.RecordShot(4.9f);
+            Check(!combat.IsSustainedFire(4.9f, 1.5f), "starting a new burst resets its delay");
+            combat.ResetFire();
+            Check(!combat.IsSustainedFire(4.9f, 1.5f), "changing firearms drops the previous firing streak");
+
+            Check(BilingualSubtitles.Options("en").SequenceEqual(new[] { BilingualMode.Off, BilingualMode.Russian }) &&
+                BilingualSubtitles.Options("ru").SequenceEqual(new[] { BilingualMode.Off, BilingualMode.English }) &&
+                BilingualSubtitles.Options("it").Length == 4,
+                "bilingual options exclude the primary language");
+            Check(BilingualSubtitles.ShouldShow(BilingualMode.EnglishAndRussian, "ch", "ru") &&
+                BilingualSubtitles.ShouldShow(BilingualMode.EnglishAndRussian, "ch", "en") &&
+                !BilingualSubtitles.ShouldShow(BilingualMode.EnglishAndRussian, "en", "en") &&
+                !BilingualSubtitles.ShouldShow(BilingualMode.EnglishAndRussian, "ch", "unknown"),
+                "the secondary row follows the actual original language and never repeats the primary language");
+            Check(VoiceLanguages.ForVoice("ThirdParty") == "en" &&
+                VoiceLanguages.ForVoice("Bear_1") == "ru" && VoiceLanguages.ForVoice("Bear_1_Eng") == "en" &&
+                VoiceLanguages.ForTrader("5935c25fb3acc3127c3d8cd9") == "en" &&
+                VoiceLanguages.ForTrader("54cb50c76803fa8b248b4571") == "ru",
+                "voice and merchant language defaults are distinct");
+            string legacyVoiceMap = Path.Combine(temp, "Volcano.Subtitle.VoiceLanguages.jsonc");
+            string voiceMap = Path.Combine(BepInEx.Paths.PluginPath, "subtitle", "VoiceLanguages.jsonc");
+            VoiceLanguages.Initialize();
+            string[] russianVoicesInImage =
+            {
+                "Arena_Guard_1", "Arena_Guard_2", "Bear_1", "Bear_2", "Bear_3", "Bear_4", "Boss_Kaban",
+                "Boss_Kollontay", "Boss_Partizan", "Boss_Sturman", "BossAgroTagilla", "BossBully", "BossGluhar",
+                "BossKilla", "BossSanitar", "BossTagilla", "BossZombieTagilla", "NikitaBear",
+                "Scav_1", "Scav_2", "Scav_3", "Scav_4", "Scav_5", "Scav_6", "SectantWarrior"
+            };
+            Check(File.Exists(voiceMap) && russianVoicesInImage.All(voice => VoiceLanguages.ForVoice(voice) == "ru"),
+                "fresh voice maps contain all 25 requested Russian voices");
+            string previousMap = File.ReadAllText(voiceMap);
+            var legacyMap = JObject.Parse(previousMap);
+            legacyMap["Voices"]["MyCustomVoice"] = "it";
+            ((JObject)legacyMap["Voices"]).Remove("NikitaBear");
+            File.WriteAllText(legacyVoiceMap, "// keep the legacy original\n" + legacyMap.ToString());
+            File.Delete(voiceMap);
+            VoiceLanguages.Invalidate();
+            VoiceLanguages.Initialize();
+            Check(File.Exists(voiceMap) && !File.Exists(legacyVoiceMap) &&
+                File.ReadAllText(legacyVoiceMap + ".migrated.bak").StartsWith("// keep the legacy original") &&
+                VoiceLanguages.ForVoice("MyCustomVoice") == "it" && VoiceLanguages.ForVoice("NikitaBear") == "ru",
+                "migration preserves custom marks and adds the new Russian voices");
+            Check(VoiceLanguages.SaveVoice("ThirdParty", "it") && VoiceLanguages.ForVoice("thirdparty") == "it" &&
+                VoiceLanguages.SaveVoice("ThirdParty", null) && VoiceLanguages.ForVoice("thirdparty") == "en",
+                "global voice language overrides support new locales and restoring defaults");
+            Check(VoiceLanguages.SaveVoice("Scav_6", null) && VoiceLanguages.ForVoice("Scav_6") == "en",
+                "removing a shipped Russian voice from the global map returns it to the English default");
+            Check(BilingualSubtitles.Append("primary", "original") == "primary\n<size=82%>original</size>",
+                "original subtitles use a smaller row");
+            string speakerPrefix = "<color=#fff>Speaker：</color>";
+            string bilingual = BilingualSubtitles.Append(speakerPrefix + "translated", "original", speakerPrefix);
+            Check(BilingualSubtitles.AlignForTmp(bilingual, prefix => prefix == speakerPrefix ? 72.5f : 0f, 200f) ==
+                "<align=left>" + speakerPrefix + "translated\n<indent=72.5><size=82%>original</size></indent></align>",
+                "the original starts at the measured end of the speaker label");
+            Check(BilingualSubtitles.AlignForTmp(bilingual, _ => 72.5f, 60f) ==
+                "<align=left>" + speakerPrefix + "\ntranslated\n<size=82%>original</size></align>",
+                "long speaker labels leave both language rows at the same left edge");
+            string merchant = NativeNarrationText.AddOriginal("<color=#ffffff><color=#aaaaff>Trader:</color> dialogue</color>", "original");
+            Check(BilingualSubtitles.TrySplit(merchant, out _, out _, out string merchantPrefix) &&
+                merchantPrefix == "<color=#ffffff><color=#aaaaff>Trader:</color> ",
+                "merchant original aligns after the formatted speaker label");
+            var nativeDb = Path.Combine(temp, "SPT_Runtime", "SPT_Data", "database", "templates");
+            Directory.CreateDirectory(nativeDb);
+            File.WriteAllText(Path.Combine(nativeDb, "dialogue.json"), @"{
+                'elements': [
+                    {'Trader':'54cb50c76803fa8b248b4571','Lines':[{'DialogSide':'Npc','Id':'card','AnimationData':{'subtitles':[{'id':'caption'}]}}, {'DialogSide':'Player','Id':'player'}],
+                    'localization':{'ru':{'card':'<i>Русская карточка</i>','caption':'Русский текст','player':'Выбор игрока'},'en':{'caption':'A translation'}}},
+                    {'Trader':'5935c25fb3acc3127c3d8cd9','Lines':[{'DialogSide':'Npc','Id':'peacekeeper'}],
+                    'localization':{'en':{'peacekeeper':'An English line'},'ru':{'peacekeeper':'Русский перевод'}}}
+                ]}");
+            Settings.BilingualSubtitleMode.Value = BilingualMode.EnglishAndRussian;
+            Check(System.Threading.SpinWait.SpinUntil(() => MerchantOriginals.Find(new[] { "caption" }, "ch") == "Русский текст", 3000) &&
+                MerchantOriginals.Find(new[] { "card" }, "ch") == "Русская карточка" &&
+                MerchantOriginals.Find(new[] { "peacekeeper" }, "ch") == "An English line",
+                "merchant cards and native timed cues use the exact transcript of each original language");
+            Check(MerchantOriginals.Find(new[] { "caption" }, "ru") == null &&
+                MerchantOriginals.Find(new[] { "player", "missing" }, "ch") == null,
+                "merchant subtitles omit primary-language duplicates, player choices, and missing transcripts");
+            string russianLocale = Path.Combine(temp, "ru");
+            string russianVoices = Path.Combine(russianLocale, "voices");
+            Directory.CreateDirectory(russianVoices);
+            File.WriteAllText(Path.Combine(russianVoices, "Bear_1.jsonc"), "{\"OnFight\":{\"1\":\"Русский секрет\",\"General\":[\"Fallback\"]}}");
+            File.WriteAllText(Path.Combine(russianLocale, "StreamerWords.jsonc"), "[\"секрет\"]");
+            Settings.StreamerModeEnabled.Value = true;
+            Check(BilingualSubtitles.VoiceOriginal("Bear_1", "OnFight", "1") == "Русский ******" &&
+                BilingualSubtitles.VoiceOriginal("Bear_1", "OnFight", "2") == null &&
+                BilingualSubtitles.VoiceOriginal("Bear_1", "OnFight", "General") == null,
+                "original voice lines use their own language's streamer words and never use generic fallbacks");
+            string englishVoices = Path.Combine(temp, "en", "voices");
+            Directory.CreateDirectory(englishVoices);
+            File.WriteAllText(Path.Combine(englishVoices, "BossKnight.jsonc"), "{\"OnFight\":{\"4\":\"AI original\"}}");
+            File.WriteAllText(Path.Combine(englishVoices, "Usec_7.jsonc"), "{\"OnFight\":{\"4\":\"Teammate original\"}}");
+            File.WriteAllText(Path.Combine(russianVoices, "Scav_1.jsonc"), "{\"OnFight\":{\"4\":\"Реплика Дикого\"}}");
+            Check(BilingualSubtitles.VoiceOriginal("BossKnight", "OnFight", "4") == "AI original" &&
+                BilingualSubtitles.VoiceOriginal("Scav_1", "OnFight", "4") == "Реплика Дикого" &&
+                BilingualSubtitles.VoiceOriginal(" USEC_7 ", "OnFight", "4") == "Teammate original",
+                "the same NetId is resolved separately in English AI, Russian AI, and teammate voice banks");
+            Check(BilingualSubtitles.VoiceOriginal("Scav_2", "OnFight", "4") == null &&
+                VoiceLanguages.NormalizeVoiceKey(" Default_Voice ") == null &&
+                VoiceLanguages.NormalizeVoiceKey("_default") == null,
+                "missing bank transcripts and placeholder speakers never borrow another voice's original");
+            Settings.BilingualDanmakuMode.Value = BilingualMode.Russian;
+            Settings.BilingualWorld3DMode.Value = BilingualMode.English;
+            Check(BilingualSubtitles.VoiceOriginal("Bear_1", "OnFight", "1", Settings.Channel.Danmaku) == "Русский ******" &&
+                BilingualSubtitles.VoiceOriginal("Bear_1", "OnFight", "1", Settings.Channel.World3D) == null,
+                "each channel uses its own bilingual mode and streamer filtering");
+            PhraseFilterManager.Filter = (channel, _) => (channel != "Danmaku", true);
+            Check(BilingualSubtitles.VoiceOriginal("Bear_1", "OnFight", "1", Settings.Channel.Danmaku) == null &&
+                BilingualSubtitles.VoiceOriginal("Bear_1", "OnFight", "1") == "Русский ******",
+                "the original line obeys its own channel filter");
+            PhraseFilterManager.Filter = null;
+            Settings.StreamerModeEnabled.Value = false;
+            Settings.BilingualSubtitleMode.Value = BilingualMode.Off;
+
+            var previousCulture = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("ru-RU");
+                Check(NumericSettingValue.TryParseInteger("-115", out int offset) && offset == -115 &&
+                    !NumericSettingValue.TryParseInteger("12.5", out _) &&
+                    !NumericSettingValue.TryParseInteger("2147483648", out _),
+                    "numeric fields keep signed integer precision and reject fractions and overflow");
+                Check(NumericSettingValue.TryParseFloat("1,234567", out float precise) &&
+                    NumericSettingValue.TryParseFloat("1.234567", out float pasted) && precise == pasted &&
+                    NumericSettingValue.TryParseFloat(NumericSettingValue.Format(precise), out float roundTrip) && precise == roundTrip,
+                    "decimal fields accept local and invariant separators and retain float precision");
+                Check(!NumericSettingValue.TryParseFloat("NaN", out _) &&
+                    !NumericSettingValue.TryParseFloat("1e99", out _) &&
+                    !NumericSettingValue.TryParseFloat("", out _),
+                    "numeric fields reject empty and non-finite input");
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = previousCulture;
+            }
+
+            var reveal = new SubtitleReveal();
+            Check(reveal.Update("first", true, 20f, 10f) == 1 &&
+                reveal.Update("first", true, 20f, 10.25f) == 6,
+                "integrated subtitles reveal the first character immediately and advance at the selected rate");
+            Check(reveal.Update("first", true, 40f, 10.5f) == 16 &&
+                reveal.Update("first", true, 40f, 10.5f) == 16,
+                "integrated subtitle speed changes preserve progress and repeated render callbacks do not advance it");
+            Check(reveal.Update("first", false, 40f, 10.5f) == int.MaxValue &&
+                reveal.Update("first", true, 40f, 10.75f) == int.MaxValue &&
+                reveal.Update("second", true, 40f, 11f) == 1,
+                "integrated subtitle toggle keeps the active cue readable and applies to the next cue");
+            reveal = default;
+            Check(reveal.Update("second", true, 40f, 20f) == 1,
+                "a cue that repeats after the surface was hidden starts revealing from the beginning");
+
             Check(DynamicHearingRange.Calculate(30, 0f, 1f, 0) == 30f,
                 "dynamic hearing preserves base falloff at neutral skill and headset");
             Check(DynamicHearingRange.Calculate(40, 0.25f, 1.2f, 5) is float withHeadset &&
@@ -149,6 +438,115 @@ internal static class Regression
             Check(LogThrottle.AllowAt("independent", 5, 1, out suppressed), "log categories independent");
             Check(LogThrottle.AllowAt("test", 5, 5, out suppressed) && suppressed == 1,
                 "log window reopens and reports suppressed count");
+            var nativeRadio = NativeNarrationText.Format("<b>小队长：</b>所有 USEC 单位……", true, "FFC040FF", "FFFFFFFF");
+            Check(nativeRadio == "<color=#FFFFFFFF><color=#FFC040FF>小队长：</color>所有 USEC 单位……</color>",
+                "native tagged speaker uses the configured label color");
+            var twoSpeakers = NativeNarrationText.Format("<color=#515352>Engineer:</color> Hold position.\n<b>Командир отряда</b>: Приём.",
+                true, "FFC040FF", "FFFFFFFF");
+            Check(twoSpeakers.Contains("<color=#FFC040FF>Engineer:</color>") &&
+                twoSpeakers.Contains("<color=#FFC040FF>Командир отряда:</color>") && !twoSpeakers.Contains("#515352"),
+                "marked speaker names do not require a roster and can have the colon outside the tag");
+            var withoutLabels = NativeNarrationText.Format("<b>小队长：</b>\n听我说。\n<color=#515352>USEC 队员:</color> 收到。",
+                false, "FFC040FF", "FFFFFFFF");
+            Check(withoutLabels == "<color=#FFFFFFFF>听我说。\n收到。</color>", "speaker visibility hides only recognized labels");
+            const string plain = "Squad Leader: Move.\n注意：这是一段旁白，时间 12:30。";
+            Check(NativeNarrationText.Format(plain, true, "FFC040FF", "FFFFFFFF") == "<color=#FFFFFFFF>" + plain + "</color>",
+                "unverified names and ordinary colons stay in the single-color text");
+            var mixed = NativeNarrationText.Format("这里很安静。\n<b>技师：</b>过来。\n这是叙述。", true, "FFC040FF", "FFFFFFFF");
+            Check(mixed == "<color=#FFFFFFFF>这里很安静。\n<color=#FFC040FF>技师：</color>过来。\n这是叙述。</color>",
+                "unlabeled narration and recognized speakers can appear in the same frame");
+
+            File.WriteAllText(Path.Combine(temp, "StreamerWords.jsonc"), "[\"blockedword\",\"italic-font\"]");
+            StreamerFilter.InvalidateCache();
+            const string sourceCaption = "<b>商人：</b><font=\"italic-font\"><i>blockedword</i></font>";
+            Settings.StreamerModeEnabled.Value = true;
+            Check(NativeNarrationText.Format(sourceCaption, true, "FFC040FF", "FFFFFFFF") ==
+                "<color=#FFFFFFFF><color=#FFC040FF>商人：</color><font=\"italic-font\"><i>***********</i></font></color>",
+                "native captions mask dialogue without changing its speaker or rich text tags");
+            Settings.StreamerMaskStyle.Value = StreamerMaskStyle.Blocks;
+            Check(NativeNarrationText.Format("blocked<i>word</i>", true, "FFC040FF", "FFFFFFFF") ==
+                "<color=#FFFFFFFF>■■■■■■■■■■■</color>",
+                "native captions mask a word even when rich text tags split it");
+            Settings.StreamerModeEnabled.Value = false;
+            Check(NativeNarrationText.Format(sourceCaption, true, "FFC040FF", "FFFFFFFF").Contains("<i>blockedword</i>"),
+                "native captions retain the original body when streamer mode is off");
+            Settings.StreamerMaskStyle.Value = StreamerMaskStyle.Asterisks;
+
+            const string missingColon = "<b>Корнеев</b>Да.";
+            const string emphasis = "<b>坚持</b>下去。";
+            File.WriteAllText(Path.Combine(temp, "en.json"), new JObject
+            {
+                ["radio"] = "<b>Korneev:</b> Yes.",
+                ["sameDisplay"] = "<b>Other:</b> Proceed."
+            }.ToString());
+            File.WriteAllText(Path.Combine(temp, "ru.json"), new JObject
+            {
+                ["radio"] = missingColon,
+                ["sameDisplay"] = missingColon
+            }.ToString());
+            File.WriteAllText(Path.Combine(temp, "ch.json"), new JObject
+            {
+                ["radio"] = "<b>科尔涅夫：</b> 我在。",
+                ["emphasis"] = emphasis
+            }.ToString());
+            var references = NativeNarrationReferences.Load(temp);
+            var repaired = references.Complete(missingColon + "\n" + emphasis, new[] { "radio", "emphasis" });
+            Check(repaired == "<b>Корнеев:</b> Да.\n" + emphasis,
+                "the same cue in another language confirms a missing colon without replacing the current language name");
+            Check(references.Complete(missingColon, new[] { "emphasis" }) == missingColon &&
+                references.Complete(emphasis, new[] { "emphasis" }) == emphasis,
+                "other keys and standalone emphasis provide no speaker evidence");
+            Check(references.Complete(missingColon, new[] { "radio", "sameDisplay" }) == missingColon,
+                "identical active cues cannot supply an ambiguous speaker inference");
+            Check(references.Complete("科尔涅夫： 我在。", new[] { "radio" }) == "<b>科尔涅夫：</b> 我在。",
+                "known single cue restores an exactly matching speaker when the view strips tags");
+            Check(NativeNarrationReferences.Load(Path.Combine(temp, "absent")).Complete(missingColon, new[] { "radio" }) == missingColon,
+                "caption text survives missing local reference files");
+
+            var database = Path.Combine(temp, "database");
+            var global = Path.Combine(database, "locales", "global");
+            var templates = Path.Combine(database, "templates");
+            Directory.CreateDirectory(global);
+            Directory.CreateDirectory(templates);
+            File.WriteAllText(Path.Combine(global, "ch.json"), "{\"trader Nickname\":\"新商人\"}");
+            File.WriteAllText(Path.Combine(templates, "dialogue.json"),
+                "{\"elements\":[{\"Trader\":\"trader\",\"Lines\":[{\"DialogSide\":\"Npc\",\"AnimationData\":{\"subtitles\":[{\"id\":\"npc\"}]}},{\"DialogSide\":\"Player\",\"AnimationData\":{\"subtitles\":[{\"id\":\"player\"}]}}],\"localization\":{\"ch\":{\"npc\":\"进来。\",\"player\":\"好的。\"}}}]}");
+            var speakerIndex = NativeNarrationReferences.Load(global);
+            Check(speakerIndex.Annotate("npc", new[] { "npc" }, "ch", "玩家", "旁白", "：").Text == "<b>新商人：</b>进来。",
+                "merchant id selects the localized name and restores line text if the game returns an id");
+            Check(speakerIndex.Annotate("npc", new[] { "npc" }, "en", "Player", "Narrator", ": ").Text == null,
+                "untranslated raw dialogue ids never render as dialogue text");
+            Check(speakerIndex.Annotate("进来。\n好的。", new[] { "npc", "player" }, "ch", "玩家", "旁白", "：").Text ==
+                "<b>新商人：</b>进来。\n<b>玩家：</b>好的。", "concurrent dialog lines get their respective speaker");
+            Check(speakerIndex.Annotate("<b>护士：</b>进来。", new[] { "npc" }, "ch", "玩家", "旁白", "：").Text ==
+                "<b>护士：</b>进来。", "an explicitly named role has priority over inferred merchant metadata");
+            Check(speakerIndex.Annotate("这里很安静。\n钥匙在桌上。", new[] { "intro" }, "ch", "玩家", "旁白", "：").Text ==
+                "<b>旁白：</b>这里很安静。\n钥匙在桌上。", "unlabelled native narration receives one header for the whole cue");
+
+            string TestLabelColor(NativeSpeakerGroup group) => group switch
+            {
+                NativeSpeakerGroup.Narrator => "010203FF",
+                NativeSpeakerGroup.Story => "111213FF",
+                NativeSpeakerGroup.Merchant => "212223FF",
+                NativeSpeakerGroup.Player => "313233FF",
+                NativeSpeakerGroup.Laboratory => "414243FF",
+                _ => throw new InvalidOperationException()
+            };
+            var paired = speakerIndex.Annotate("进来。\n好的。", new[] { "npc", "player" }, "ch", "玩家", "旁白", "：");
+            Check(NativeNarrationText.Format(paired, true, TestLabelColor, "999999FF") ==
+                "<color=#999999FF><color=#212223FF>新商人：</color>进来。\n<color=#313233FF>玩家：</color>好的。</color>",
+                "combined speaker labels use distinct groups and one body color");
+            Check(NativeNarrationText.Format(paired, false, TestLabelColor, "999999FF") ==
+                "<color=#999999FF>进来。\n好的。</color>", "hiding role tags leaves only the shared body color");
+            var tagged = speakerIndex.Annotate("<b>应答机：</b>请留言。\n<b>广播系统：</b>请等待。", new[] { "tape", "lab" },
+                "ch", "玩家", "旁白", "：");
+            var taggedColors = NativeNarrationText.Format(tagged, true, TestLabelColor, "999999FF");
+            Check(taggedColors.Contains("#111213FF>应答机：</color>") && taggedColors.Contains("#414243FF>广播系统：</color>"),
+                "story and laboratory tags stay distinct in a shared frame");
+            var narrated = NativeNarrationText.Describe("这里很安静。", "旁白", "：", NativeSpeakerGroup.Narrator);
+            Check(NativeNarrationText.Format(narrated, true, TestLabelColor, "999999FF").Contains("#010203FF>旁白：</color>"),
+                "narration uses the dedicated narrator label color");
+
             var pathJson = "{\"path\":\"C:\\\\\",\n// comment\n\"url\":\"https://host/a/*b*/\"}";
             var parsed = JObject.Parse(JsoncUtils.StripJsonComments(pathJson));
             Check((string)parsed["path"] == "C:\\" && (string)parsed["url"] == "https://host/a/*b*/",

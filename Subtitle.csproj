@@ -203,7 +203,11 @@
     <Compile Include="Config\UiWidgets.cs" />
     <Compile Include="SettingsUI\SettingsWindow.cs" />
     <Compile Include="SettingsUI\SettingsWindow.CustomDialogue.cs" />
+    <Compile Include="SettingsUI\SettingsWindow.Layout.cs" />
+    <Compile Include="SettingsUI\SettingsLayout.cs" />
     <Compile Include="SettingsUI\SettingControlFactory.cs" />
+    <Compile Include="SettingsUI\SettingControlFactory.Layout.cs" />
+    <Compile Include="SettingsUI\NumericSettingValue.cs" />
     <Compile Include="SettingsUI\SettingControlFactory.FontListEditor.cs" />
     <Compile Include="SettingsUI\SettingsPreviewPanel.cs" />
     <Compile Include="Debug\DebugPhrasePanel.cs" />
@@ -215,10 +219,12 @@
     <Compile Include="Patch\VoiceDebugInputPatch.cs" />
     <Compile Include="Patch\SubtitleTextWarpPatch.cs" />
     <Compile Include="Patch\LabRadioPatch.cs" />
+    <Compile Include="Patch\MerchantBilingualPatch.cs" />
     <Compile Include="Patch\SpeakPatch.cs" />
     <Compile Include="SubtitleUI\PhraseSubtitle.cs" />
     <Compile Include="SubtitleUI\CustomDialogueStore.cs" />
     <Compile Include="SubtitleUI\SubtitleComponent.cs" />
+    <Compile Include="SubtitleUI\SubtitleCombatVisibility.cs" />
     <Compile Include="Config\ConfigurationManagerAttributes.cs" />
     <Compile Include="Plugin.cs" />
     <Compile Include="SubtitleUI\SubtitleDanmaku.cs" />
@@ -231,6 +237,7 @@
     <Compile Include="Utils\ListenerHearingEffects.cs" />
     <Compile Include="Utils\ListenerSubtitleStatus.cs" />
     <Compile Include="Utils\SubtitleStatusAnimation.cs" />
+    <Compile Include="Utils\SubtitleMarqueeTiming.cs" />
     <Compile Include="Utils\SubtitleEffectText.cs" />
     <Compile Include="Utils\SubtitleEffectRules.cs" />
     <Compile Include="Utils\SubtitleApi.cs" />
@@ -243,13 +250,21 @@
     <Compile Include="Utils\SpeakerIndex.cs" />
     <Compile Include="Utils\SubtitleEnum.cs" />
     <Compile Include="Utils\StreamerFilter.cs" />
+    <Compile Include="Utils\BilingualSubtitles.cs" />
+    <Compile Include="Utils\CombatSubtitleVisibility.cs" />
+    <Compile Include="Utils\VoiceLanguages.cs" />
     <Compile Include="Utils\UIStateListener.cs" />
     <Compile Include="Utils\UnityCompat.cs" />
     <Compile Include="Utils\SubtitleInterfaceCursor.cs" />
     <Compile Include="World3D\SubtitleWorld3D.cs" />
     <Compile Include="World3D\SubtitleWorld3D.Overlay.cs" />
   </ItemGroup>
-  <ItemGroup />
+  <ItemGroup Condition="$([System.String]::Copy('$(DefineConstants)').Contains('GAME_4_1'))">
+    <Compile Include="MonoCompatibility\*.cs" />
+    <Compile Include="Utils\MerchantOriginals.cs" />
+    <Compile Include="IL2CPP\NativeCaptionView.cs" />
+    <Compile Include="IL2CPP\NativeNarrationText.cs" />
+  </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
   <Target Name="CollectSubtitleData">
     <!-- 构建时动态枚举数据文件，并保留 locales、presets 的子目录结构。 -->
@@ -261,16 +276,32 @@
     </ItemGroup>
   </Target>
   <Target Name="CopyBuildOutput" AfterTargets="Build" DependsOnTargets="CollectSubtitleData" Condition=" '$(DeployToGame)' == 'true' And '$(GameVersionPath)' != '' ">
+    <ItemGroup>
+      <SubtitleInstallResource Include="$(MSBuildProjectDirectory)\PhraseFilter.jsonc">
+        <Destination>$(GamePluginPath)\PhraseFilter.jsonc</Destination>
+      </SubtitleInstallResource>
+      <SubtitleInstallResource Include="$(MSBuildProjectDirectory)\SettingsLayout.default.json" Condition="Exists('$(MSBuildProjectDirectory)\SettingsLayout.default.json')">
+        <Destination>$(GamePluginPath)\SettingsLayout.default.json</Destination>
+      </SubtitleInstallResource>
+      <SubtitleInstallResource Include="@(SubtitleLocaleFiles)">
+        <Destination>$(GamePluginPath)\locales\%(SubtitleLocaleFiles.RecursiveDir)%(SubtitleLocaleFiles.Filename)%(SubtitleLocaleFiles.Extension)</Destination>
+      </SubtitleInstallResource>
+      <SubtitleInstallResource Include="@(SubtitlePresetFiles)">
+        <Destination>$(GamePluginPath)\presets\%(SubtitlePresetFiles.RecursiveDir)%(SubtitlePresetFiles.Filename)%(SubtitlePresetFiles.Extension)</Destination>
+      </SubtitleInstallResource>
+    </ItemGroup>
     <MakeDir Directories="$(GamePluginPath)" />
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(GamePluginPath)" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="$(MSBuildProjectDirectory)\PhraseFilter.jsonc" DestinationFiles="$(GamePluginPath)\PhraseFilter.jsonc" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="@(SubtitleLocaleFiles)" DestinationFiles="@(SubtitleLocaleFiles->'$(GamePluginPath)\locales\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="@(SubtitlePresetFiles)" DestinationFiles="@(SubtitlePresetFiles->'$(GamePluginPath)\presets\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(SubtitleInstallResource)" DestinationFiles="@(SubtitleInstallResource->'%(Destination)')"
+          Condition="!Exists('%(SubtitleInstallResource.Destination)')" />
   </Target>
   <Target Name="Package" DependsOnTargets="Build;CollectSubtitleData">
     <MakeDir Directories="$(PackagePluginPath)" />
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(PackagePluginPath)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\LICENSE.txt" DestinationFolder="$(PackagePluginPath)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(MSBuildProjectDirectory)\PhraseFilter.jsonc" DestinationFiles="$(PackagePluginPath)\PhraseFilter.jsonc" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\SettingsLayout.default.json" DestinationFolder="$(PackagePluginPath)"
+          SkipUnchangedFiles="true" Condition="Exists('$(MSBuildProjectDirectory)\SettingsLayout.default.json')" />
     <Copy SourceFiles="@(SubtitleLocaleFiles)" DestinationFiles="@(SubtitleLocaleFiles->'$(PackagePluginPath)\locales\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(SubtitlePresetFiles)" DestinationFiles="@(SubtitlePresetFiles->'$(PackagePluginPath)\presets\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(SubtitlePackageDocs)" DestinationFolder="$(PackageRoot)" SkipUnchangedFiles="true" />

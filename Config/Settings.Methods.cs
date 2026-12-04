@@ -260,6 +260,14 @@ namespace Subtitle.Config
 
         internal static void TryRefreshSubtitleStyleRuntime()
         {
+#if GAME_4_1 || GAME_IL2CPP
+            MerchantOriginals.WarmUp();
+#endif
+#if GAME_IL2CPP
+            NativeNarration.InvalidateStyle();
+#elif GAME_4_1
+            MonoCompatibility.NativeSubtitleCompatibility.InvalidateStyle();
+#endif
             try
             {
                 var mgr = SubtitleSystem.SubtitleManager.Instance;
@@ -862,6 +870,9 @@ namespace Subtitle.Config
         }
 
         internal static bool IsChannelFontEntry(ConfigEntryBase entry) =>
+#if GAME_4_1 && !GAME_IL2CPP
+            ReferenceEquals(entry, IntegrationChineseFont) || ReferenceEquals(entry, IntegrationWesternFont) ||
+#endif
             ReferenceEquals(entry, SubtitleChineseFont) || ReferenceEquals(entry, SubtitleWesternFont) ||
             ReferenceEquals(entry, DanmakuChineseFont) || ReferenceEquals(entry, DanmakuWesternFont) ||
             ReferenceEquals(entry, World3DChineseFont) || ReferenceEquals(entry, World3DWesternFont);
@@ -898,6 +909,13 @@ namespace Subtitle.Config
 
         private static void TryRefreshByFontBundleEntry(ConfigEntryBase entry)
         {
+#if GAME_4_1 && !GAME_IL2CPP
+            if (ReferenceEquals(entry, IntegrationChineseFont) || ReferenceEquals(entry, IntegrationWesternFont))
+            {
+                MonoCompatibility.NativeSubtitleCompatibility.InvalidateStyle();
+                return;
+            }
+#endif
             if (ReferenceEquals(entry, SubtitleChineseFont) || ReferenceEquals(entry, SubtitleWesternFont))
                 TryRefreshSubtitleStyleRuntime();
             else if (ReferenceEquals(entry, DanmakuChineseFont) || ReferenceEquals(entry, DanmakuWesternFont))
@@ -1364,6 +1382,24 @@ namespace Subtitle.Config
                 SubtitleShadowEnabled, SubtitleShadowColor, SubtitleShadowDistX, SubtitleShadowDistY);
         }
 
+#if GAME_4_1 && !GAME_IL2CPP
+        internal static void ApplyIntegrationSubtitleTextOverrides(TextMeshProUGUI text, string content)
+        {
+            var align = SubtitleLayoutOverrideAlign != null && SubtitleLayoutOverrideAlign.Value != TextAnchorOption.None
+                ? SubtitleLayoutOverrideAlign : SubtitleAlignment;
+            var spec = BuildSubtitleFontSpec();
+            int size = IntegrationFontSize?.Value ?? 0;
+            if (size > 0) spec.size = size;
+            string chinese = IntegrationChineseFont?.Value;
+            string western = IntegrationWesternFont?.Value;
+            ApplyChannelTextStyle(text, Channel.Subtitle, align, SubtitleWrap,
+                SubtitleOutlineEnabled, SubtitleOutlineColor, SubtitleOutlineDistX, SubtitleOutlineDistY, 1.5f,
+                SubtitleShadowEnabled, SubtitleShadowColor, SubtitleShadowDistX, SubtitleShadowDistY, spec,
+                string.IsNullOrWhiteSpace(chinese) ? null : chinese,
+                string.IsNullOrWhiteSpace(western) ? null : western, content);
+        }
+#endif
+
         // 三个渠道共用的描边组件应用逻辑（各自 try/catch 语义保留在 helper 内）
         private static void ApplyOutlineOverride(Text text, ConfigEntry<bool> enabledEntry, ConfigEntry<Color> colorEntry,
             ConfigEntry<float> distXEntry, ConfigEntry<float> distYEntry, float defaultDist)
@@ -1570,7 +1606,13 @@ namespace Subtitle.Config
             InvalidateRoleLabelCache();
             SubtitleSystem.PhraseSubtitle.InvalidateCache();
             Subtitle.Utils.StreamerFilter.InvalidateCache();
+            VoiceLanguages.Invalidate();
             I18n.Reload(language);
+#if GAME_IL2CPP
+            NativeNarration.InvalidateStyle();
+#elif GAME_4_1
+            MonoCompatibility.NativeSubtitleCompatibility.InvalidateStyle();
+#endif
             ApplySlimConfigurationManagerLocalization();
             Subtitle.LabRadioPatch.ReloadLocaleResources();
             SettingsUI.SettingsWindow.RebuildAll();
@@ -1696,12 +1738,13 @@ namespace Subtitle.Config
             ConfigEntry<bool> outlineEnabled, ConfigEntry<Color> outlineColor,
             ConfigEntry<float> outlineX, ConfigEntry<float> outlineY, float outlineDefault,
             ConfigEntry<bool> shadowEnabled, ConfigEntry<Color> shadowColor,
-            ConfigEntry<float> shadowX, ConfigEntry<float> shadowY)
+            ConfigEntry<float> shadowX, ConfigEntry<float> shadowY,
+            SubtitleSystem.FontSpec spec = null, string chineseFont = null, string westernFont = null, string content = null)
         {
             if (text == null) return false;
-            var spec = GetLegacyChannelFontSpec(channel);
-            SubtitleSystem.SubtitleChannelFonts.Apply(text, channel, GetChannelChineseFont(channel),
-                GetChannelWesternFont(channel), spec);
+            spec = spec ?? GetLegacyChannelFontSpec(channel);
+            SubtitleSystem.SubtitleChannelFonts.Apply(text, channel, chineseFont ?? GetChannelChineseFont(channel),
+                westernFont ?? GetChannelWesternFont(channel), spec, content);
             if (text.font == null) return false;
 
             text.fontSize = spec.size;
@@ -1929,7 +1972,10 @@ namespace Subtitle.Config
             Teammate,
             PmcBear, PmcUsec,
             Scav, Raider, Rogue, Cultist,
-            BossFollower, Zombie, Goons, Bosses
+            BossFollower, Zombie, Goons, Bosses,
+#if GAME_IL2CPP
+            Narrator
+#endif
         }
 
         public static int GetSubtitleRolePriority(RoleKind kind)
@@ -1998,6 +2044,9 @@ namespace Subtitle.Config
                 {
                     { Channel.Subtitle, new Dictionary<RoleKind, ConfigEntry<Color>>
                         {
+#if GAME_IL2CPP
+                            { RoleKind.Narrator, SubRole_Narrator },
+#endif
                             { RoleKind.Player, SubRole_Player },
                             { RoleKind.Teammate, SubRole_Teammate },
                             { RoleKind.PmcBear, SubRole_PmcBear },
@@ -2054,6 +2103,9 @@ namespace Subtitle.Config
                 {
                     { Channel.Subtitle, new Dictionary<RoleKind, ConfigEntry<Color>>
                         {
+#if GAME_IL2CPP
+                            { RoleKind.Narrator, SubText_Narrator },
+#endif
                             { RoleKind.Player, SubText_Player },
                             { RoleKind.Teammate, SubText_Teammate },
                             { RoleKind.PmcBear, SubText_PmcBear },

@@ -108,7 +108,7 @@ namespace Subtitle
                 if (s_ClipText.TryGetValue(name, out textSingle) && !string.IsNullOrEmpty(textSingle))
                 {
                     s_Tails.Remove(id);
-                    Show(textSingle, clip.length);
+                    Show(textSingle, clip.length, clip, voiceDurationSec: clip.length);
                     return;
                 }
 
@@ -139,7 +139,7 @@ namespace Subtitle
                 {
                     if (DebugOn && Subtitle.Utils.LogThrottle.Allow("broadcast.sequence", 0.5)) Log.LogInfo("[LabBroadcast] seq matched: " + string.Join(" + ", matched.Clips) + " => \"" + matched.Text + "\"");
                     // 序列的持续时间保守给个 3.5s（你要更严谨可以在 JSONC 里为序列加上 dur 秒数）
-                    Show(matched.Text, Math.Max(clip.length + 0.5f, 3.5f));
+                    Show(matched.Text, Math.Max(clip.length + 0.5f, 3.5f), clip);
                     // 命中后清尾巴，避免叠触发
                     tail.Clear();
                 }
@@ -152,7 +152,7 @@ namespace Subtitle
         }
 
         // ======== 显示到字幕/弹幕（带“系统广播：”前缀、独立颜色） ========
-        private static void Show(string text, float durationSec)
+        private static void Show(string text, float durationSec, AudioClip clip, float voiceDurationSec = 0f)
         {
             if (string.IsNullOrEmpty(text)) return;
 
@@ -196,8 +196,21 @@ namespace Subtitle
             {
                 // 4) 分发
                 var manager = SubtitleSystem.SubtitleManager.Instance;
-                bool subAccepted = EnableSub && manager != null && manager.isActiveAndEnabled &&
-                    manager.TryAddSubtitle(subText, subBodyColor, Math.Max(0.5f, durationSec), Config.Settings.RoleKind.Unknown);
+                bool subAccepted = false;
+                if (EnableSub && manager != null && manager.isActiveAndEnabled)
+                {
+#if GAME_IL2CPP
+                    Subtitle.Patch.NativeBroadcastDedup.Submit(clip, () =>
+                    {
+                        if (EnableSub && manager != null && manager.isActiveAndEnabled)
+                            subAccepted = manager.TryAddSubtitle(subText, subBodyColor, Math.Max(0.5f, durationSec),
+                                Config.Settings.RoleKind.Unknown, voiceDurationSec: voiceDurationSec);
+                    });
+#else
+                    subAccepted = manager.TryAddSubtitle(subText, subBodyColor, Math.Max(0.5f, durationSec),
+                        Config.Settings.RoleKind.Unknown, voiceDurationSec: voiceDurationSec);
+#endif
+                }
                 bool dmQueued = EnableDm && manager != null && manager.isActiveAndEnabled &&
                     manager.TryAddDanmaku(dmText, dmBodyColor);
 

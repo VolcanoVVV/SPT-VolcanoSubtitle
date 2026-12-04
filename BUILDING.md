@@ -20,7 +20,7 @@ dotnet build Subtitle.csproj -c Release-4.1 -p:DeployToGame=false
 dotnet build Subtitle.csproj -c Debug-4.1
 ```
 
-保留原有开发行为：默认部署到对应游戏的 `BepInEx/plugins/subtitle`，包含 DLL、语言、预设和台词过滤文件。需要保留玩家自定义数据时使用仅构建命令。
+默认更新对应游戏的 `BepInEx/plugins/subtitle/Subtitle.dll`。语言资源、预设和台词过滤文件只在目标文件缺失时补齐。需要更新现有的安装资源时，可从对应版本的发布包按需复制。
 
 ### 分版本打包
 

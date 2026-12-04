@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using Subtitle.Config;
+using Subtitle.Utils;
 using TMPro;
 using UnityEngine;
 
@@ -16,7 +17,7 @@ namespace SubtitleSystem
         private static uint s_NextAlias;
 
         internal static void Apply(TextMeshProUGUI text, Settings.Channel channel,
-            string chineseFile, string westernFile, FontSpec legacySpec)
+            string chineseFile, string westernFile, FontSpec legacySpec, string content = null)
         {
             if (!text) return;
             var western = SubtitleFontLoader.ResolveChannelFontFile(westernFile) ?? TMP_Settings.defaultFontAsset;
@@ -33,18 +34,27 @@ namespace SubtitleSystem
                 _ = text.fontMaterial;
             }
 
-            string source = StripFontMarkup(text.text);
+            string source = StripFontMarkup(content ?? text.text);
             text.text = MixText(source, GetFontTag(chinese, western));
         }
 
-        internal static void SetText(TextMeshProUGUI text, string content, Settings.Channel channel)
+        internal static void SetText(TextMeshProUGUI text, string content, Settings.Channel channel,
+            float maxWidth = float.PositiveInfinity)
         {
             var chinese = Settings.GetChannelChineseFont(channel);
             var defaultSpec = Settings.GetLegacyChannelFontSpec(channel);
             var font = SubtitleFontLoader.ResolveChannelFontFile(chinese) ?? SubtitleFontLoader.ResolveTMPFont(defaultSpec);
             if (font == null || !font.HasCharacter('中', true, true))
                 font = SubtitleFontLoader.FindChineseGameFont() ?? font;
-            text.text = MixText(StripFontMarkup(content), GetFontTag(font, text.font));
+            text.text = AlignBilingual(text, MixText(StripFontMarkup(content), GetFontTag(font, text.font)), maxWidth);
+        }
+
+        internal static string AlignBilingual(TextMeshProUGUI text, string content, float maxWidth)
+        {
+            if (!BilingualSubtitles.HasSecondary(content) || text.font == null)
+                return content;
+            return BilingualSubtitles.AlignForTmp(content, prefix => text.GetPreferredValues(prefix).x,
+                Mathf.Max(0f, maxWidth - text.fontSize * 2f));
         }
 
         private static string GetFontTag(TMP_FontAsset font, TMP_FontAsset western)

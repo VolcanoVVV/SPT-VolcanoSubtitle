@@ -63,6 +63,7 @@
   // —— Scav ——
   "assaultGroup": "Scav",
   "assault": "Scav",
+  "assaultTutorial": { "Name": "教学Scav", "Kind": "Scav" },
   "marksman": { "Name": "狙击Scav", "Kind": "Scav" },
   "test": "测试AI",
   "cursedAssault": "诅咒Scav",

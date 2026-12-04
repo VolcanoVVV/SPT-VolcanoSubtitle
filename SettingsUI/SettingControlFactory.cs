@@ -64,8 +64,17 @@ namespace Subtitle.SettingsUI
             // 继续使用旧配置键，界面内按用途显示。
             if (ReferenceEquals(entry, Settings.SettingsWindowOpacity)) return Settings.InterfaceSection;
             if (ReferenceEquals(entry, Settings.VoiceDedupWindowSec)) return Settings.CompatibilitySection;
+#if GAME_4_1 && !GAME_IL2CPP
+            if (ReferenceEquals(entry, Settings.ReplaceNativeSubtitles) ||
+                ReferenceEquals(entry, Settings.SubRole_NativeStory) ||
+                ReferenceEquals(entry, Settings.SubText_Narrator)) return Settings.ModIntegrationSection;
+#endif
             if (ReferenceEquals(entry, Settings.World3DShortFadesMigrated)) return Settings.DebugSection;
-            if (IsVoiceRangeEntry(entry)) return Settings.GeneralSection;
+            if (IsVoiceRangeEntry(entry) || entry.SettingType == typeof(BilingualMode) ||
+                ReferenceEquals(entry, Settings.CombatSubtitleEnabled) ||
+                ReferenceEquals(entry, Settings.CombatSubtitleOnFire) ||
+                entry.Definition.Key.StartsWith("瞄准简化 ", StringComparison.Ordinal))
+                return Settings.GeneralSection;
             return entry.Definition.Section;
         }
 
@@ -89,6 +98,8 @@ namespace Subtitle.SettingsUI
 
         internal static SettingTier GetSettingTier(ConfigEntryBase entry)
         {
+            if (s_LayoutAppearance != null && ReferenceEquals(s_LayoutAppearance.Option.Entry, entry))
+                return (SettingTier)s_LayoutAppearance.Tier;
             var attributes = GetCmAttributes(entry);
             string section = GetDisplaySection(entry);
             if (attributes?.IsDeveloperOnly == true || section == DebugSectionName)
@@ -131,6 +142,7 @@ namespace Subtitle.SettingsUI
 
         private static int GetIndentLevel(ConfigEntryBase entry)
         {
+            if (s_LayoutAppearance != null && ReferenceEquals(s_LayoutAppearance.Option.Entry, entry)) return 0;
             var attrs = GetCmAttributes(entry);
             return attrs != null && attrs.Indent > 0 ? attrs.Indent : 0;
         }
@@ -142,10 +154,12 @@ namespace Subtitle.SettingsUI
         internal static void Build(ConfigEntryBase entry, RectTransform parent, Action<string> setHint, Action requestRebuild = null)
         {
             // 显示名/悬停说明走 I18n；语言表缺失时回落到 剥频道前缀的键 / ConfigDescription 原文
-            string key = entry.Definition.Key;
-            string label = I18n.SettingName(key, FormatEntryLabel(key));
+            string key = GetEntryTextKey(entry);
+            string label = s_LayoutAppearance?.Name ?? I18n.SettingName(key, FormatEntryLabel(key));
             string tooltip = I18n.SettingDesc(key, entry.Description != null ? entry.Description.Description : null);
             var type = entry.SettingType;
+            if (type == typeof(BilingualMode))
+                tooltip += "\n" + I18n.Text("Bilingual.CoverageHint", "角色原声台词资源暂未补齐，随包目前仅部分英语角色支持双语。");
 
             if (type == typeof(bool))
             {
@@ -165,11 +179,8 @@ namespace Subtitle.SettingsUI
             }
             else if (type == typeof(string))
             {
-                // 三个 *FontFamilyCsv 条目走专用字体列表编辑器，其余字符串仍用普通输入框
                 if (Settings.IsChannelFontEntry(entry))
-                {
                     BuildFontBundleRow(parent, (ConfigEntry<string>)entry, label, setHint);
-                }
                 else
                 {
                     var list = GetAcceptableList(entry);
@@ -189,12 +200,69 @@ namespace Subtitle.SettingsUI
             }
         }
 
+        private static string GetEntryTextKey(ConfigEntryBase entry)
+        {
+            string key = entry.Definition.Key;
+#if GAME_4_1 && !GAME_IL2CPP
+            if (ReferenceEquals(entry, Settings.ReplaceNativeSubtitles)) key = "VisitAPI 接管游戏原生字幕";
+            if (ReferenceEquals(entry, Settings.SubText_Narrator)) key = "兼容字幕 文本颜色";
+            if (ReferenceEquals(entry, Settings.SubRole_NativeStory)) key = "兼容字幕 角色名颜色";
+#endif
+            return key;
+        }
+
         // ---------- 子选项组（Indent 折叠） ----------
 
         // 记录本次游戏会话中展开的组。相同角色名在不同颜色页各用独立状态。
         private static readonly HashSet<string> s_ExpandedGroups = new HashSet<string>(StringComparer.Ordinal);
 
         private static string GetCollapseKey(ConfigEntryBase entry) => entry.Definition.ToString();
+
+        internal static void BuildCategoryEntries(string section, IList<ConfigEntryBase> entries, RectTransform parent,
+            Action<string> setHint, Action requestRebuild)
+        {
+#if GAME_4_1 && !GAME_IL2CPP
+            var visitApiSwitch = Settings.ReplaceNativeSubtitles;
+            if (section == Settings.ModIntegrationSection && entries.Contains(visitApiSwitch))
+            {
+                var visitApiEntries = new List<ConfigEntryBase>();
+                var otherEntries = new List<ConfigEntryBase>();
+                foreach (var entry in entries)
+                {
+                    if (ReferenceEquals(entry, visitApiSwitch)) continue;
+                    if (IsVisitApiOption(entry)) visitApiEntries.Add(entry);
+                    else otherEntries.Add(entry);
+                }
+
+                Build(visitApiSwitch, parent, setHint, requestRebuild);
+                var header = parent.GetChild(parent.childCount - 1);
+                var rows = UiWidgets.CreateNestedRows(parent, "VisitApiOptions", 14);
+                BuildGrouped(visitApiEntries, rows, setHint, requestRebuild);
+                var group = new List<GameObject> { rows.gameObject };
+                ApplyGroupGrayState(group, IsGroupOn(visitApiSwitch));
+                AddGroupCollapseButton(header, GetCollapseKey(visitApiSwitch), group);
+                entries = otherEntries;
+            }
+#endif
+            BuildGrouped(entries, parent, setHint, requestRebuild);
+        }
+
+#if GAME_4_1 && !GAME_IL2CPP
+        private static bool IsVisitApiOption(ConfigEntryBase entry) =>
+            ReferenceEquals(entry, Settings.SubText_Narrator) ||
+            ReferenceEquals(entry, Settings.SubRole_NativeStory) ||
+            ReferenceEquals(entry, Settings.IntegrationChineseFont) ||
+            ReferenceEquals(entry, Settings.IntegrationWesternFont) ||
+            ReferenceEquals(entry, Settings.IntegrationFontSize) ||
+            ReferenceEquals(entry, Settings.IntegrationBackground) ||
+            ReferenceEquals(entry, Settings.IntegrationBackgroundColor) ||
+            ReferenceEquals(entry, Settings.IntegrationPaddingX) ||
+            ReferenceEquals(entry, Settings.IntegrationPaddingY) ||
+            ReferenceEquals(entry, Settings.IntegrationOffsetX) ||
+            ReferenceEquals(entry, Settings.IntegrationOffsetY) ||
+            ReferenceEquals(entry, Settings.IntegrationTypewriter) ||
+            ReferenceEquals(entry, Settings.IntegrationCharactersPerSecond);
+#endif
 
         // 按显示顺序构建整个分类的普通条目，并把连续的 Indent>=1 条目归到最近一个 bool 开关父项下：
         // - 子项始终构建（默认收起），父行最左侧始终带 ▼/▶ 折叠按钮；
@@ -203,11 +271,8 @@ namespace Subtitle.SettingsUI
         //   它真正的父项“朝向玩家”在 4.0 分类）：不建组、不置灰，按原样缩进渲染。
         // requestRebuild：父开关被切换/重置后由 SettingsWindow 重建中栏（保留滚动位置），
         // 子项置灰状态在重建构建时按父开关当前值统一应用，无需额外的实时联动。
-        internal static void BuildGrouped(IList<ConfigEntryBase> entries, RectTransform parent,
-            Action<string> setHint, Action requestRebuild)
+        private static Dictionary<int, List<int>> FindSettingGroups(IList<ConfigEntryBase> entries)
         {
-            if (entries == null || parent == null) return;
-
             // 第一遍：识别分组。父项必须是 bool 开关 —— 当前配置里所有合法父项都是启用类开关；
             // 非 bool 的非缩进项（数值/枚举等）不构成父项，其后的缩进条目按孤儿处理
             var childrenOf = new Dictionary<int, List<int>>();
@@ -236,11 +301,32 @@ namespace Subtitle.SettingsUI
                 // 否则：孤儿，不建组
             }
 
-            // 第二遍：按组构建
+            return childrenOf;
+        }
+
+        private static void BuildGrouped(IList<ConfigEntryBase> entries, RectTransform parent,
+            Action<string> setHint, Action requestRebuild)
+        {
+            if (entries == null || parent == null) return;
+            var childrenOf = FindSettingGroups(entries);
+            bool addedBilingualGroup = false;
+
             for (int i = 0; i < entries.Count; i++)
             {
                 var entry = entries[i];
                 if (IsVoiceRangeEntry(entry)) continue;
+                if (entry.SettingType == typeof(BilingualMode))
+                {
+                    if (!addedBilingualGroup)
+                    {
+                        var catalog = new Dictionary<string, LayoutOption>(StringComparer.Ordinal);
+                        var group = AddBilingualGroup(entries, catalog);
+                        BuildLayoutRows(new List<LayoutRow> { group }, catalog, parent,
+                            advanced: false, developer: false, hint: setHint, rebuild: requestRebuild);
+                        addedBilingualGroup = true;
+                    }
+                    continue;
+                }
                 bool dynamicHearing = ReferenceEquals(entry, Settings.DynamicHearingRangeEnabled);
                 List<int> kids;
                 if (!childrenOf.TryGetValue(i, out kids))
@@ -497,47 +583,9 @@ namespace Subtitle.SettingsUI
         internal static void BuildSpecialRows(string section, bool showAdvanced, RectTransform parent,
             Action<string> setHint, Action requestRebuild)
         {
-            if (string.IsNullOrEmpty(section) || parent == null) return;
-            switch (section)
-            {
-                case Settings.GeneralSection:
-                    BuildLanguageRow(parent, setHint);
-                    BuildPresetPickerRow(parent, setHint, requestRebuild);
-                    BuildSavePresetRow(parent, setHint, requestRebuild);
-                    BuildActionRow(parent, I18n.Text("CustomDialogue.Title", "台词自定义修改界面"),
-                        I18n.Text("PhraseFilterPanel.Button", "打开面板"),
-                        I18n.Text("CustomDialogue.Hint", "先选择台词语言，再展开语音事件编辑条目。修改按语言保存。"),
-                        setHint, SettingsWindow.OpenCustomDialogue, SettingTier.Basic);
-                    if (showAdvanced)
-                        BuildActionRow(parent, I18n.Text("PhraseFilterPanel.Label", "台词过滤面板"),
-                            I18n.Text("PhraseFilterPanel.Button", "打开面板"),
-                            I18n.Text("PhraseFilterPanel.Tooltip", "打开台词过滤面板，用于选择声线/触发器/NetId 的显示规则。"), setHint,
-                            delegate { try { PhraseFilterPanel.ToggleVisible(); } catch { } }, SettingTier.Advanced);
-                    break;
-                case DebugSectionName:
-                    BuildActionRow(parent, I18n.Text("Debug.OpenVoiceBrowser.Label", "语音浏览与导出"),
-                        I18n.Text("Debug.OpenVoiceBrowser.Button", "打开"),
-                        I18n.Text("Debug.OpenVoiceBrowser.Tooltip", "打开 VoiceKey / Trigger / NetId 浏览、试听与语音导出面板。需要先启用开发者工具并进入藏身处或战局。"), setHint,
-                        Settings.OpenVoiceDebugPanel, SettingTier.Developer);
-                    BuildActionRow(parent, I18n.Text("Debug.OpenDiagnostics.Label", "实时事件与资源诊断"),
-                        I18n.Text("Debug.OpenDiagnostics.Button", "打开"),
-                        I18n.Text("Debug.OpenDiagnostics.Tooltip", "打开实时语音事件检查器和当前语言资源检查工具。"), setHint,
-                        Settings.OpenDiagnosticsPanel, SettingTier.Developer);
-                    BuildActionRow(parent, I18n.Text("Debug.ReloadLocale.Label", "重新加载本地化资源"),
-                        I18n.Text("Debug.ReloadLocale.Button", "重新加载"),
-                        I18n.Text("Debug.ReloadLocale.Tooltip", "清理台词、角色名、主播词表和广播缓存，并重新读取当前语言文件。"), setHint,
-                        Settings.ReloadCurrentLocaleResources, SettingTier.Developer);
-                    BuildActionRow(parent, I18n.Text("TestSubtitle.Label", "随机测试字幕"),
-                        I18n.Text("TestSubtitle.Button", "▶ 发送"),
-                        I18n.Text("TestSubtitle.Tooltip", "随机发送一条测试字幕（任意场景可用）。"), setHint, Settings.SendRandomTestSubtitle, SettingTier.Developer);
-                    BuildActionRow(parent, I18n.Text("TestDanmaku.Label", "随机测试弹幕"),
-                        I18n.Text("TestDanmaku.Button", "▶ 发送 3 条"),
-                        I18n.Text("TestDanmaku.Tooltip", "随机发送 3 条测试弹幕（任意场景可用）。"), setHint, Settings.SendRandomTestDanmaku, SettingTier.Developer);
-                    BuildActionRow(parent, I18n.Text("TestWorld3D.Label", "随机测试 3D 气泡"),
-                        I18n.Text("TestWorld3D.Button", "▶ 发送"),
-                        I18n.Text("TestWorld3D.Tooltip", "在本地玩家位置发送一条随机 3D 气泡测试；需要进入藏身处或战局。"), setHint, Settings.SendRandomTestWorld3D, SettingTier.Developer);
-                    break;
-            }
+            foreach (var option in GetSpecialLayoutOptions(section))
+                if (option.DefaultTier != LayoutTier.Advanced || showAdvanced)
+                    option.Render(parent, setHint, requestRebuild);
         }
 
         // 单按钮操作行（台词面板 / 测试按钮）
@@ -563,6 +611,7 @@ namespace Subtitle.SettingsUI
                 case "de": return "Deutsch";
                 case "fr": return "Français";
                 case "es": return "Español";
+                case "it": return "Italiano";
                 default: return code;
             }
         }
@@ -833,57 +882,60 @@ namespace Subtitle.SettingsUI
             Action<string> setHint, int? indentLevel = null)
         {
             bool isInt = entry.SettingType == typeof(int);
-            float min, max;
+            bool hasRange = TryGetRange(entry, isInt, out float min, out float max);
+            bool percent = hasRange && IsShowAsPercent(entry);
+            CreateRow(parent, label, tooltip, 30f, setHint, out var area,
+                indentLevel ?? GetIndentLevel(entry), GetSettingTier(entry));
 
-            if (TryGetRange(entry, isInt, out min, out max))
+            var slider = hasRange ? CreateSlider(area, min, max, isInt) : null;
+            var minus = hasRange ? null : CreateLayoutButton(area, "Minus", "-", 30f);
+            var input = CreateSettingInput(area, "NumberInput", hasRange ? 64f : 80f);
+            var plus = hasRange ? null : CreateLayoutButton(area, "Plus", "+", 30f);
+            input.textComponent.alignment = TextAnchor.MiddleCenter;
+
+            string FormatValue()
             {
-                // 有范围 → 滑条 + 数值标签（拖动时实时写入）
-                RectTransform area;
-                CreateRow(parent, label, tooltip, 30f, setHint, out area, indentLevel ?? GetIndentLevel(entry), GetSettingTier(entry));
+                if (percent)
+                    return ((GetNumber(entry, isInt) - min) / (max - min)).ToString("P0");
+                if (isInt) return ((int)entry.BoxedValue).ToString();
+                return NumericSettingValue.Format((float)entry.BoxedValue);
+            }
 
-                bool percent = IsShowAsPercent(entry);
-                Text valueLabel;
-                var slider = CreateSlider(area, min, max, isInt, out valueLabel);
-
-                float cur = GetNumber(entry, isInt);
-                slider.SetValueWithoutNotify(Mathf.Clamp(cur, min, max));
-                UpdateNumberLabel(valueLabel, cur, isInt, percent, min, max);
-
-                slider.onValueChanged.AddManagedListener(delegate (float v)
+            void WriteValue(string text)
+            {
+                if (isInt && !percent)
                 {
-                    if (isInt) entry.BoxedValue = (int)v;
-                    else entry.BoxedValue = v;
-                    UpdateNumberLabel(valueLabel, v, isInt, percent, min, max);
-                });
+                    if (NumericSettingValue.TryParseInteger(text, out int integer)) entry.BoxedValue = integer;
+                    return;
+                }
 
-                // 重置：从 entry 重读默认值，滑条与数值标签一并回同步
-                AddResetButton(area, entry, delegate
+                if (percent) text = text.Trim().TrimEnd('%');
+                if (!NumericSettingValue.TryParseFloat(text, out float value)) return;
+                if (percent) value = Mathf.Lerp(min, max, value / 100f);
+                if (isInt) entry.BoxedValue = Mathf.RoundToInt(value);
+                else entry.BoxedValue = value;
+            }
+
+            var refresh = BindNumericInput(input, FormatValue, WriteValue, delegate
+            {
+                if (slider != null) slider.SetValueWithoutNotify(GetNumber(entry, isInt));
+            });
+            if (hasRange)
+            {
+                slider.onValueChanged.AddManagedListener(delegate (float value)
                 {
-                    float dv = GetNumber(entry, isInt);
-                    slider.SetValueWithoutNotify(Mathf.Clamp(dv, min, max));
-                    UpdateNumberLabel(valueLabel, dv, isInt, percent, min, max);
+                    if (isInt) entry.BoxedValue = (int)value;
+                    else entry.BoxedValue = value;
+                    refresh();
                 });
             }
             else
             {
-                // 无范围 → − / + 步进
-                RectTransform area;
-                CreateSettingRow(entry, parent, label, tooltip, setHint, out area);
-
-                var minus = CreateLayoutButton(area, "Minus", "-", 30f);
-                var valueLabel = AddAreaText(area, 80f);
-                var plus = CreateLayoutButton(area, "Plus", "+", 30f);
-
                 float step = isInt ? 1f : 0.1f;
-                Action refresh = delegate
-                {
-                    UpdateNumberLabel(valueLabel, GetNumber(entry, isInt), isInt, false, 0f, 0f);
-                };
-                refresh();
                 minus.onClick.AddManagedListener(delegate { StepNumber(entry, isInt, -step); refresh(); });
                 plus.onClick.AddManagedListener(delegate { StepNumber(entry, isInt, step); refresh(); });
-                AddResetButton(area, entry, refresh);
             }
+            AddResetButton(area, entry, refresh);
         }
 
         private static void BuildEnumCycle(ConfigEntryBase entry, RectTransform parent, string label, string tooltip, Action<string> setHint)
@@ -891,13 +943,18 @@ namespace Subtitle.SettingsUI
             RectTransform area;
             CreateSettingRow(entry, parent, label, tooltip, setHint, out area);
 
-            var values = Enum.GetValues(entry.SettingType);
+            bool bilingual = entry.SettingType == typeof(BilingualMode);
+            Array values = bilingual ? BilingualSubtitles.Options(BilingualSubtitles.PrimaryLanguage) : Enum.GetValues(entry.SettingType);
             var btn = CreateLayoutButton(area, "Cycle", "", 160f);
             var txt = btn.GetComponentInChildren<Text>(true);
 
             Action refresh = delegate
             {
                 var cur = entry.BoxedValue;
+                if (bilingual && Array.IndexOf(values, cur) < 0)
+                {
+                    cur = (BilingualMode)cur == BilingualMode.EnglishAndRussian ? values.GetValue(1) : BilingualMode.Off;
+                }
                 // 枚举值显示名走 I18n（Enum.<类型名>.<值名>），语言表缺失时回落到原始枚举名
                 txt.text = cur != null
                     ? I18n.Text("Enum." + entry.SettingType.Name + "." + cur, cur.ToString())
@@ -913,6 +970,7 @@ namespace Subtitle.SettingsUI
                 {
                     if (Equals(values.GetValue(i), cur)) { idx = i; break; }
                 }
+                if (bilingual && idx < 0 && (BilingualMode)cur == BilingualMode.EnglishAndRussian) idx = 1;
                 idx = (idx + 1) % values.Length;
                 entry.BoxedValue = values.GetValue(idx);
                 refresh();
@@ -956,23 +1014,10 @@ namespace Subtitle.SettingsUI
             RectTransform area;
             CreateSettingRow(entry, parent, label, tooltip, setHint, out area);
 
-            var go = new GameObject("Input");
-            go.transform.SetParent(area, false);
-            var rt = go.AddComponent<RectTransform>();
-            var le = go.AddComponent<LayoutElement>();
-            le.flexibleWidth = 1f;
-            le.preferredHeight = 24f;
-            var img = go.AddComponent<Image>();
-            img.color = InputBg;
-
-            var input = go.AddComponent<InputField>();
-
-            var text = CreateFullChildText(rt, "Text", 13, Color.white);
-            text.supportRichText = false;
+            var input = CreateSettingInput(area, "Input", 0f);
+            var rt = (RectTransform)input.transform;
             var ph = CreateFullChildText(rt, "Placeholder", 13, HintGray);
             ph.text = I18n.Text("InputPlaceholder", "输入文本…");
-
-            input.textComponent = text;
             input.placeholder = ph;
             input.SetTextWithoutNotify(entry.BoxedValue as string ?? string.Empty);
             input.onEndEdit.AddManagedListener(delegate (string v) { entry.BoxedValue = v; });
@@ -981,6 +1026,45 @@ namespace Subtitle.SettingsUI
             {
                 input.SetTextWithoutNotify(entry.BoxedValue as string ?? string.Empty);
             });
+        }
+
+        private static InputField CreateSettingInput(RectTransform parent, string name, float width)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var rt = go.AddComponent<RectTransform>();
+            var le = go.AddComponent<LayoutElement>();
+            if (width > 0f) le.minWidth = le.preferredWidth = width;
+            else le.flexibleWidth = 1f;
+            le.preferredHeight = 24f;
+            var img = go.AddComponent<Image>();
+            img.color = InputBg;
+
+            var input = go.AddComponent<InputField>();
+            input.targetGraphic = img;
+            var text = CreateFullChildText(rt, "Text", 13, Color.white);
+            text.supportRichText = false;
+            input.textComponent = text;
+            return input;
+        }
+
+        private static Action BindNumericInput(InputField input, Func<string> read, Action<string> write, Action sync)
+        {
+            string displayed = null;
+            void Refresh()
+            {
+                displayed = read();
+                input.SetTextWithoutNotify(displayed);
+                sync();
+            }
+
+            Refresh();
+            input.onEndEdit.AddManagedListener(delegate (string value)
+            {
+                if (!input.wasCanceled && !string.Equals(value, displayed, StringComparison.Ordinal)) write(value);
+                Refresh();
+            });
+            return Refresh;
         }
 
         private static void BuildColor(ConfigEntryBase entry, RectTransform parent, string label, string tooltip, Action<string> setHint)
@@ -1019,8 +1103,7 @@ namespace Subtitle.SettingsUI
             AttachHint(blockGo, tooltip, setHint);
 
             string[] names = { "R", "G", "B", "A" };
-            var channelSliders = new List<Slider>(4);
-            var channelLabels = new List<Text>(4);
+            var refreshChannels = new List<Action>(4);
             var channelRows = new List<GameObject>(4);
             for (int ch = 0; ch < 4; ch++)
             {
@@ -1028,22 +1111,33 @@ namespace Subtitle.SettingsUI
                 channelRows.Add(row.gameObject);
                 CreateLayoutLabel(row, names[ch], 20f, 12, TextAnchor.MiddleCenter, HintGray);
 
-                Text valueLabel;
-                var slider = CreateSlider(row, 0f, 1f, false, out valueLabel);
-                channelSliders.Add(slider);
-                channelLabels.Add(valueLabel);
-
                 int captured = ch;
-                var cur = GetColor(entry);
-                slider.SetValueWithoutNotify(GetChannel(cur, captured));
-                valueLabel.text = GetChannel(cur, captured).ToString("0.00");
+                var slider = CreateSlider(row, 0f, 1f, false);
+                var input = CreateSettingInput(row, "ChannelInput", 64f);
+                input.textComponent.alignment = TextAnchor.MiddleCenter;
 
-                slider.onValueChanged.AddManagedListener(delegate (float val)
+                void WriteChannel(float value)
                 {
-                    var c = SetChannel(GetColor(entry), captured, val);
-                    entry.BoxedValue = c;
-                    swatch.color = c;
-                    valueLabel.text = val.ToString("0.00");
+                    entry.BoxedValue = SetChannel(GetColor(entry), captured, Mathf.Clamp01(value));
+                }
+
+                var refresh = BindNumericInput(input,
+                    () => NumericSettingValue.Format(GetChannel(GetColor(entry), captured)),
+                    text =>
+                    {
+                        if (NumericSettingValue.TryParseFloat(text, out float value)) WriteChannel(value);
+                    },
+                    delegate
+                    {
+                        var color = GetColor(entry);
+                        slider.SetValueWithoutNotify(GetChannel(color, captured));
+                        swatch.color = color;
+                    });
+                refreshChannels.Add(refresh);
+                slider.onValueChanged.AddManagedListener(delegate (float value)
+                {
+                    WriteChannel(value);
+                    refresh();
                 });
             }
 
@@ -1055,14 +1149,7 @@ namespace Subtitle.SettingsUI
             // 整块重置（标题行右端）：色板 + 4 条 RGBA 滑条一并回同步到默认值
             AddResetButton(head, entry, delegate
             {
-                var dc = GetColor(entry);
-                swatch.color = dc;
-                for (int ch = 0; ch < 4; ch++)
-                {
-                    float cv = GetChannel(dc, ch);
-                    channelSliders[ch].SetValueWithoutNotify(cv);
-                    channelLabels[ch].text = cv.ToString("0.00");
-                }
+                foreach (var refresh in refreshChannels) refresh();
             });
         }
 
@@ -1119,7 +1206,11 @@ namespace Subtitle.SettingsUI
 
         private static void StepNumber(ConfigEntryBase entry, bool isInt, float delta)
         {
-            if (isInt) entry.BoxedValue = (int)entry.BoxedValue + (int)delta;
+            if (isInt)
+            {
+                long stepped = (long)(int)entry.BoxedValue + (int)delta;
+                entry.BoxedValue = (int)Math.Max(int.MinValue, Math.Min(int.MaxValue, stepped));
+            }
             else entry.BoxedValue = (float)entry.BoxedValue + delta;
         }
 
@@ -1151,17 +1242,6 @@ namespace Subtitle.SettingsUI
         {
             var attrs = GetCmAttributes(entry);
             return attrs != null && attrs.ShowRangeAsPercent == true;
-        }
-
-        private static void UpdateNumberLabel(Text label, float v, bool isInt, bool percent, float min, float max)
-        {
-            if (label == null) return;
-            if (percent && max > min)
-                label.text = ((v - min) / (max - min)).ToString("P0");
-            else if (isInt)
-                label.text = ((int)v).ToString();
-            else
-                label.text = v.ToString("0.##");
         }
 
         // AcceptableValueList<T> 只在泛型子类上暴露 GetAcceptableValues()，反射取一次
@@ -1253,6 +1333,13 @@ namespace Subtitle.SettingsUI
         private static RectTransform CreateRow(RectTransform parent, string label, string tooltip, float height,
             Action<string> setHint, out RectTransform controlArea, int indentLevel = 0, SettingTier tier = SettingTier.Basic)
         {
+            var appearance = s_LayoutAppearance;
+            if (appearance != null && !appearance.RowCreated && UnityCompat.SameObject(appearance.Parent, parent))
+            {
+                appearance.RowCreated = true;
+                label = appearance.Name ?? label;
+                tier = (SettingTier)appearance.Tier;
+            }
             var rowGo = new GameObject("Row");
             rowGo.transform.SetParent(parent, false);
             var rowRt = rowGo.AddComponent<RectTransform>();
@@ -1330,6 +1417,7 @@ namespace Subtitle.SettingsUI
             }
             var t = go.AddComponent<Text>();
             t.font = UiWidgets.DefaultFont;
+            t.supportRichText = false;
             t.text = text;
             t.fontSize = size;
             t.color = color;
@@ -1372,7 +1460,7 @@ namespace Subtitle.SettingsUI
             return btn;
         }
 
-        private static Slider CreateSlider(RectTransform parent, float min, float max, bool wholeNumbers, out Text valueLabel)
+        private static Slider CreateSlider(RectTransform parent, float min, float max, bool wholeNumbers)
         {
             var go = new GameObject("Slider");
             go.transform.SetParent(parent, false);
@@ -1417,7 +1505,6 @@ namespace Subtitle.SettingsUI
             slider.maxValue = max;
             slider.wholeNumbers = wholeNumbers;
 
-            valueLabel = AddAreaText(parent, 64f);
             return slider;
         }
 

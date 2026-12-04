@@ -211,6 +211,9 @@ namespace Subtitle.SettingsUI
         // 角色类别循环顺序：与颜色查找表的键集合一致（不含 Unknown）
         private static readonly Settings.RoleKind[] kCycleKinds =
         {
+#if GAME_IL2CPP
+            Settings.RoleKind.Narrator,
+#endif
             Settings.RoleKind.Player, Settings.RoleKind.Teammate,
             Settings.RoleKind.PmcBear, Settings.RoleKind.PmcUsec,
             Settings.RoleKind.Scav, Settings.RoleKind.Raider, Settings.RoleKind.Rogue, Settings.RoleKind.Cultist,
@@ -324,6 +327,9 @@ namespace Subtitle.SettingsUI
             switch (kind)
             {
                 case Settings.RoleKind.Player: fallback = "玩家"; break;
+#if GAME_IL2CPP
+                case Settings.RoleKind.Narrator: return I18n.Text("NativeNarration.Label", "旁白");
+#endif
                 case Settings.RoleKind.Teammate: fallback = "队友"; break;
                 case Settings.RoleKind.PmcBear: fallback = "PMC·BEAR"; break;
                 case Settings.RoleKind.PmcUsec: fallback = "PMC·USEC"; break;
@@ -415,6 +421,14 @@ namespace Subtitle.SettingsUI
             float paneW = _lastPaneW >= 50f ? _lastPaneW : 400f;
             float y = 2f;
             bool subtitleReady = RefreshSample(_subCaption, _subStage, _subText, RefreshSubtitle, paneW, ref y);
+#if GAME_IL2CPP
+            bool showVoices = _kind != Settings.RoleKind.Narrator;
+            _dmCaption.gameObject.SetActive(showVoices);
+            _dmStage.gameObject.SetActive(showVoices);
+            _w3dCaption.gameObject.SetActive(showVoices);
+            _w3dStage.gameObject.SetActive(showVoices);
+            if (!showVoices) return subtitleReady;
+#endif
             bool danmakuReady = RefreshSample(_dmCaption, _dmStage, _dmText, RefreshDanmaku, paneW, ref y);
             bool bubbleReady = RefreshSample(_w3dCaption, _w3dStage, _w3dText, RefreshWorld3D, paneW, ref y);
             return subtitleReady && danmakuReady && bubbleReady;
@@ -472,6 +486,14 @@ namespace Subtitle.SettingsUI
             // 2) 样式：与 CreateSubtitleLine 同一入口
             Settings.ApplySubtitleTextOverrides(_subText);
             _subText.color = Settings.GetTextColor(_kind, Settings.Channel.Subtitle);
+#if GAME_IL2CPP
+            if (_kind == Settings.RoleKind.Narrator)
+            {
+                line = NativeNarration.FormatNarratorPreview(GetSampleLine(I18n.Text("NativeNarration.Sample", "这里已经很久没有人来过了。")),
+                    Settings.SubtitleShowRoleTag?.Value != false);
+                _subText.color = Color.white;
+            }
+#endif
 
             bool wrap = Settings.SubtitleWrap != null && Settings.SubtitleWrap.Value;
             int limit = Settings.SubtitleWrapLength != null ? Settings.SubtitleWrapLength.Value : 0;

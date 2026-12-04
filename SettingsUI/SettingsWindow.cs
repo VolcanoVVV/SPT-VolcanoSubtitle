@@ -35,6 +35,9 @@ namespace Subtitle.SettingsUI
         private ScrollRect _catScroll;
         private Button _catBtnTpl;
         private readonly List<Button> _catButtons = new List<Button>();
+        private readonly HashSet<string> _expandedSectionGroups = new HashSet<string>(StringComparer.Ordinal);
+        private readonly Dictionary<string, SectionNavigation> _sectionNavigation =
+            new Dictionary<string, SectionNavigation>(StringComparer.Ordinal);
 
         private RectTransform _centerContent;
         private ScrollRect _centerScroll;
@@ -79,7 +82,17 @@ namespace Subtitle.SettingsUI
             public string Section;
             public string DisplayName;
             public List<ConfigEntryBase> Entries;
+            public LayoutSection Layout;
             public int SortOrder;
+
+        }
+
+        private class SectionNavigation
+        {
+            public LayoutSection Group;
+            public Button Header;
+            public Text Label;
+            public RectTransform Rows;
         }
         private readonly List<Category> _categories = new List<Category>();
         private int _currentCategory = -1;
@@ -93,6 +106,7 @@ namespace Subtitle.SettingsUI
 
         private static readonly Color CatNormal = new Color(0.20f, 0.20f, 0.20f, 1f);
         private static readonly Color CatSelected = new Color(0.40f, 0.40f, 0.40f, 1f);
+        private static readonly Color CatGroup = new Color(0.27f, 0.27f, 0.27f, 1f);
 
         public bool IsVisible
         {
@@ -119,6 +133,7 @@ namespace Subtitle.SettingsUI
             // 诊断：构建失败时窗口会永远打不开（Toggle 因 _windowRoot 为空而静默返回），必须落日志
             try
             {
+                LoadSettingsLayout();
                 BuildCategories();
                 BuildUI();
                 if (_categories.Count > 0) SelectCategory(0);
@@ -196,6 +211,7 @@ namespace Subtitle.SettingsUI
         private void Hide()
         {
             CloseCustomDialogue();
+            CancelLayoutDrag();
             if (_windowRoot != null) _windowRoot.SetActive(false);
             HideFloatingHintInstance(); // 防御：窗口关闭时浮动说明框一并收起，避免残留
         }
@@ -207,6 +223,12 @@ namespace Subtitle.SettingsUI
             _categories.Clear();
             _showAdvancedOptions = Settings.ShowAdvancedOptions?.Value == true;
             _showDeveloperOptions = Settings.ShowDeveloperOptions?.Value == true;
+            UpdateLayoutEditorButton();
+            if (_appliedLayout != null)
+            {
+                BuildCustomCategories();
+                return;
+            }
             var entries = Settings.ConfigEntries;
             if (entries == null) return;
 
@@ -264,6 +286,9 @@ namespace Subtitle.SettingsUI
             if (string.Equals(section, "4.1 3D气泡 - 进阶", StringComparison.Ordinal)) return 410;
             if (string.Equals(section, "4.2 3D气泡 - 角色颜色", StringComparison.Ordinal)) return 420;
             if (string.Equals(section, "4.3 3D气泡 - 角色文本颜色", StringComparison.Ordinal)) return 430;
+#if GAME_4_1 && !GAME_IL2CPP
+            if (string.Equals(section, Settings.ModIntegrationSection, StringComparison.Ordinal)) return 500;
+#endif
 
             if (string.Equals(section, "99. 测试", StringComparison.Ordinal)) return 9900;
             return 9000;
@@ -297,11 +322,40 @@ namespace Subtitle.SettingsUI
         {
             UiWidgets.ClearChildren(_catContent);
             _catButtons.Clear();
+            _sectionNavigation.Clear();
+
+            var layout = _appliedLayout;
+            if (layout == null)
+            {
+                layout = new SettingsLayout();
+                foreach (var category in _categories)
+                    layout.Sections.Add(new LayoutSection { Id = category.Section });
+                GroupDefaultSections(layout);
+            }
+            var groups = new Dictionary<string, LayoutSection>(StringComparer.Ordinal);
+            foreach (var group in layout.Sections)
+                if (group.Children != null)
+                    foreach (var child in group.Children) groups.Add(child.Id, group);
 
             for (int i = 0; i < _categories.Count; i++)
             {
-                var btn = UiWidgets.InstantiateButton(_catBtnTpl, _catContent, _categories[i].DisplayName,
+                var category = _categories[i];
+                var parent = _catContent;
+                string name = category.DisplayName;
+                if (groups.TryGetValue(category.Section, out var group))
+                {
+                    parent = GetSectionGroupRows(group);
+                    if (category.Layout?.Name == null && DefaultSectionGroupId(category.Section) == group.Id)
+                    {
+                        int separator = name.IndexOf(" - ", StringComparison.Ordinal);
+                        if (separator < 0) separator = name.IndexOf(" — ", StringComparison.Ordinal);
+                        if (separator >= 0) name = name.Substring(separator + 3);
+                    }
+                }
+
+                var btn = UiWidgets.InstantiateButton(_catBtnTpl, parent, name,
                     new Vector2(8f, 0f), new Vector2(-6f, 0f), true, 0f);
+                btn.GetComponentInChildren<Text>(true).supportRichText = false;
                 _catButtons.Add(btn);
                 int captured = i;
                 btn.onClick.AddManagedListener(delegate { SelectCategory(captured); });
@@ -309,16 +363,60 @@ namespace Subtitle.SettingsUI
             LayoutRebuilder.ForceRebuildLayoutImmediate(_catContent);
         }
 
+        private RectTransform GetSectionGroupRows(LayoutSection section)
+        {
+            if (_sectionNavigation.TryGetValue(section.Id, out var group)) return group.Rows;
+
+            var header = UiWidgets.InstantiateButton(_catBtnTpl, _catContent, "",
+                new Vector2(8f, 0f), new Vector2(-6f, 0f), true, 0f);
+            group = new SectionNavigation
+            {
+                Group = section,
+                Header = header,
+                Label = header.GetComponentInChildren<Text>(true),
+                Rows = UiWidgets.CreateNestedRows(_catContent, "SectionGroupCategories", 12)
+            };
+            group.Label.supportRichText = false;
+            _sectionNavigation.Add(section.Id, group);
+            UpdateSectionGroupFold(group);
+            header.onClick.AddManagedListener(delegate
+            {
+                if (!_expandedSectionGroups.Add(section.Id)) _expandedSectionGroups.Remove(section.Id);
+                UpdateSectionGroupFold(group);
+                UpdateCategoryHighlight();
+                LayoutRebuilder.ForceRebuildLayoutImmediate(_catContent);
+            });
+            return group.Rows;
+        }
+
+        private void UpdateSectionGroupFold(SectionNavigation group)
+        {
+            bool expanded = _expandedSectionGroups.Contains(group.Group.Id);
+            group.Rows.gameObject.SetActive(expanded);
+            if (group.Label != null) group.Label.text = (expanded ? "▼  " : "▶  ") + LayoutSectionName(group.Group);
+        }
+
         private void SelectCategory(int index)
         {
             if (index < 0 || index >= _categories.Count) return;
             _currentCategory = index;
-            for (int i = 0; i < _catButtons.Count; i++)
-                SetButtonBg(_catButtons[i], i == index ? CatSelected : CatNormal);
+            UpdateCategoryHighlight();
             if (_currentCategoryTitle != null)
                 _currentCategoryTitle.text = _categories[index].DisplayName;
             RebuildCenter(_categories[index]);
             SetHint(null);
+        }
+
+        private void UpdateCategoryHighlight()
+        {
+            for (int i = 0; i < _catButtons.Count; i++)
+                SetButtonBg(_catButtons[i], i == _currentCategory ? CatSelected : CatNormal);
+
+            string selected = _currentCategory >= 0 && _currentCategory < _categories.Count
+                ? _categories[_currentCategory].Section : null;
+            foreach (var group in _sectionNavigation.Values)
+                SetButtonBg(group.Header, !group.Rows.gameObject.activeSelf &&
+                    group.Group.Children.Exists(child => child.Id == selected) ? CatSelected : CatGroup);
         }
 
         private static void SetButtonBg(Button btn, Color c)
@@ -336,13 +434,18 @@ namespace Subtitle.SettingsUI
             UiWidgets.ClearChildren(_centerContent);
             if (cat == null || cat.Entries == null) return;
 
-            // 分类顶部的特殊行（预设/字体包选择器、台词面板与测试按钮 —— 原 F12 自绘按钮的 GUI 等价物）
-            SettingControlFactory.BuildSpecialRows(cat.Section, _showAdvancedOptions, _centerContent, SetHint, RefreshCurrentCategory);
+            if (cat.Layout != null)
+            {
+                SettingControlFactory.BuildLayoutRows(cat.Layout.Rows, _layoutOptions, _centerContent,
+                    _showAdvancedOptions, _showDeveloperOptions, SetHint, RefreshCurrentCategoryKeepScroll);
+            }
+            else
+            {
+                SettingControlFactory.BuildSpecialRows(cat.Section, _showAdvancedOptions, _centerContent, SetHint, RefreshCurrentCategory);
 
-            // 普通条目：按 Indent 元数据归成“开关父项 + 子选项组”（父关 → 子项置灰；父行带折叠按钮），
-            // 父开关切换时保留滚动位置整栏重建以刷新子项置灰状态
-            SettingControlFactory.BuildGrouped(cat.Entries, _centerContent, SetHint, RefreshCurrentCategoryKeepScroll);
-
+                SettingControlFactory.BuildCategoryEntries(cat.Section, cat.Entries,
+                    _centerContent, SetHint, RefreshCurrentCategoryKeepScroll);
+            }
 
             LayoutRebuilder.ForceRebuildLayoutImmediate(_centerContent);
             if (_centerScroll != null) _centerScroll.verticalNormalizedPosition = 1f;
@@ -681,6 +784,7 @@ namespace Subtitle.SettingsUI
                 }
             });
 
+            BuildLayoutEditorButton(top);
             var close = UiWidgets.CreateButton(top, "Close", I18n.Text("Close", "关闭"),
                 new Vector2(0.945f, 0.15f), new Vector2(0.995f, 0.85f),
                 new Color(0.25f, 0.25f, 0.25f, 1f), 13, true);
