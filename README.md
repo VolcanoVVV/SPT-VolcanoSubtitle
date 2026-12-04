@@ -1,5 +1,9 @@
 # Volcano Subtitle / 火山家的实时字幕
 
+<p align="center">
+  <img src="docs/assets/volcano-subtitle-avatar.png" alt="Volcano Subtitle 头像，橙色火山、声波与双行字幕" width="256">
+</p>
+
 为 SPT 游戏内角色语音显示字幕，提供普通字幕、弹幕和头顶 3D 气泡，以及实验室广播字幕。文本通过语音事件、声线和剪辑编号匹配本地资源；本项目不包含语音识别或在线机器翻译。
 
 当前源码版本为 **2.2.1**。更新内容见 [更新记录](CHANGELOG.md)，安装包见 [GitHub Releases](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases)。
