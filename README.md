@@ -2,7 +2,7 @@
 
 为 SPT 游戏内角色语音显示字幕，提供普通字幕、弹幕和头顶 3D 气泡，以及实验室广播字幕。文本通过语音事件、声线和剪辑编号匹配本地资源；本项目不包含语音识别或在线机器翻译。
 
-当前源码版本为 **2.3.0**。更新内容见 [更新记录](CHANGELOG.md)，安装包见 [GitHub Releases](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases)。
+当前源码版本为 **2.2.0**。更新内容见 [更新记录](CHANGELOG.md)，安装包见 [GitHub Releases](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases)。
 
 ## 版本与依赖
 

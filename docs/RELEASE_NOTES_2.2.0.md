@@ -1,15 +1,17 @@
-# 火山家的实时字幕 2.3.0
+# 火山家的实时字幕 2.2.0
 
 本版相对于 [2.1.0](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/tag/2.1.0) 更新了原生字幕接管、双语字幕和 F9 设置布局。
+
+本次重新打包更正了误用的 2.3.0 版本号。已安装该版本的玩家可以直接换用对应的 2.2.0 安装包。
 
 ## 下载
 
 | SPT 版本 | 对照客户端 | 安装包 |
 | --- | --- | --- |
-| 3.11 | Mono，EFT 35392 | `VolcanoSubtitle-2.3.0-SPT-3.11.zip` |
-| 4.0 | Mono，EFT 40087 | `VolcanoSubtitle-2.3.0-SPT-4.0.zip` |
-| 4.1 | Mono，EFT 40743 | `VolcanoSubtitle-2.3.0-SPT-4.1.zip` |
-| 5.0 BE | IL2CPP，EFT `1.3.5.1-48982-6fb17acb` | `VolcanoSubtitle-2.3.0-SPT-5.0-BE-experimental.zip` |
+| 3.11 | Mono，EFT 35392 | `VolcanoSubtitle-2.2.0-SPT-3.11.zip` |
+| 4.0 | Mono，EFT 40087 | `VolcanoSubtitle-2.2.0-SPT-4.0.zip` |
+| 4.1 | Mono，EFT 40743 | `VolcanoSubtitle-2.2.0-SPT-4.1.zip` |
+| 5.0 BE | IL2CPP，EFT `1.3.5.1-48982-6fb17acb` | `VolcanoSubtitle-2.2.0-SPT-5.0-BE-experimental.zip` |
 
 ## 更新内容
 
@@ -30,13 +32,13 @@
 
 退出游戏后，解压对应版本，将包内 `BepInEx` 合并到游戏目录。升级前备份自行修改的语言资源、预设和过滤文件，以及 `BepInEx/config` 中的字幕配置、布局和自定义台词。5.0 BE 需要对应的 EFT 构建与可加载的托管 Newtonsoft.Json 13.x。
 
-四个 Release 构建与安装包均已核对。自动回归和客户端针对性验证覆盖双语长句、滚动进度及对话呈现回调。完整的真实战局长时间运行与 Fika 主客机仍需实机验证。
+本次已重跑自动回归，并重新构建和核对四个安装包。前次发布的客户端针对性验证覆盖双语长句、滚动进度及对话呈现回调。完整的真实战局长时间运行与 Fika 主客机仍需实机验证。
 
 ## SHA-256
 
 | 安装包 | 校验值 |
 | --- | --- |
-| `VolcanoSubtitle-2.3.0-SPT-3.11.zip` | `a0f2e81a4559f43730b8592bb2fce98cbb8f3fb4f4812a946947c351ab819951` |
-| `VolcanoSubtitle-2.3.0-SPT-4.0.zip` | `080f5bd335a97477904f83d4ccab9fbac053a603e7250d5dcb1ffb38315be714` |
-| `VolcanoSubtitle-2.3.0-SPT-4.1.zip` | `34ccddf9a7b88effbdf80f8595619af5753784cc583ca2c555d32a66b01cc860` |
-| `VolcanoSubtitle-2.3.0-SPT-5.0-BE-experimental.zip` | `7745bf4be4dd44dffe8a91723da66eabe73f4d0f1ef4608271d8d07d6e8979a3` |
+| `VolcanoSubtitle-2.2.0-SPT-3.11.zip` | `47ad71326ce852fea1edc92ec228481d668042965446e82c67debfecd9973386` |
+| `VolcanoSubtitle-2.2.0-SPT-4.0.zip` | `b2680aaca49636f78d4142d7ee2e0b4c4beba9e016e3a93213d410becba9b1d4` |
+| `VolcanoSubtitle-2.2.0-SPT-4.1.zip` | `6334d21193b0981bd7f257079a0c1eeb23bd7e6ce101931281759b296e02bb9f` |
+| `VolcanoSubtitle-2.2.0-SPT-5.0-BE-experimental.zip` | `6e0eea00085ba6f12882c9cc44573f72dea85c7f0855c853c6e9985ecde0a6c6` |
