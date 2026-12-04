@@ -25,8 +25,6 @@ namespace Subtitle.Patch
             if (screen == null) return;
 
             Plugin.Instance.TryAttachToBattleUIScreen(screen);
-            if (screen.GetComponent<UIStateListener>() == null)
-                screen.gameObject.AddComponent<UIStateListener>();
         }
     }
 }

@@ -37,6 +37,25 @@ namespace SubtitleSystem
 #endif
         private readonly Stack<GameObject> _linePool = new Stack<GameObject>(); // 字幕行对象池（减少 GC）
         private readonly List<GameObject> _activeLines = new List<GameObject>(); // 当前显示的字幕行
+        private List<SubtitlePlayback> _battlePlayback;
+
+        // 纯播放状态由战局会话持有，BattleUI 重建时可以用原来的时间轴恢复。
+        internal sealed class SubtitlePlayback
+        {
+            internal string Text;
+            internal Color Color;
+            internal SubtitleEffectPlan Effects;
+            internal long Sequence;
+            internal int Priority;
+            internal float VoiceDuration, StartedAt, StartedAtUnscaled, FadeIn, HoldDuration;
+            internal float MarqueeUntil;
+
+            internal float Elapsed => VoiceDuration > 0f && !float.IsInfinity(VoiceDuration)
+                ? Time.unscaledTime - StartedAtUnscaled
+                : Time.time - StartedAt;
+
+            internal bool IsComplete(float elapsed) => elapsed >= Mathf.Max(FadeIn + HoldDuration, MarqueeUntil);
+        }
 
         // 常量定义，用于控制字幕行为
         private const float FadeInTimeDefault = 0.15f; // 字幕淡入与行高展开默认时间
@@ -88,10 +107,10 @@ namespace SubtitleSystem
             public SubtitleLineState(System.IntPtr pointer) : base(pointer) { }
 #endif
             public int Version;
-            public int Priority;
-            public long Sequence;
+            internal SubtitlePlayback Playback;
+            public int Priority => Playback.Priority;
+            public long Sequence => Playback.Sequence;
             public float TargetHeight;
-            public float VoiceDuration, StartedAt, StartedAtUnscaled, FadeIn;
             public bool HeightAnimating;
             public bool Exiting;
             internal SubtitleEffectRenderer Effects;
@@ -373,6 +392,25 @@ namespace SubtitleSystem
                 _subtitlePanel.SetActive(visible);
         }
 
+        internal void RestoreBattlePlayback(List<SubtitlePlayback> playback)
+        {
+            if (ReferenceEquals(_battlePlayback, playback)) return;
+            _battlePlayback = playback;
+            if (Subtitle.Config.Settings.EnableSubtitle?.Value != true)
+            {
+                playback.Clear();
+                return;
+            }
+
+            foreach (var entry in playback.ToArray())
+            {
+                if (entry.IsComplete(entry.Elapsed) || !ReserveSubtitleSlot(entry.Priority))
+                    playback.Remove(entry);
+                else
+                    ShowPlayback(entry);
+            }
+        }
+
         public void RefreshSubtitleStyles()
         {
             if (_subtitlePanel == null) return;
@@ -494,23 +532,40 @@ namespace SubtitleSystem
             float dur = durationSec > 0f ? durationSec : LineDuration;
             dur += extraSec;
 
-            var line = CreateSubtitleLine(text, color, voiceDurationSec);
+            var playback = new SubtitlePlayback
+            {
+                Text = text,
+                Color = color,
+                Effects = effects,
+                Priority = priority,
+                Sequence = ++_lineSequence,
+                VoiceDuration = voiceDurationSec,
+                StartedAt = Time.time,
+                StartedAtUnscaled = Time.unscaledTime,
+                FadeIn = GetSubtitleFadeInSec(),
+                HoldDuration = Mathf.Max(dur, GetMinimumReadingTime(text))
+            };
+            ShowPlayback(playback);
+            // 由原生对话会话显式清理的常驻行仍由该会话管理。
+            if (!float.IsInfinity(dur)) _battlePlayback?.Add(playback);
+            sequence = playback.Sequence;
+            return true;
+        }
+
+        private void ShowPlayback(SubtitlePlayback playback)
+        {
+            _lineSequence = Math.Max(_lineSequence, playback.Sequence);
+            var line = CreateSubtitleLine(playback);
             var state = line.GetComponent<SubtitleLineState>();
-            state.Priority = priority;
-            sequence = state.Sequence = ++_lineSequence;
-            state.Exiting = false;
-            if (effects != null)
+            if (playback.Effects != null)
             {
                 if (state.Effects == null)
                     state.Effects = new SubtitleEffectRenderer(line.GetComponentInChildren<TextMeshProUGUI>(true));
-                state.Effects.SetPlan(effects, Time.unscaledTime, unchecked((int)state.Sequence));
+                state.Effects.SetPlan(playback.Effects, playback.StartedAtUnscaled, unchecked((int)playback.Sequence));
             }
-            // CreateSubtitleLine already versioned this row for its deferred layout pass.
-            int version = state.Version;
 
             _activeLines.Add(line);
-            this.StartCoroutine(SubtitleLifecycleCoroutine(line, state, version, dur));
-            return true;
+            this.StartCoroutine(SubtitleLifecycleCoroutine(line, state, state.Version));
         }
 
         // 添加新字幕
@@ -615,7 +670,7 @@ namespace SubtitleSystem
         }
 
         // 创建字幕行对象
-        private GameObject CreateSubtitleLine(string text, Color color, float voiceDurationSec)
+        private GameObject CreateSubtitleLine(SubtitlePlayback playback)
         {
             // 优先从对象池复用（减少 GC）
             GameObject row = null;
@@ -653,10 +708,7 @@ namespace SubtitleSystem
             lineState.Version++;
             lineState.Exiting = false;
             lineState.HeightAnimating = false;
-            lineState.VoiceDuration = voiceDurationSec;
-            lineState.StartedAt = Time.time;
-            lineState.StartedAtUnscaled = Time.unscaledTime;
-            lineState.FadeIn = GetSubtitleFadeInSec();
+            lineState.Playback = playback;
 
             // 配置 RectTransform
             var rectTransform = row.GetComponent<RectTransform>();
@@ -674,13 +726,14 @@ namespace SubtitleSystem
                 Subtitle.Config.Settings.NormalizeTextRectForBackground(textComponent);
 
             // 最终颜色：按调用方/Setting 决定
-            textComponent.color = color;
+            textComponent.color = playback.Color;
 
             var rawHolder = row.GetComponent<SubtitleRawText>();
             if (rawHolder == null) rawHolder = row.AddComponent<SubtitleRawText>();
-            rawHolder.Value = text;
+            rawHolder.Value = playback.Text;
 
             // 根据 Setting 的 WrapLength 做可见字符强制换行
+            string text = playback.Text;
             try
             {
                 text = ApplySubtitleWrap(text);
@@ -712,6 +765,7 @@ namespace SubtitleSystem
             var state = line.GetComponent<SubtitleLineState>();
             if (state != null)
             {
+                _battlePlayback?.Remove(state.Playback);
                 state.Version++;
                 state.Exiting = true;
                 state.HeightAnimating = false;
@@ -872,14 +926,16 @@ namespace SubtitleSystem
             var mq = row.GetComponent<SubtitleMarqueeState>();
             if (mq == null) mq = row.AddComponent<SubtitleMarqueeState>();
             mq.Active = rr.marquee;
+            var playback = row.GetComponent<SubtitleLineState>().Playback;
+            playback.MarqueeUntil = 0f;
             if (mq.Active)
             {
-                var line = row.GetComponent<SubtitleLineState>();
                 float charsPerSec = forceLongMarquee ? GetLongLineCharsPerSecond() : GetSubtitleMarqueeCharsPerSecond();
                 float travel = Mathf.Max(rr.posX0 - rr.posX1, rr.originalX0 - rr.originalX1);
                 float fallback = travel / Mathf.Max(MarqueeMinSpeedPx, txt.fontSize * charsPerSec);
-                mq.Timing = new SubtitleMarqueeTiming(line.VoiceDuration, line.FadeIn, fallback);
+                mq.Timing = new SubtitleMarqueeTiming(playback.VoiceDuration, playback.FadeIn, fallback);
                 mq.EndHold = forceLongMarquee ? GetLongLineEndHoldSec() : GetSubtitleMarqueeEndHoldSec();
+                playback.MarqueeUntil = mq.Timing.EndAfter(mq.EndHold);
                 mq.TextRect = txt.rectTransform;
                 mq.OriginalRect = originalText != null ? originalText.rectTransform : null;
                 mq.StartX = rr.posX0;
@@ -888,7 +944,7 @@ namespace SubtitleSystem
                 mq.OriginalStartX = rr.originalX0;
                 mq.OriginalEndX = rr.originalX1;
                 mq.OriginalY = rr.originalY;
-                UpdateMarqueePosition(mq, line);
+                UpdateMarqueePosition(mq, playback.Elapsed);
             }
 
             // 8) 背景（可选）
@@ -980,21 +1036,22 @@ namespace SubtitleSystem
         {
             var r = new RowMeasureResult();
 
-            // 第一遍测量：换行模式下按“最终换行宽度”（maxWidth 与长度上限的较小值）测
-            float measureCap = maxWidth;
+            // 不换行时测完整文本。滚动窗口的宽度不能反过来限制测量结果。
+            float measureCap = wrapOn ? maxWidth : float.PositiveInfinity;
             if (wrapOn && capPx > 0f) measureCap = Mathf.Min(maxWidth, capPx);
-            Vector2 pref1 = MeasurePreferredSize(txt, original != null ? float.PositiveInfinity : measureCap);
+            Vector2 pref1 = MeasurePreferredSize(txt, measureCap);
             // 抗低估余量：加粗等渲染比生成器估计略宽，按测量宽 5%（至少 2px）放宽，避免文本超出背景盒
             float textW = Mathf.Ceil(pref1.x) + Mathf.Max(MeasureSlackMinX, Mathf.Ceil(pref1.x * MeasureSlackRatioX));
             float mainW = textW;
             float originalW = 0f, originalH = 0f, originalIndent = 0f;
 
-            // 超长滚动判定：不换行 + 设了长度上限 + 开滚动 + 文本宽于窗口
             float windowW = 0f;
-            if (!wrapOn && capPx > 0f && marqueeOn)
+            if (!wrapOn && marqueeOn && (maxWidth > 0f || capPx > 0f))
             {
-                // 窗口宽 ≤ maxWidth - padding/描边余量，保证背景盒不会突破 maxWidth
-                windowW = Mathf.Min(capPx, Mathf.Max(60f, maxWidth - padX * 2f - extraX * 2f));
+                // 长度上限为 0 时，仍以布局可用宽度判断单行是否溢出。
+                // 首帧面板尚无宽度时，先沿用明确的长度上限，之后随布局重测。
+                windowW = maxWidth > 0f ? Mathf.Max(1f, maxWidth - padX * 2f - extraX * 2f) : capPx;
+                if (capPx > 0f) windowW = Mathf.Min(capPx, windowW);
                 if (original != null)
                 {
                     Vector2 originalSize = MeasurePreferredSize(original, float.PositiveInfinity);
@@ -1011,8 +1068,7 @@ namespace SubtitleSystem
             // 第二遍测量：按“最终文本宽”复测高度。
             // 渲染时会按最终宽度重新换行，行数可能多于第一遍（按 maxWidth 测）的结果；
             // 高度取两遍的大者，否则多出的行会超出盒高（换行台词的第二行不被背景覆盖）
-            float finalTextW = r.marquee ? windowW : textW;
-            Vector2 pref2 = original == null ? MeasurePreferredSize(txt, Mathf.Max(1f, finalTextW)) : pref1;
+            Vector2 pref2 = wrapOn ? MeasurePreferredSize(txt, Mathf.Max(1f, textW)) : pref1;
             float textH = Mathf.Ceil(Mathf.Max(pref1.y, pref2.y)) + MeasureSlackY;
             float mainH = textH;
             textH += originalH;
@@ -1129,25 +1185,23 @@ namespace SubtitleSystem
         }
 
         // 单行完整生命周期：快速淡入并展开行高，停留结束后淡出并收缩行高
-        private IEnumerator SubtitleLifecycleCoroutine(GameObject line, SubtitleLineState state, int version, float durationSec)
+        private IEnumerator SubtitleLifecycleCoroutine(GameObject line, SubtitleLineState state, int version)
         {
             var canvasGroup = line.GetComponent<CanvasGroup>() ?? line.AddComponent<CanvasGroup>();
             var layout = line.GetComponent<LayoutElement>();
             state.HeightAnimating = true;
-            canvasGroup.alpha = 0f;
-            SetAnimatedLineHeight(layout, 0f);
 
+            var playback = state.Playback;
             var marquee = line.GetComponent<SubtitleMarqueeState>();
-            float fadeInSec = state.FadeIn;
-            float elapsed = 0f;
-            while (elapsed < fadeInSec)
+            float fadeInSec = playback.FadeIn;
+            while (playback.Elapsed < fadeInSec)
             {
                 if (!LineStateValid(line, state, version) || state.Exiting) yield break;
-                elapsed += Time.deltaTime;
+                float elapsed = playback.Elapsed;
                 float k = EaseOutCubic(Mathf.Clamp01(elapsed / fadeInSec));
                 canvasGroup.alpha = k;
                 SetAnimatedLineHeight(layout, state.TargetHeight * k);
-                UpdateMarqueePosition(marquee, state);
+                UpdateMarqueePosition(marquee, elapsed);
                 yield return null;
             }
 
@@ -1156,17 +1210,15 @@ namespace SubtitleSystem
             state.HeightAnimating = false;
             SetAnimatedLineHeight(layout, state.TargetHeight);
 
-            float holdDuration = Mathf.Max(durationSec, GetMinimumReadingTime(line));
-            elapsed = 0f;
             while (LineStateValid(line, state, version) && !state.Exiting)
             {
-                bool finishedScrolling = UpdateMarqueePosition(marquee, state);
-                if (elapsed >= holdDuration && finishedScrolling)
+                float elapsed = playback.Elapsed;
+                UpdateMarqueePosition(marquee, elapsed);
+                if (playback.IsComplete(elapsed))
                 {
                     BeginSubtitleExit(line);
                     yield break;
                 }
-                elapsed += Time.deltaTime;
                 yield return null;
             }
         }
@@ -1177,6 +1229,7 @@ namespace SubtitleSystem
             var state = line.GetComponent<SubtitleLineState>();
             if (state == null || state.Exiting) return;
 
+            _battlePlayback?.Remove(state.Playback);
             state.Exiting = true;
             state.Version++;
             int version = state.Version;
@@ -1233,7 +1286,7 @@ namespace SubtitleSystem
             return 1f - inv * inv * inv;
         }
 
-        private static float GetMinimumReadingTime(GameObject line)
+        private static float GetMinimumReadingTime(string text)
         {
             try
             {
@@ -1243,8 +1296,7 @@ namespace SubtitleSystem
             }
             catch { }
 
-            var raw = line != null ? line.GetComponent<SubtitleRawText>() : null;
-            int chars = CountVisibleChars(raw != null ? raw.Value : null);
+            int chars = CountVisibleChars(text);
             float minSec = 1.2f;
             float leadSec = 0.5f;
             float charsPerSec = 10f;
@@ -1365,19 +1417,15 @@ namespace SubtitleSystem
             return (limit > 0) ? ForceWrapByLength(src, limit) : src;
         }
 
-        private static bool UpdateMarqueePosition(SubtitleMarqueeState marquee, SubtitleLineState line)
+        private static void UpdateMarqueePosition(SubtitleMarqueeState marquee, float elapsed)
         {
-            if (marquee == null || !marquee.Active || marquee.TextRect == null) return true;
-            float elapsed = marquee.Timing.UsesVoiceDuration
-                ? Time.unscaledTime - line.StartedAtUnscaled
-                : Time.time - line.StartedAt;
+            if (marquee == null || !marquee.Active || marquee.TextRect == null) return;
             float progress = marquee.Timing.Progress(elapsed);
             float x = Mathf.Lerp(marquee.StartX, marquee.EndX, progress);
             marquee.TextRect.anchoredPosition = new Vector2(x, marquee.Y);
             if (marquee.OriginalRect != null)
                 marquee.OriginalRect.anchoredPosition = new Vector2(
                     Mathf.Lerp(marquee.OriginalStartX, marquee.OriginalEndX, progress), marquee.OriginalY);
-            return marquee.Timing.HasHeldAtEnd(elapsed, marquee.EndHold);
         }
 
         private static bool ShouldUseAutoLongMarquee(string src)

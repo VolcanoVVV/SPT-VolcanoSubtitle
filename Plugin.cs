@@ -8,6 +8,7 @@ using Subtitle.Config;
 using Subtitle.Patch;
 using SubtitleSystem;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using UnityEngine;
@@ -21,7 +22,7 @@ using static UnityEngine.Object;
 
 namespace Subtitle
 {
-    [BepInPlugin("Volcano.Subtitle", "Volcano-Subtitle 火山家的实时字幕", "2.2.0")]
+    [BepInPlugin("Volcano.Subtitle", "Volcano-Subtitle 火山家的实时字幕", "2.2.1")]
 #if GAME_4_1 && !GAME_IL2CPP
     [BepInDependency(MonoCompatibility.VisitApiSubtitles.PluginGuid, BepInDependency.DependencyFlags.SoftDependency)]
 #endif
@@ -42,6 +43,10 @@ namespace Subtitle
         public SubtitleManager SubtitleComponent { get; private set; }
         private GameObject _debugUiGo;
         private GameObject _standaloneCanvasGO;
+        private EftBattleUIScreen _battleScreen;
+        private GameWorld _subtitleWorld;
+        private readonly List<SubtitleManager.SubtitlePlayback> _battleSubtitlePlayback =
+            new List<SubtitleManager.SubtitlePlayback>();
 
 #if GAME_IL2CPP
         public override void Load()
@@ -138,10 +143,21 @@ namespace Subtitle
         internal void TryAttachToBattleUIScreen(EftBattleUIScreen screen)
         {
             if (screen == null) return;
-            // 复用预览或旧 UI 上的实例，避免 Unity 延迟 Destroy 时新实例被单例检查销毁。
+            if (screen.GetComponent<UIStateListener>() == null)
+                screen.gameObject.AddComponent<UIStateListener>();
+            if (!screen.gameObject.activeInHierarchy) return;
+
+            var world = Singleton<GameWorld>.Instance;
+            if (!UnityCompat.SameObject(_subtitleWorld, world))
+            {
+                _battleSubtitlePlayback.Clear();
+                if (_battleScreen != null) DestroySubtitleView();
+                _subtitleWorld = world;
+            }
+            if (UnityCompat.SameObject(_battleScreen, screen) && SubtitleComponent != null) return;
+
+            // 只复用当前单例。已经退休的子对象可能还在等待 Unity 帧末销毁。
             var manager = SubtitleManager.Instance;
-            if (manager == null)
-                manager = screen.GetComponentInChildren<SubtitleManager>(true);
             if (manager == null)
             {
                 var root = SubtitleManager.TryAttachToBattleUIScreen(screen);
@@ -149,6 +165,7 @@ namespace Subtitle
             }
             if (manager != null)
                 manager.transform.SetParent(screen.transform, false);
+            _battleScreen = screen;
             SubtitleComponent = manager;
             SubtitleGO = manager != null ? manager.gameObject : null;
 
@@ -162,6 +179,7 @@ namespace Subtitle
             {
                 SubtitleComponent.ApplySubtitleLayoutSettings();
                 SubtitleComponent.SetVisible(true);
+                SubtitleComponent.RestoreBattlePlayback(_battleSubtitlePlayback);
                 Log.LogDebug("SubtitleManager successfully attached to BattleUI.");
             }
             else
@@ -186,7 +204,25 @@ namespace Subtitle
             return true;
         }
 
+        internal void SuspendBattleSubtitle(EftBattleUIScreen screen)
+        {
+            if (ReferenceEquals(screen, null) || !UnityCompat.SameObject(_battleScreen, screen)) return;
+            if (ReferenceEquals(_subtitleWorld, null))
+                _subtitleWorld = Singleton<GameWorld>.Instance;
+            _battleScreen = null;
+            DestroySubtitleView();
+        }
+
         internal void DestroySubtitle()
+        {
+            _battleScreen = null;
+            _subtitleWorld = null;
+            _battleSubtitlePlayback.Clear();
+            DestroySubtitleView();
+            LabRadioPatch.ResetPlaybackState();
+        }
+
+        private void DestroySubtitleView()
         {
             var manager = SubtitleComponent != null ? SubtitleComponent : SubtitleManager.Instance;
             SubtitleGO = null;
@@ -202,7 +238,6 @@ namespace Subtitle
                 Destroy(_standaloneCanvasGO);
                 _standaloneCanvasGO = null;
             }
-            LabRadioPatch.ResetPlaybackState();
         }
 
 #if GAME_4_1 && !GAME_IL2CPP

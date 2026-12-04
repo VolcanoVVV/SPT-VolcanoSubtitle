@@ -2,7 +2,7 @@
 
 为 SPT 游戏内角色语音显示字幕，提供普通字幕、弹幕和头顶 3D 气泡，以及实验室广播字幕。文本通过语音事件、声线和剪辑编号匹配本地资源；本项目不包含语音识别或在线机器翻译。
 
-当前源码版本为 **2.2.0**。更新内容见 [更新记录](CHANGELOG.md)，安装包见 [GitHub Releases](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases)。
+当前源码版本为 **2.2.1**。更新内容见 [更新记录](CHANGELOG.md)，安装包见 [GitHub Releases](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases)。
 
 ## 版本与依赖
 
@@ -55,6 +55,8 @@
 布局只保存板块、分组、顺序、显示名和可见级别。字幕配置值、样式预设与自定义台词分别保存。「显示进阶选项」和「开发者模式」本身保持普通级别，以便随时切换可见范围。
 
 ## 语言与字体
+
+制作声线字幕包、批量转写 F8 导出的录音，或给自制剧情接入字幕，可从 [火山字幕扩展教程](docs/VOICE_PACK_TUTORIAL.md) 开始。
 
 界面语言设置会同时切换界面、角色名、台词、广播和主播词表，并重载缓存。缺失角色文件优先使用当前语言的 `Default_Voice.jsonc`，必要时最终回退中文通用台词。
 

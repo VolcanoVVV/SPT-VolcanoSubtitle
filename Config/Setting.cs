@@ -171,7 +171,7 @@ namespace Subtitle.Config
         public static ConfigEntry<bool> SubtitleWrap;            // Wrap / Overflow
         public static ConfigEntry<int> SubtitleWrapLength;      // >0 强制断行（按可见字符数）
         public static ConfigEntry<int> SubtitleMaxLineChars;    // 单行可见字符数上限（0 不限制；宽度≈字符数×字号）
-        public static ConfigEntry<bool> SubtitleMarqueeEnabled; // 不换行且超限时：固定宽窗口内横向滚动显示全文
+        public static ConfigEntry<bool> SubtitleMarqueeEnabled; // 不换行且超出窗口宽度时横向滚动
         public static ConfigEntry<bool> SubtitleLongLineMarqueeEnabled;
         public static ConfigEntry<int> SubtitleLongLineThresholdChars;
         public static ConfigEntry<int> SubtitleLongLineWindowChars;
@@ -1131,7 +1131,7 @@ namespace Subtitle.Config
 
             SubtitleMarqueeEnabled = Reg(
                 SubtitleAdvancedSection, "字幕 超长滚动显示", true,
-                new ConfigDescription("仅在 关闭自动换行 且 台词超过长度上限 时生效：\n开启则在固定宽窗口内横向滚动显示完整台词；关闭则截断并追加“…”。", null,
+                new ConfigDescription("关闭自动换行时，超过布局可用宽度或台词长度上限的单行台词会横向滚动。长度上限为 0 时按布局宽度判断。", null,
                     new ConfigurationManagerAttributes { Indent = 1 }),
                 "SubtitleMarqueeEnabled", refreshSubtitleStyle);
 

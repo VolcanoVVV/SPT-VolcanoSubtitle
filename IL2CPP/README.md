@@ -17,7 +17,7 @@ dotnet build IL2CPP/Subtitle.IL2CPP.csproj -c Release -t:Package
 
 ## 实验包状态
 
-2.2.0 的验证记录见 [发布说明](../docs/RELEASE_NOTES_2.2.0.md)。完整的跨场景长跑和 Fika 主客机仍需实机验证。
+2.2.1 的验证记录见 [发布说明](../docs/RELEASE_NOTES_2.2.1.md)。完整的跨场景长跑和 Fika 主客机仍需实机验证。
 
 ## 游戏内验证
 

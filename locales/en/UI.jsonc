@@ -604,7 +604,7 @@
     "字幕 自动换行": { "Name": "Word wrap", "Desc": "Wrap subtitle text according to the length setting below." },
     "字幕 自动换行长度阈值": { "Name": "Wrap length threshold", "Desc": "Force a line break after this many visible characters. 0 disables the character threshold." },
     "字幕 台词长度上限": { "Name": "Phrase length limit", "Desc": "Maximum visible characters per line. 0 is unlimited. With wrapping enabled this limits line width; without wrapping, overflow scrolls or is truncated." },
-    "字幕 超长滚动显示": { "Name": "Scroll overflowing lines", "Desc": "When wrapping is disabled and a phrase exceeds the length limit, scroll the complete phrase inside a fixed-width window. Otherwise truncate it with an ellipsis." },
+    "字幕 超长滚动显示": { "Name": "Scroll overflowing lines", "Desc": "With wrapping off, scroll single lines that exceed the available layout width or the phrase length limit. When the length limit is 0, use the layout width." },
     "字幕 自动处理超长台词": { "Name": "Handle very long phrases automatically", "Desc": "When a phrase reaches the configured length, stop increasing row height and scroll the full text in a fixed-width window. Intended for unusually long Scav lines." },
     "字幕 超长台词触发字数": { "Name": "Long-phrase threshold", "Desc": "Switch to the dedicated scrolling window when visible character count reaches this value (40-300)." },
     "字幕 超长台词窗口字数": { "Name": "Long-phrase window width", "Desc": "Approximate number of CJK-width characters visible in the scrolling window. Actual width remains limited by screen safety bounds (20-100)." },

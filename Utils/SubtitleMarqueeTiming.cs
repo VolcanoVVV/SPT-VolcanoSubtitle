@@ -19,6 +19,8 @@ namespace Subtitle.Utils
             Math.Max(0f, Math.Min(1f, (elapsed - _start) / _duration));
 
         internal bool HasHeldAtEnd(float elapsed, float endHold) =>
-            elapsed >= _start + _duration + endHold;
+            elapsed >= EndAfter(endHold);
+
+        internal float EndAfter(float endHold) => _start + _duration + endHold;
     }
 }
