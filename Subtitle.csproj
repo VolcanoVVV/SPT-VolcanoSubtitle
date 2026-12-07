@@ -223,6 +223,7 @@
     <Compile Include="Patch\SpeakPatch.cs" />
     <Compile Include="SubtitleUI\PhraseSubtitle.cs" />
     <Compile Include="SubtitleUI\CustomDialogueStore.cs" />
+    <Compile Include="SubtitleUI\CharacterDialogue.cs" />
     <Compile Include="SubtitleUI\SubtitleComponent.cs" />
     <Compile Include="SubtitleUI\SubtitleCombatVisibility.cs" />
     <Compile Include="Config\ConfigurationManagerAttributes.cs" />

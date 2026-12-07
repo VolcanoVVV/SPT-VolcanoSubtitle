@@ -1,5 +1,7 @@
 # 发布步骤
 
+**简体中文** · [English](RELEASING.en.md)
+
 确定发布版本后，同步插件声明、README、CHANGELOG 和 Git 标签。按对应版本记录构建与实机验证结果。
 
 1. 在源码仓库运行 `dotnet run --project Tests/Regression.csproj`。

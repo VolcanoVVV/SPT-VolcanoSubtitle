@@ -1,5 +1,7 @@
 # SPT 5.0 BE（IL2CPP）开发版
 
+**简体中文** · [English](README.en.md)
+
 本工程使用主线的共享字幕源码。当前编译使用 SPT 5.0.0 BE、EFT 客户端 `1.3.5.1-48982-6fb17acb`、Unity 6000.5.7f1、BepInXDX 6.0.0-be.59 及 .NET 10 的本机程序集。
 
 ## 构建和打包

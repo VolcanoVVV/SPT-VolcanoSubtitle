@@ -1,0 +1,13 @@
+{
+  // BlackGoons 1.0.0 / MoreBotsAPI，SPT 4.1。
+  "modId": "drmei.blackgoons",
+  "characterId": "black-knight",
+  "match": { "roleId": 13947 },
+  "voices": {
+    "BossKnight": {
+      "OnFight": {
+        "0": "黑色小队，堵住出口！"
+      }
+    }
+  }
+}

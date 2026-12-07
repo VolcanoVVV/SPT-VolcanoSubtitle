@@ -220,6 +220,7 @@ namespace Subtitle
             _battleSubtitlePlayback.Clear();
             DestroySubtitleView();
             LabRadioPatch.ResetPlaybackState();
+            CharacterDialogue.ClearBindings();
         }
 
         private void DestroySubtitleView()

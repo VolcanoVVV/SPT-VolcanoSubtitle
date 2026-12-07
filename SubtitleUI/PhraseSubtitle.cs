@@ -43,9 +43,10 @@ namespace SubtitleSystem
             _failedLoads.Clear();
             foreach (var store in DialogueStores.Values) store.Invalidate();
             EditorTables.Clear();
+            CharacterDialogue.Invalidate();
         }
 
-        private enum LineSource { VoiceExact, VoiceGeneral, DefaultExact, DefaultGeneral, ChineseExact, ChineseGeneral, Missing, Filtered, DefaultFiltered }
+        private enum LineSource { CharacterExact, CharacterGeneral, VoiceExact, VoiceGeneral, DefaultExact, DefaultGeneral, ChineseExact, ChineseGeneral, Missing, Filtered, DefaultFiltered }
 
         public static string GetSubtitleForChannel(string channel, string voiceKey, string phrase, string netId)
         {
@@ -56,7 +57,8 @@ namespace SubtitleSystem
         }
 
         internal static (string Subtitle, string Danmaku, string World3D) GetEventSubtitles(
-            string voiceKey, string phrase, string netId, bool subtitleEnabled, bool danmakuEnabled, bool bubbleEnabled)
+            string voiceKey, string phrase, string netId, bool subtitleEnabled, bool danmakuEnabled, bool bubbleEnabled,
+            CharacterDialogue character = null)
         {
             if (string.IsNullOrWhiteSpace(phrase))
             {
@@ -68,9 +70,9 @@ namespace SubtitleSystem
             phrase = phrase.Trim();
             netId = netId?.Trim();
             List<string> subLines = null, dmLines = null, bubbleLines = null;
-            var sub = subtitleEnabled ? Resolve("Subtitle", voice, phrase, netId, out subLines) : LineSource.Filtered;
-            var dm = danmakuEnabled ? Resolve("Danmaku", voice, phrase, netId, out dmLines) : LineSource.Filtered;
-            var bubble = bubbleEnabled ? Resolve("World3D", voice, phrase, netId, out bubbleLines) : LineSource.Filtered;
+            var sub = subtitleEnabled ? Resolve("Subtitle", voice, phrase, netId, out subLines, character) : LineSource.Filtered;
+            var dm = danmakuEnabled ? Resolve("Danmaku", voice, phrase, netId, out dmLines, character) : LineSource.Filtered;
+            var bubble = bubbleEnabled ? Resolve("World3D", voice, phrase, netId, out bubbleLines, character) : LineSource.Filtered;
 
             // Use the most specific source allowed by an enabled channel. A channel which
             // rejected that source cannot substitute a different caption for the same clip.
@@ -83,11 +85,17 @@ namespace SubtitleSystem
         private static string NormalizeVoice(string key) =>
             string.IsNullOrWhiteSpace(key) ? DefaultVoice : key.Trim().ToLowerInvariant();
 
-        private static LineSource Resolve(string channel, string voice, string trigger, string netId, out List<string> lines)
+        private static LineSource Resolve(string channel, string voice, string trigger, string netId, out List<string> lines,
+            CharacterDialogue character = null)
         {
             lines = null;
             Subtitle.Config.PhraseFilterManager.GetAllowFlags(channel, voice, trigger, netId, out bool exact, out bool general);
             if (!exact && !general) return LineSource.Filtered;
+            if (character != null)
+            {
+                if (exact && character.TryGetLines(voice, trigger, netId, out lines)) return LineSource.CharacterExact;
+                if (general && character.TryGetLines(voice, trigger, "General", out lines)) return LineSource.CharacterGeneral;
+            }
             EnsureLoaded(voice);
             if (exact && TryGetLines(voice, trigger, netId, out lines)) return LineSource.VoiceExact;
             if (general && TryGetLines(voice, trigger, "General", out lines)) return LineSource.VoiceGeneral;
@@ -131,18 +139,23 @@ namespace SubtitleSystem
                     Debug.LogWarning($"[SubtitleSystem] Miss voice='{voice}' phrase='{trigger}' netId='{netId}'.");
                 return I18n.Text("Phrase.MissingText", "(嘀咕声)");
             }
-            bool general = source == LineSource.VoiceGeneral || source == LineSource.DefaultGeneral || source == LineSource.ChineseGeneral;
+            bool general = source == LineSource.CharacterGeneral || source == LineSource.VoiceGeneral ||
+                source == LineSource.DefaultGeneral || source == LineSource.ChineseGeneral;
             int index = general && lines.Count > 1 ? UnityEngine.Random.Range(0, lines.Count) : 0;
             return StreamerFilter.Apply(lines[index]);
         }
 
-        internal static string DescribeResolution(string channel, string voiceKey, string phrase, string netId)
+        internal static string DescribeResolution(string channel, string voiceKey, string phrase, string netId,
+            CharacterDialogue character = null)
         {
             string voice = NormalizeVoice(voiceKey);
             string p = phrase?.Trim() ?? "";
             string n = netId?.Trim();
-            var source = Resolve(channel, voice, p, n, out _);
-            if (source <= LineSource.DefaultGeneral)
+            var source = Resolve(channel, voice, p, n, out _, character);
+            if (source == LineSource.CharacterExact || source == LineSource.CharacterGeneral)
+                return "CHARACTER: " + character.Identity + " / " + voiceKey + " / " + p + " / " +
+                    (source == LineSource.CharacterGeneral ? "General" : "#" + n);
+            if (source >= LineSource.VoiceExact && source <= LineSource.DefaultGeneral)
             {
                 string keyVoice = source <= LineSource.VoiceGeneral ? voice : DefaultVoice;
                 string keyId = source == LineSource.VoiceGeneral || source == LineSource.DefaultGeneral ? "General" : n;
@@ -163,9 +176,10 @@ namespace SubtitleSystem
             }
         }
 
-        internal static string DescribeRejectedSource(string channel, string voice, string trigger, string netId)
+        internal static string DescribeRejectedSource(string channel, string voice, string trigger, string netId,
+            CharacterDialogue character = null)
         {
-            string result = DescribeResolution(channel, voice, trigger, netId);
+            string result = DescribeResolution(channel, voice, trigger, netId, character);
             return result.StartsWith("FILTER:", StringComparison.Ordinal) ? result : "FILTER: shared dialogue source";
         }
 
@@ -374,8 +388,11 @@ namespace SubtitleSystem
             // 支持 .jsonc：去注释（逐字符扫描，字符串字面量内的 // 不会被误删）
             json = JsoncUtils.StripJsonComments(json);
 
-            var root = JObject.Parse(json);
+            return ParseVoiceTable(JObject.Parse(json));
+        }
 
+        internal static Dictionary<string, Dictionary<string, List<string>>> ParseVoiceTable(JObject root, bool strictText = false)
+        {
             // phrase -> (id | "General") -> List<string>
             var table = new Dictionary<string, Dictionary<string, List<string>>>(StringComparer.OrdinalIgnoreCase);
 
@@ -399,14 +416,15 @@ namespace SubtitleSystem
                         {
                             foreach (var item in arr)
                             {
-                                var s = item != null ? item.ToString().Trim() : null;
-                                if (!string.IsNullOrWhiteSpace(s)) list.Add(s);
+                                if (strictText && item.Type != JTokenType.String) continue;
+                                var s = item.ToString().Trim();
+                                if (!string.IsNullOrWhiteSpace(s)) list.Add(strictText ? SafeCustomDialogue(s) : s);
                             }
                         }
-                        else
+                        else if (!strictText || idProp.Value.Type == JTokenType.String)
                         {
                             var s = idProp.Value != null ? idProp.Value.ToString().Trim() : null;
-                            if (!string.IsNullOrWhiteSpace(s)) list.Add(s);
+                            if (!string.IsNullOrWhiteSpace(s)) list.Add(strictText ? SafeCustomDialogue(s) : s);
                         }
 
                         if (list.Count > 0)

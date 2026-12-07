@@ -1,5 +1,9 @@
 # 火山字幕音频与台词 JSONC 说明书（给 AI）
 
+**简体中文** · [English](REFERENCE.en.md)
+
+自制 AI 复用原版声线时，可将[角色 JSONC 说明书](../ai-character-dialogue/GUIDE.md)交给 AI，为指定角色单独写台词。
+
 **适用任务**是从火山字幕的 F8 导出获取角色录音，制作或补全指定声线的台词 JSONC。本文规定输入、文件结构和校对标准。要把任务交给 AI，连同 [操作指南](WORKFLOW.md) 一起发送。
 
 ## 给 AI 哪些材料

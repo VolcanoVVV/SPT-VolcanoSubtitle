@@ -25,6 +25,7 @@
     <Compile Include="../Utils/DiagnosticText.cs" />
     <Compile Include="../Patch/LabRadioPatch.cs" />
     <Compile Include="../SubtitleUI/PhraseSubtitle.cs" />
+    <Compile Include="../SubtitleUI/CharacterDialogue.cs" />
     <Compile Include="../SubtitleUI/CustomDialogueStore.cs" />
     <Compile Include="../IL2CPP/NativeNarrationText.cs" />
     <Compile Include="../IL2CPP/NativeDialogueSpeakers.cs" />

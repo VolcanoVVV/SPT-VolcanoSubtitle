@@ -116,6 +116,7 @@ internal static class Regression
 
     public static void Main(string[] args)
     {
+        string root = args.Length == 0 ? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../")) : args[0];
         string temp = Path.Combine(Path.GetTempPath(), "SubtitleRegression-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temp);
         PhraseFilterManager.Root = temp;
@@ -591,6 +592,61 @@ internal static class Regression
                 "disabled channels do not choose the shared voice source");
             PhraseFilterManager.Filter = null;
 
+            string characterDir = Path.Combine(temp, "ch", "characters", "drmei.blackgoons");
+            Directory.CreateDirectory(characterDir);
+            string exampleDir = Path.Combine(root, "examples", "BlackGoons-CharacterDialogue", "BepInEx", "plugins",
+                "subtitle", "locales", "ch", "characters", "drmei.blackgoons");
+            foreach (var file in Directory.GetFiles(exampleDir, "*.jsonc"))
+                File.Copy(file, Path.Combine(characterDir, Path.GetFileName(file)));
+            File.WriteAllText(Path.Combine(characterDir, "bound.jsonc"),
+                "{\"modId\":\"drmei.blackgoons\",\"characterId\":\"bound\",\"voices\":{\"BossKnight\":{\"OnFight\":{\"0\":\"<bound>\"}}}}");
+            File.WriteAllText(Path.Combine(characterDir, "iron-hound.jsonc"),
+                "{\"modId\":\"drmei.blackgoons\",\"characterId\":\"iron-hound\",\"match\":{\"role\":\"bossKnight\",\"nickname\":\"author.IronHound\"},\"voices\":{}}");
+            PhraseSubtitle.InvalidateCache();
+            var blackKnight = CharacterDialogue.Resolve("custom-ai", "bgWildKnight", 13947, "Black-Knight Kiana");
+            var stockKnight = CharacterDialogue.Resolve("stock-ai", "bossKnight", 26, "Knight");
+            var knightLines = PhraseSubtitle.GetEventSubtitles("BossKnight", "OnFight", "0", true, true, true, blackKnight);
+            Check(blackKnight != null && stockKnight == null && knightLines.Subtitle == "黑色小队，堵住出口！" &&
+                  knightLines.Subtitle == knightLines.Danmaku && knightLines.Subtitle == knightLines.World3D &&
+                  PhraseSubtitle.DescribeResolution("Subtitle", "BossKnight", "OnFight", "0", blackKnight)
+                      .StartsWith("CHARACTER: drmei.blackgoons/black-knight"), "BlackGoons role matches across all channels without replacing Knight");
+            Check(PhraseSubtitle.GetEventSubtitles("BossKnight", "OnFight", "1", true, false, false, blackKnight) ==
+                  PhraseSubtitle.GetEventSubtitles("BossKnight", "OnFight", "1", true, false, false), "missing character line uses stock fallback");
+            Check(CharacterDialogue.Resolve("server-ai", "bossKnight", 26, "Author.IronHound")?.Identity == "drmei.blackgoons/iron-hound" &&
+                  CharacterDialogue.Resolve("other-ai", "exUsec", 24, "Author.IronHound") == null,
+                  "server-only nickname matches only together with the declared role");
+            var rogue = CharacterDialogue.Resolve("rogue", "bgWildRogueLead", 13950, "Black-Rogue Durandal");
+            Check(rogue != null && new[] { "Usec_1", "Usec_2", "Usec_3" }.All(voice =>
+                  PhraseSubtitle.GetEventSubtitles(voice, "OnFight", "0", true, false, false, rogue).Subtitle == "黑色游荡者，守住阵地！"),
+                  "BlackGoons Rogue covers all three original voice banks");
+            PhraseFilterManager.Filter = (channel, voice) => channel == "Danmaku" ? (false, true) : (true, true);
+            Check(PhraseSubtitle.GetEventSubtitles("BossKnight", "OnFight", "0", true, true, true, blackKnight).Danmaku == null,
+                "character exact captions respect channel filtering and shared selection");
+            PhraseFilterManager.Filter = null;
+            Check(CharacterDialogue.Bind("custom-ai", "drmei.blackgoons", "bound") &&
+                  !CharacterDialogue.Bind("custom-ai", "drmei.blackgoons", "black-knight") &&
+                  !CharacterDialogue.Bind("another", "../escape", "bound"), "explicit character binding rejects conflicts and unsafe IDs");
+            PhraseSubtitle.InvalidateCache();
+            var bound = CharacterDialogue.Resolve("custom-ai", "bgWildKnight", 13947, "Black-Knight Kiana");
+            Check(PhraseSubtitle.GetEventSubtitles("BossKnight", "OnFight", "0", true, false, false, bound).Subtitle == "＜bound＞",
+                "binding has priority over selector, survives reload and escapes rich text");
+            I18n.Reload("en");
+            Check(CharacterDialogue.Resolve("custom-ai", "bgWildKnight", 13947, null) == null,
+                "missing character translation uses ordinary locale fallback");
+            I18n.Reload("ch");
+            Check(!CharacterDialogue.Unbind("custom-ai", "drmei.blackgoons", "black-knight") &&
+                  CharacterDialogue.Unbind("custom-ai", "drmei.blackgoons", "bound"), "unregister requires the matching identity");
+            File.WriteAllText(Path.Combine(characterDir, "ambiguous.jsonc"),
+                "{\"modId\":\"drmei.blackgoons\",\"characterId\":\"ambiguous\",\"match\":{\"roleId\":13947},\"voices\":{}}");
+            File.WriteAllText(Path.Combine(characterDir, "malformed.jsonc"), "{");
+            PhraseSubtitle.InvalidateCache();
+            Check(CharacterDialogue.Resolve("custom-ai", "bgWildKnight", 13947, null) == null &&
+                  CharacterDialogue.Resolve("rogue", "bgWildRogueLead", 13950, null) != null,
+                  "ambiguous rules fail closed and malformed files leave other rules available");
+            CharacterDialogue.Bind("stock-ai", "drmei.blackgoons", "bound");
+            CharacterDialogue.ClearBindings();
+            Check(CharacterDialogue.Resolve("stock-ai", "bossKnight", 26, null) == null, "raid cleanup removes explicit bindings");
+
             string voicesDir = Path.Combine(temp, "ch", "voices");
             Directory.CreateDirectory(voicesDir);
             File.Copy(Path.Combine(temp, "missing.jsonc"), Path.Combine(voicesDir, "missing.jsonc"));
@@ -682,7 +738,6 @@ internal static class Regression
             Broadcast("announcer_a"); LabRadioPatch.ResetPlaybackState(); Broadcast("announcer_b");
             Check(manager.Subtitles.Count == 0, "session reset clears partial sequence");
 
-            string root = args.Length == 0 ? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../")) : args[0];
             int files = 0;
             foreach (string dir in new[] { "locales", "presets" })
                 foreach (string file in Directory.GetFiles(Path.Combine(root, dir), "*.jsonc", SearchOption.AllDirectories))

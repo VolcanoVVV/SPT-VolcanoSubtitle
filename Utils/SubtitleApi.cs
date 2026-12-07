@@ -9,12 +9,22 @@ namespace Subtitle.Api
     public static class SubtitleApi
     {
         public const int ApiVersion = 1;
+        public const int CharacterDialogueApiVersion = 1;
         private static int s_MainThreadId;
 
         internal static void Initialize()
         {
             s_MainThreadId = Thread.CurrentThread.ManagedThreadId;
         }
+
+        // Call on the Unity main thread after the AI's profile is known. Bindings are scoped to this raid.
+        public static bool TryRegisterCharacter(string profileId, string sourceModId, string characterId) =>
+            Thread.CurrentThread.ManagedThreadId == s_MainThreadId &&
+            CharacterDialogue.Bind(profileId, sourceModId, characterId);
+
+        public static bool TryUnregisterCharacter(string profileId, string sourceModId, string characterId) =>
+            Thread.CurrentThread.ManagedThreadId == s_MainThreadId &&
+            CharacterDialogue.Unbind(profileId, sourceModId, characterId);
 
         // This is a local presentation event. Call from Unity's main thread when starting the dialogue.
         public static bool TryShowDialogue(string sourceModId, string lineId, string speaker, string text,

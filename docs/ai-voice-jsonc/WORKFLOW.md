@@ -1,5 +1,7 @@
 # 把语音导出和台词 JSONC 交给 AI（操作指南）
 
+**简体中文** · [English](WORKFLOW.en.md)
+
 本指南用于委托 AI **实际制作文件**，也可以用于补全已有台词。和 [音频与台词 JSONC 说明书](REFERENCE.md) 一起交给 AI。
 
 ## 第一次用 AI 怎么开始

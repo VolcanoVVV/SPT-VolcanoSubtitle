@@ -1,5 +1,7 @@
 # 界面本地化维护
 
+**简体中文** · [English](LOCALIZATION.en.md)
+
 `locales/<lang>/UI.jsonc` 包含 `Common`、`Categories` 和 `Settings`。中文、英文、俄文共用同一套键；可复制一份目录添加新语言。
 
 - 只翻译值，保持键、配置节名、配置项原文及标识不变。

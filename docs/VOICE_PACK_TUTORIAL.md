@@ -1,8 +1,12 @@
 # 火山字幕扩展教程
 
+**简体中文** · [English](VOICE_PACK_TUTORIAL.en.md)
+
 把已能在游戏里播放的声线做成字幕，可以从 F8 导出的 WAV 开始。每句靠 **声线键（VoiceKey）＋触发器（Trigger）＋录音编号（NetId）** 匹配。自己编排的剧情、动画或电台对话，可以在播放时直接调用字幕接口。
 
 要让 AI 帮你从录音制作台词 JSONC，可以把 [音频与台词 JSONC 说明书](ai-voice-jsonc/REFERENCE.md) 和 [AI 操作指南](ai-voice-jsonc/WORKFLOW.md) 一起交给它。
+
+自制 Boss 复用原版声线时，使用[角色专属 JSONC](CHARACTER_DIALOGUE.md)。也可以把[角色台词 AI 说明书](ai-character-dialogue/GUIDE.md)连同项目资料交给 AI，直接生成并验证可安装的台词表。
 
 ## 1. 用 F8 导出录音，批量生成台词初稿
 

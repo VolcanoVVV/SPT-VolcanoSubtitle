@@ -290,11 +290,13 @@ public static class SubtitlePatch
         string trigStr = trigger.ToString();
 
         string voiceKey = ResolveVoiceKey(speakerPlayer, __instance);
+        string aiTypeRaw = GetAITypeOrPlayer(speakerPlayer);
+        var character = ResolveCharacter(speakerPlayer, aiTypeRaw);
 
         // 5) 三键查字幕
         var (textSub, textDm, textW3d) = PhraseSubtitle.GetEventSubtitles(voiceKey, trigStr, netIdStr,
             Settings.EnableSubtitle?.Value == true, Settings.EnableDanmaku?.Value == true,
-            Settings.EnableWorld3D?.Value != false);
+            Settings.EnableWorld3D?.Value != false, character);
 
         // 6) 次信息与过滤：距离 & 友军判定（每事件各算一次）
         IPlayer mainPlayer = gw != null ? gw.MainPlayer as IPlayer : null;
@@ -302,7 +304,6 @@ public static class SubtitlePatch
         bool isFriendly = (!isLocalSpeaker) && (speakerPlayer != null && speakerPlayer.IsFriendlyToMain());
 
         // 7) 玩家元数据每事件只解析一次，后续全部复用
-        string aiTypeRaw = GetAITypeOrPlayer(speakerPlayer);   // player / WildSpawnType / ai
         string nameForShow = GetDisplayName(speakerPlayer);    // 玩家/AI 昵称优先
 
         // 8) 控制台实时事件日志与 GUI 调试工具相互独立。
@@ -333,7 +334,14 @@ public static class SubtitlePatch
         EmitPhrase(__instance, speakerPlayer, voiceKey, netIdStr, trigger,
             textSub, textDm, textW3d,
             isLocalSpeaker, isFriendly, aiTypeRaw, nameForShow, mainPlayer,
-            clip, true);
+            clip, true, character);
+    }
+
+    private static CharacterDialogue ResolveCharacter(IPlayer player, string role)
+    {
+        if (player == null || !player.IsAI) return null;
+        var info = player.Profile?.Info;
+        return CharacterDialogue.Resolve(player.ProfileId, role, (int?)info?.Settings?.Role, info?.Nickname);
     }
 
     // —— 统一输出管线：Play（本地）与 PlayDirect（远端复刻）两条路径共用 ——
@@ -349,7 +357,8 @@ public static class SubtitlePatch
         string aiTypeRaw, string nameForShow,
         IPlayer mainPlayer,
         TaggedClip clip,
-        bool localPlayPath)
+        bool localPlayPath,
+        CharacterDialogue character)
     {
         float clipLength = -1f;
         try { if (clip != null) clipLength = clip.Length; } catch { }
@@ -432,11 +441,11 @@ public static class SubtitlePatch
         bool allowDanmaku = !string.IsNullOrEmpty(textDm);
         bool allowWorld3d = !string.IsNullOrEmpty(textW3d);
         string reasonSub = allowSubtitle || Settings.EnableSubtitle?.Value != true ? null
-            : PhraseSubtitle.DescribeRejectedSource("Subtitle", voiceKey, trigger.ToString(), netIdStr);
+            : PhraseSubtitle.DescribeRejectedSource("Subtitle", voiceKey, trigger.ToString(), netIdStr, character);
         string reasonDm = allowDanmaku || Settings.EnableDanmaku?.Value != true ? null
-            : PhraseSubtitle.DescribeRejectedSource("Danmaku", voiceKey, trigger.ToString(), netIdStr);
+            : PhraseSubtitle.DescribeRejectedSource("Danmaku", voiceKey, trigger.ToString(), netIdStr, character);
         string reasonW3d = allowWorld3d || Settings.EnableWorld3D?.Value == false ? null
-            : PhraseSubtitle.DescribeRejectedSource("World3D", voiceKey, trigger.ToString(), netIdStr);
+            : PhraseSubtitle.DescribeRejectedSource("World3D", voiceKey, trigger.ToString(), netIdStr, character);
         if (Settings.EnableWorld3D != null && !Settings.EnableWorld3D.Value)
         {
             allowWorld3d = false;
@@ -612,7 +621,7 @@ public static class SubtitlePatch
                         Settings.Channel.Subtitle), colorSub, dur, kind, plan, voiceDurationSec: voiceDuration);
                 if (botPlayback && accepted) botEffects = plan;
                 subStatus = manager == null || !manager.isActiveAndEnabled ? "DROP: manager unavailable" :
-                    accepted ? "ACCEPTED | " + (diagnosticsOn ? PhraseSubtitle.DescribeResolution("Subtitle", voiceKey, triggerText, netIdStr) : "") : "DROP: subtitle capacity or panel";
+                    accepted ? "ACCEPTED | " + (diagnosticsOn ? PhraseSubtitle.DescribeResolution("Subtitle", voiceKey, triggerText, netIdStr, character) : "") : "DROP: subtitle capacity or panel";
                 if (accepted && isZombieNonTagilla) s_LastZombieSubtitleTime = Time.unscaledTime;
             }
             catch (Exception e)
@@ -629,7 +638,7 @@ public static class SubtitlePatch
                     manager.TryAddDanmaku(WithOriginal(fullDm, textDm, showRoleDm ? roleColoredDm : null,
                         Settings.Channel.Danmaku), colorDm);
                 dmStatus = manager == null || !manager.isActiveAndEnabled ? "DROP: manager unavailable" :
-                    accepted ? "QUEUED | " + (diagnosticsOn ? PhraseSubtitle.DescribeResolution("Danmaku", voiceKey, triggerText, netIdStr) : "") : "DROP: danmaku layer";
+                    accepted ? "QUEUED | " + (diagnosticsOn ? PhraseSubtitle.DescribeResolution("Danmaku", voiceKey, triggerText, netIdStr, character) : "") : "DROP: danmaku layer";
                 if (accepted && isZombieNonTagilla) s_LastZombieDanmakuTime = Time.unscaledTime;
             }
             catch (Exception e)
@@ -647,7 +656,7 @@ public static class SubtitlePatch
                         Settings.Channel.World3D), colorW3d, dur, dynamicLimitW3d);
                 w3dStatus = manager == null || !manager.isActiveAndEnabled ? "DROP: manager unavailable" :
                     speakerPlayer == null ? "DROP: speaker unresolved" :
-                    accepted ? "ACCEPTED | " + (diagnosticsOn ? PhraseSubtitle.DescribeResolution("World3D", voiceKey, triggerText, netIdStr) : "") : "DROP: world anchor or capacity";
+                    accepted ? "ACCEPTED | " + (diagnosticsOn ? PhraseSubtitle.DescribeResolution("World3D", voiceKey, triggerText, netIdStr, character) : "") : "DROP: world anchor or capacity";
                 if (accepted && isZombieNonTagilla) s_LastZombieWorld3DTime = Time.unscaledTime;
             }
             catch (Exception e)
@@ -1400,16 +1409,17 @@ public static class SubtitlePatch
                     return;
                 }
                 string trigStr = trigger.ToString();
+                string aiTypeRaw = GetAITypeOrPlayer(speaker);
+                var character = ResolveCharacter(speaker, aiTypeRaw);
                 var (textSub, textDm, textW3d) = PhraseSubtitle.GetEventSubtitles(voiceKey, trigStr, netIdStr,
                     Settings.EnableSubtitle?.Value == true, Settings.EnableDanmaku?.Value == true,
-                    Settings.EnableWorld3D?.Value != false);
+                    Settings.EnableWorld3D?.Value != false, character);
 
                 // 4) 友军判定（每事件一次）
                 bool isFriendly = false;
                 try { isFriendly = speaker != null && speaker.IsFriendlyToMain(); } catch { }
 
                 // 5) 玩家元数据每事件只解析一次，后续全部复用
-                string aiTypeRaw = GetAITypeOrPlayer(speaker);
                 string nameForShow = GetDisplayName(speaker);
 
                 // 6) 控制台实时事件日志与 GUI 调试工具相互独立。
@@ -1432,7 +1442,7 @@ public static class SubtitlePatch
                 EmitPhrase(__instance, speaker, voiceKey, netIdStr, trigger,
                     textSub, textDm, textW3d,
                     false, isFriendly, aiTypeRaw, nameForShow, mainPlayer,
-                    clip, false);
+                    clip, false, character);
             }
             catch (Exception e)
             {

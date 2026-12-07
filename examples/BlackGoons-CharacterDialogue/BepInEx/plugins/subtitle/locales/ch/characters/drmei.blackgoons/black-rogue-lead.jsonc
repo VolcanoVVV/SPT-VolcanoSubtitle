@@ -1,0 +1,10 @@
+{
+  "modId": "drmei.blackgoons",
+  "characterId": "black-rogue-lead",
+  "match": { "roleId": 13950 },
+  "voices": {
+    "Usec_1": { "OnFight": { "General": "黑色游荡者，守住阵地！" } },
+    "Usec_2": { "OnFight": { "General": "黑色游荡者，守住阵地！" } },
+    "Usec_3": { "OnFight": { "General": "黑色游荡者，守住阵地！" } }
+  }
+}

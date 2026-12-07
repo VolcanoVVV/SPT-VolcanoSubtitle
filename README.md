@@ -1,5 +1,7 @@
 # Volcano Subtitle / 火山家的实时字幕
 
+**简体中文** · [English](README.en.md)
+
 <p align="center">
   <img src="docs/assets/volcano-subtitle-avatar.png" alt="Volcano Subtitle 头像，橙色火山、声波与双行字幕" width="256">
 </p>
@@ -80,6 +82,17 @@
 - 修改资源后，点击“重新加载本地化资源”，包括此前缺失或损坏的文件。
 
 日志策略、诊断状态及反馈所需信息见 [docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md)。构建方式见 [BUILDING.md](BUILDING.md)，开发回归方式见 [Tests/README.md](Tests/README.md)。
+
+## 开发者文档
+
+| 主题 | 简体中文 | English |
+| --- | --- | --- |
+| 第三方字幕 API、脚本对白与特效 | [API 文档](docs/SUBTITLE_API.md) | [API reference](docs/SUBTITLE_API.en.md) |
+| 自制 Boss 复用原版音频并添加专属台词 | [角色 JSONC 接入](docs/CHARACTER_DIALOGUE.md) | [Character dialogue packs](docs/CHARACTER_DIALOGUE.en.md) |
+| 交给 AI 生成、校对和部署角色 JSONC | [AI 说明书](docs/ai-character-dialogue/GUIDE.md) | [AI handoff guide](docs/ai-character-dialogue/GUIDE.en.md) |
+| F8 音频导出、转写与声线字幕包 | [制作教程](docs/VOICE_PACK_TUTORIAL.md) | [Voice pack tutorial](docs/VOICE_PACK_TUTORIAL.en.md) |
+| 用 AI 将录音整理成声线台词 JSONC | [格式参考](docs/ai-voice-jsonc/REFERENCE.md) · [执行指南](docs/ai-voice-jsonc/WORKFLOW.md) | [Reference](docs/ai-voice-jsonc/REFERENCE.en.md) · [Workflow](docs/ai-voice-jsonc/WORKFLOW.en.md) |
+| 构建、IL2CPP、测试与发布 | [开发与维护](docs/DEVELOPING.md) | [Development and maintenance](docs/DEVELOPING.en.md) |
 
 ## 发布状态与许可
 
