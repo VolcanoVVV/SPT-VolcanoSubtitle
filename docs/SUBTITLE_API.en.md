@@ -1,69 +1,19 @@
-# Subtitle effects and third-party API
+# Third-party subtitle interfaces and examples
 
-[简体中文](SUBTITLE_API.md) · **English**
+[简体中文](SUBTITLE_API.md) · **English** · [Project home](../README.en.md)
 
-| Use case | Entry point |
-| --- | --- |
-| A custom AI uses stock voice audio and needs its own captions | [Character JSONC and instance registration](#match-dialogue-to-a-third-party-ai) |
-| A character has a separately registered voice bank | [Custom game voices](#custom-game-voices) |
-| A script, timeline, or animation starts a dialogue line | [TryShowDialogue](#display-scripted-dialogue) |
-| A 5.0 BE UI needs trader or story captions | [Native dialogue presentation v5](#50-be-native-dialogue-presentation-v5) |
+Start with the playback source. Speech played by the game's voice system can look up captions automatically. If your script starts the audio, submit the caption at the same cue. This table describes the current source. When targeting a release, check that its DLL includes the interface you need.
 
-## Match dialogue to a third-party AI
+| Your use case | Integration | SPT targets | Example |
+| --- | --- | --- | --- |
+| A new bank has the same lines for every speaker | `voices/<VoiceKey>.jsonc`, keyed by event and clip ID | 3.11, 4.0, 4.1, 5.0 BE | [Vill-V bank and clip index](../examples/HeadVoiceSelector-VillV/README.en.md) |
+| A custom boss needs its own lines for stock audio | `characters/<modId>/<characterId>.jsonc`. Match a client-visible role or role plus reserved nickname. Client plugins can also bind a `ProfileId`. | Same four | [Two BlackGoons actors](../examples/BlackGoons-CharacterDialogue/README.en.md) · [Fields and registration](CHARACTER_DIALOGUE.en.md) |
+| Your animation, radio, or story script starts a line | Call `SubtitleApi.TryShowDialogue` on the Unity main thread for the local subtitle channel | Same four | [Play a story cue](../examples/ScriptedDialogue.md) |
+| Your UI needs the caption text for a known clip | `PhraseSubtitle.GetSubtitleForChannel` returns text using channel filters and bank fallbacks | Same four | [Look up a clip](../examples/VoiceLookup.md) |
+| Shake, garble, or blur a line or keyword | Apply a subtitle effect rule, or pass a `DialogueEffect` with a scripted cue | Same four | [Apply a keyword effect](../examples/DialogueEffects.md) |
+| A content pack already displays dialogue through VisitAPI | Enable the built-in VisitAPI takeover in F9 | 4.1 with VisitAPI | [Verify the VisitAPI integration](../examples/VisitAPI.md) |
+| Your own trader or story window needs native captions | `DialogueCaptionSession` v5 supplies the primary and optional original line to your renderer | 5.0 BE only | [Handle and release captions](../examples/NativeCaptionPresenter.md) |
 
-Install each pack at `BepInEx/plugins/subtitle/locales/<lang>/characters/<modId>/<characterId>.jsonc`. A server-only mod can declare a unique AI role or pair a stock role with a reserved profile nickname. A client-and-server mod can also explicitly bind an actor's current `ProfileId`.
+**Install and verify.** Both table types go under the client's `BepInEx/plugins/subtitle/locales/<lang>/` (`ch`, `en`, or `ru`). Select the locale and reload localization resources in F9, then trigger speech on the actual actor. In the event report, `VOICE` identifies an exact bank match and `CHARACTER` identifies an actor-specific line. [Export or write a voice table](VOICE_PACK_TUTORIAL.en.md) · [Diagnostics and fallbacks](DIAGNOSTICS.en.md)
 
-```csharp
-using Subtitle.Api;
-
-bool registered = SubtitleApi.TryRegisterCharacter(bot.ProfileId, "author.bossmod", "iron-hound");
-// To release the binding early, call this later with the same parameters.
-bool removed = SubtitleApi.TryUnregisterCharacter(bot.ProfileId, "author.bossmod", "iron-hound");
-```
-
-Call registration and removal from the Unity main thread. `CharacterDialogueApiVersion` is `1`. Registration confirms the raid-scoped association. Check the live event report to verify a text match. Explicit bindings in Fika must be made on each receiving client using the profile ID that client sees. The existing `ApiVersion` and `TryShowDialogue` entry point remain available.
-
-[Full character JSONC specification and BlackGoons example](CHARACTER_DIALOGUE.en.md) · [AI handoff guide](ai-character-dialogue/GUIDE.en.md)
-
-## Display scripted dialogue
-
-The BepInEx plugin GUID is `Volcano.Subtitle`. Reference the DLL built for the target SPT version and declare the dependency or soft dependency appropriate to your mod.
-
-```csharp
-using Subtitle.Api;
-
-bool shown = SubtitleApi.TryShowDialogue(
-    "author.story", "intro.contact", "Radio operator",
-    "Meet at the north gate. Acknowledge.", 4f,
-    new DialogueEffect(DialogueEffectKind.Blur, "north gate"));
-```
-
-Call once on the Unity main thread when the audio or dialogue cue starts. This API displays a local subtitle and returns `false` if the view cannot accept it. The calling mod owns playback, translation, and any multiplayer cue delivery. Use stable source mod and line IDs so users can target effects. `PhraseSubtitle.GetSubtitleForChannel` queries the voice table. Use the documented APIs for custom integrations.
-
-## Dialogue effects
-
-Ordinary subtitles can use `Shake`, `Garble`, and `Blur`. To author a rule in game, open the phrase filter panel, select the subtitle channel, find the relevant voice/trigger/NetId, then open **Effect**. An empty target applies the effect to the whole line. Occurrence numbering starts at 1. Leave it empty or use 0 for every occurrence. The editor writes to `BepInEx/config/Volcano.Subtitle.Effects.Editor.json`.
-
-For distributable rules, use `BepInEx/config/Volcano.Subtitle.Effects.jsonc` and reload localization resources.
-
-```jsonc
-[
-  { "role": "bossTagilla", "effect": "Shake", "language": "en", "match": "Come here" },
-  { "voiceKey": "BossTagilla", "trigger": "OnFight", "netId": "123", "effect": "Blur", "match": "name", "occurrence": 1 },
-  { "sourceModId": "author.story", "lineId": "intro.contact", "effect": "Blur", "match": "north gate" }
-]
-```
-
-The keys and text above are illustrative. Manual rules run in file order, followed by editor rules and effects supplied on the event. F9 also controls the built-in player status effects for tremor, vertigo, concussion, and tinnitus.
-
-## 5.0 BE native dialogue presentation v5
-
-Use `DialogueCaptionSession.CreateCaptionPresenter(Func<DialogueCaption, bool>, Action, bool)` to create a presenter for a dialogue view. Use `SetLine(speaker, fallbackText, nativeCueKeys)` to supply fallback text and native cue keys. Dispose the session when the view closes. Use `RegisterTraderCaptionPresenter(Func<DialogueCaption, bool>, Action)` for trader cues outside the dialogue view, and dispose that registration when finished.
-
-- The caption exposes `Body`, optional `Original`, and available `Speaker`, `TraderId`, and `Source` information.
-- The primary and original lines use their respective streamer-mode filters. Legacy string callbacks continue to receive the primary line.
-- Call on the Unity main thread. Return `true` when your presenter has drawn the caption; returning `false` or throwing leaves presentation to the native or built-in view.
-
-## Custom game voices
-
-An independently registered voice can use `locales/<lang>/voices/<VoiceKey>.jsonc`. Use the bank name from `Speaker.PlayerVoice` and the keyword/clip pair from the voice event and `TaggedClip.NetId`. See the [voice pack tutorial](VOICE_PACK_TUTORIAL.en.md) and the [VillV registration example](../examples/HeadVoiceSelector-VillV/README.md).
+**C# and multiplayer.** The plugin GUID is `Volcano.Subtitle`. Reference the target build's `Subtitle.dll`. Voice tables can feed all three display channels. In Fika, install the resources on each receiving client. Each client that should display a scripted line must receive the cue and call the API locally. Explicit actor bindings also need registration on each receiving client.

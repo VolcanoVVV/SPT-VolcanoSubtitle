@@ -21,7 +21,7 @@
     <PackageResource Include="..\presets\**\*">
       <RelativePath>presets\%(RecursiveDir)%(Filename)%(Extension)</RelativePath>
     </PackageResource>
-    <PackageDoc Include="..\CHANGELOG.md;..\LICENSE.txt" />
+    <PackageDoc Include="..\README.md;..\README.en.md;..\BUILDING.md;..\BUILDING.en.md;..\CHANGELOG.md;..\LICENSE.txt" />
     <PackageResource Include="..\PhraseFilter.jsonc">
       <RelativePath>PhraseFilter.jsonc</RelativePath>
     </PackageResource>
@@ -38,7 +38,6 @@
   <Target Name="Package" DependsOnTargets="Build">
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(PackagePath)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="..\LICENSE.txt" DestinationFolder="$(PackagePath)" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="README.md" DestinationFiles="$(PackageRoot)\README.md" SkipUnchangedFiles="true" Condition="'$(PackageRoot)' != ''" />
     <Copy SourceFiles="@(PackageDoc)" DestinationFolder="$(PackageRoot)" SkipUnchangedFiles="true" Condition="'$(PackageRoot)' != ''" />
     <Copy SourceFiles="@(PackageResource)" DestinationFiles="@(PackageResource->'$(PackagePath)\%(RelativePath)')" SkipUnchangedFiles="true" />
   </Target>

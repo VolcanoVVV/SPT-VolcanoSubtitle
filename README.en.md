@@ -3,52 +3,30 @@
 [简体中文](README.md) · **English**
 
 <p align="center">
-  <img src="docs/assets/volcano-subtitle-avatar.png" alt="Volcano Subtitle avatar with a volcano, a waveform, and two caption lines" width="256">
+  <img src="docs/assets/volcano-subtitle-avatar.png" alt="Volcano, waveform, and two caption lines" width="192">
 </p>
 
-Volcano Subtitle displays in-game voices as subtitles, scrolling comments, or overhead 3D bubbles. It also supports Lab announcements. It matches the voice bank, phrase trigger, and clip ID against local subtitle files.
+Read player speech, AI dialogue, and Lab announcements in SPT. The mod matches each voice clip to a local dialogue table. Character lines can appear as screen subtitles, scrolling comments, or overhead 3D bubbles. The UI supports Chinese, English, and Russian. Dialogue coverage varies by language and voice bank.
 
-The current source version is **2.2.1**. See the [change log](CHANGELOG.md) and [GitHub Releases](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases) for downloads and tested versions.
+## Install and start
 
-## Compatibility
+1. Close the game and download the package for your SPT build. Versions 3.11, 4.0, and 4.1 have separate Mono packages. The experimental 5.0 BE IL2CPP package requires a loadable managed Newtonsoft.Json 13.x assembly. [Downloads and tested versions](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases)
+2. Merge the package's `BepInEx` folder into the game root. Check for `BepInEx/plugins/subtitle/Subtitle.dll`. Before updating, back up edited lines, presets, filters, and `BepInEx/config/Volcano.Subtitle*`.
+3. Start the game and press **F9** to choose your language. A fresh configuration uses the Tarkov Tactical preset with subtitles, 3D bubbles, and dynamic hearing enabled. You can turn on scrolling comments separately.
 
-| Item | Details |
+FontReplace provides optional fonts. To uninstall, remove `BepInEx/plugins/subtitle/`. You can keep your personal configuration. See the [change log](CHANGELOG.md) for release history.
+
+## Common tasks
+
+| Task | Where to go |
 | --- | --- |
-| SPT | Mono packages for 3.11, 4.0, and 4.1, plus an experimental [5.0 BE IL2CPP build](IL2CPP/README.en.md). |
-| Client and loader | Use the BepInEx and SPT dependencies that match the target build. The BE package also requires a compatible managed Newtonsoft.Json 13.x assembly. |
-| Fonts | FontReplace is optional. The plugin can also use system and game fonts. |
-| Fika | The plugin handles replicated voice playback. Verify host and peer behavior on the setup you intend to use. |
-| Languages | The interface supports Simplified Chinese, English, and Russian. Dialogue coverage varies by voice bank and language. |
+| Style captions or reduce them in combat | Set fonts, colors, and position per channel in F9. Under General, configure hiding or fading when aiming/firing and Bilingual Subtitles (WIP). A secondary line requires original text for that clip. |
+| Edit a line | In F9 → General, open the dialogue editor. Find the bank and event, then save a personal override for the selected editing language. |
+| Rearrange settings | Enable Developer Mode under F9 → Interface, then open Edit Options Layout. Drag ≡ to reorder or group items, then save and apply. Exported templates live in `BepInEx/config/Volcano.Subtitle.Layouts/`. |
+| Audition, export, or troubleshoot | Enable Developer Mode and developer tools under Test/Debug. Press **F8** in the hideout or a raid. Use **Play as Bot** in a raid and inspect the live event report in F9. [Diagnostics](docs/DIAGNOSTICS.en.md) |
 
-## Install or update
+## Make a pack or integration
 
-1. Close the game and download the package for your SPT version.
-2. Merge its `BepInEx` folder into the game root. Check that `Subtitle.dll`, `locales/`, `presets/`, and `PhraseFilter.jsonc` are under `BepInEx/plugins/subtitle/`.
-3. Start the client and look for Volcano-Subtitle in `BepInEx/LogOutput.log`.
-
-Before updating, back up `BepInEx/config/Volcano.Subtitle.cfg` and any edited locale, preset, or filter files. Install one version of the DLL at a time. To uninstall, remove `BepInEx/plugins/subtitle`. You can keep your configuration for a later reinstall.
-
-## Use in game
-
-- **F9** opens the settings window. Configure subtitles, scrolling comments, and 3D bubbles separately. The window includes presets, filters, display controls, and a dialogue editor.
-- The dialogue editor saves personal edits by language under `BepInEx/config/Volcano.Subtitle.Dialogue.<lang>.json`. The **Language** setting controls the locale used in combat.
-- **Bilingual Subtitles (WIP)** looks up the original text by the voice that actually played. Coverage varies by voice bank. Merchant dialogue uses its own game data in 4.1 with VisitAPI and in 5.0 BE.
-- Long one- and two-line captions scroll in time with the voice when a duration is available.
-- **Hide when aiming/firing** has separate controls for each display channel.
-- Enable developer tools and press **F8** in the hideout or a raid to browse, audition, and export voices. Use the in-raid **Play as Bot** control to verify a caption against an actual actor.
-- To rearrange settings, enable **Developer Mode** in F9 and open **Edit Options Layout**. Saved layouts live under `BepInEx/config/`. Share exported templates from `Volcano.Subtitle.Layouts/`.
-
-If a caption is missing, check the channel toggle, distance, phrase filters, and display capacity. After editing resources, use **Reload Localization Resources**. The [diagnostics guide](docs/DIAGNOSTICS.en.md) explains the event report and what to attach when reporting a problem.
-
-## Developer documentation
-
-| Topic | English | 简体中文 |
-| --- | --- | --- |
-| Third-party API, script cues, and effects | [API reference](docs/SUBTITLE_API.en.md) | [API 文档](docs/SUBTITLE_API.md) |
-| Give a custom Boss its own lines while reusing voice audio | [Character dialogue packs](docs/CHARACTER_DIALOGUE.en.md) | [角色 JSONC 接入](docs/CHARACTER_DIALOGUE.md) |
-| Hand character-dialogue authoring and deployment to an AI | [AI handoff guide](docs/ai-character-dialogue/GUIDE.en.md) | [AI 说明书](docs/ai-character-dialogue/GUIDE.md) |
-| Export F8 audio and create a voice pack | [Voice pack tutorial](docs/VOICE_PACK_TUTORIAL.en.md) | [制作教程](docs/VOICE_PACK_TUTORIAL.md) |
-| Use an AI to turn recordings into voice-keyed JSONC | [Reference](docs/ai-voice-jsonc/REFERENCE.en.md) · [Workflow](docs/ai-voice-jsonc/WORKFLOW.en.md) | [格式参考](docs/ai-voice-jsonc/REFERENCE.md) · [执行指南](docs/ai-voice-jsonc/WORKFLOW.md) |
-| Build, IL2CPP, testing, and release | [Development and maintenance](docs/DEVELOPING.en.md) | [开发与维护](docs/DEVELOPING.md) |
-
-See [LICENSE.txt](LICENSE.txt) for license terms.
+- **Add captions to your mod.** Choose an integration and open its example, from independent voice banks and custom bosses to story cues, effects, and trader views. [Third-party interfaces and examples](docs/SUBTITLE_API.en.md)
+- **Give an AI your recordings or actor data.** Pick the task, attach the inputs, and copy the brief. [AI guide](docs/AI_GUIDE.en.md)
+- **Maintain the project.** [Build and test](BUILDING.en.md) · [Translate the UI](docs/LOCALIZATION.en.md) · [Change log](CHANGELOG.md) · [License](LICENSE.txt)

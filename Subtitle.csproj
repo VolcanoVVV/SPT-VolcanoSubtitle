@@ -272,7 +272,7 @@
     <ItemGroup>
       <SubtitleLocaleFiles Include="$(MSBuildProjectDirectory)\locales\**\*" />
       <SubtitlePresetFiles Include="$(MSBuildProjectDirectory)\presets\**\*" />
-      <SubtitlePackageDocs Include="$(MSBuildProjectDirectory)\README.md;$(MSBuildProjectDirectory)\CHANGELOG.md;$(MSBuildProjectDirectory)\BUILDING.md;$(MSBuildProjectDirectory)\LICENSE.txt" />
+      <SubtitlePackageDocs Include="$(MSBuildProjectDirectory)\README.md;$(MSBuildProjectDirectory)\README.en.md;$(MSBuildProjectDirectory)\CHANGELOG.md;$(MSBuildProjectDirectory)\BUILDING.md;$(MSBuildProjectDirectory)\BUILDING.en.md;$(MSBuildProjectDirectory)\LICENSE.txt" />
       <SubtitleExtraDocs Include="$(MSBuildProjectDirectory)\docs\**\*.md" />
     </ItemGroup>
   </Target>
@@ -307,6 +307,5 @@
     <Copy SourceFiles="@(SubtitlePresetFiles)" DestinationFiles="@(SubtitlePresetFiles->'$(PackagePluginPath)\presets\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(SubtitlePackageDocs)" DestinationFolder="$(PackageRoot)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(SubtitleExtraDocs)" DestinationFiles="@(SubtitleExtraDocs->'$(PackageRoot)\docs\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="$(MSBuildProjectDirectory)\Tests\README.md" DestinationFiles="$(PackageRoot)\Tests\README.md" SkipUnchangedFiles="true" />
   </Target>
 </Project>

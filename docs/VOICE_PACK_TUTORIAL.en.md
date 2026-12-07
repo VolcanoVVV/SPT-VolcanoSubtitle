@@ -2,7 +2,7 @@
 
 [简体中文](VOICE_PACK_TUTORIAL.md) · **English**
 
-Use a standard voice pack when the same subtitles should apply to every speaker using a registered bank. To give one custom actor different captions while it reuses stock audio, see [character dialogue packs](CHARACTER_DIALOGUE.en.md). For an AI-assisted audio workflow, provide the [format reference](ai-voice-jsonc/REFERENCE.en.md) and [workflow](ai-voice-jsonc/WORKFLOW.en.md).
+Use a standard voice pack when the same subtitles should apply to every speaker using a registered bank. To give one custom actor different captions while it reuses stock audio, see [character dialogue packs](CHARACTER_DIALOGUE.en.md). For AI-assisted transcription, use the [AI voice pack guide](ai-voice-jsonc/WORKFLOW.en.md).
 
 ## 1. Export and transcribe
 
@@ -46,8 +46,4 @@ Use the event name as the first key and the clip's string `NetId` as the second.
 
 After installing, select the locale and use **Reload Localization Resources** in F9. Audition individual clips in F8 and use **Play as Bot** in a raid to verify matching and filters. Check the event report for `VOICE`, `VOICE GENERAL`, `DEFAULT`, or `CUSTOM`. Personal edits from the dialogue editor live in `BepInEx/config/Volcano.Subtitle.Dialogue.<lang>.json`. [Diagnostics guide](DIAGNOSTICS.en.md)
 
-## 3. Scripted dialogue and effects
-
-For animation, radio, or story cues controlled by your code, call `SubtitleApi.TryShowDialogue` once when starting playback and give it the clip duration. The API displays on the local subtitle channel. Each Fika client that needs the cue must receive it and call the API locally.
-
-Use the phrase filter panel to preview effects for game voice events, or supply `DialogueEffect` arguments on a scripted cue. To distribute a manual rules file, place `Volcano.Subtitle.Effects.jsonc` in `BepInEx/config/` and reload the resource cache. [Script and effect examples](SUBTITLE_API.en.md)
+For captions timed by your own script, see the [story cue example](../examples/ScriptedDialogue.md). To shake, garble, or blur text, see the [keyword effect example](../examples/DialogueEffects.md).

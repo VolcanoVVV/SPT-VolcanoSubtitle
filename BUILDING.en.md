@@ -1,25 +1,69 @@
-# Build, deploy, and package
+# Development handbook
 
 [简体中文](BUILDING.md) · **English**
 
-Mono and IL2CPP use the same repository and share caption, UI, and rendering source. Each build references assemblies from its target game installation.
+[Build and deploy Mono](#build-and-deploy-mono) · [Build 5.0 BE](#build-50-be) · [Automated regression](#automated-regression) · [Client verification](#client-verification) · [Package and release](#package-and-release)
 
-## Mono (SPT 3.11, 4.0, 4.1)
+Mono and IL2CPP share the caption, scrolling comments, 3D bubble, settings, and locale code. Each build references its target game's assemblies. The BE project and its platform-specific patches live in `IL2CPP/`.
 
-The Mono project uses .NET Framework 4.7.1 reference assemblies. Check the game paths in `Subtitle.csproj` before building.
+## Build and deploy Mono
+
+Use .NET Framework 4.7.1 reference assemblies and check the game paths in `Subtitle.csproj`. Use the appropriate `Debug-3.11`, `Debug-4.0`, `Debug-4.1`, or corresponding `Release-*` configuration. Plain `Debug` and `Release` use the 4.1 references.
 
 ```powershell
+# Build only
 dotnet build Subtitle.csproj -c Release-4.1 -p:DeployToGame=false
-dotnet msbuild Subtitle.csproj -t:Package -p:Configuration=Release-4.1 -p:DeployToGame=false
+
+# Build and deploy to the configured test game
+dotnet build Subtitle.csproj -c Debug-4.1
 ```
 
-Use the matching `Debug-*` or `Release-*` suffix for each SPT version. Plain `Debug` and `Release` refer to 4.1. Omitting `DeployToGame=false` on a build writes the DLL to the configured test installation and fills in missing resource files. Packaging writes into `ReleasePackages/<configuration>/BepInEx/plugins/subtitle` and leaves compression to the release process.
+Deployment updates `BepInEx/plugins/subtitle/Subtitle.dll` and fills in missing locales, presets, and filters. To refresh existing resource files, back up edits and merge the matching package's resources.
 
-## IL2CPP (SPT 5.0 BE)
+## Build 5.0 BE
+
+The experimental project targets SPT 5.0 BE, EFT `1.3.5.1-48982-6fb17acb`, Unity `6000.5.7f1`, BepInXDX `6.0.0-be.59`, and .NET 10. Use the .NET 10 SDK and a matching installation that has already generated `BepInEx/interop`.
 
 ```powershell
 dotnet build IL2CPP/Subtitle.IL2CPP.csproj -c Release
+```
+
+Pass `"-p:SptGamePath=D:\Games\SPT 5.0"` to use another install. The project needs SPTushonka Reflection and managed Newtonsoft.Json 13.x. The build defaults to `BepInEx/plugins/Newtonsoft.Json.dll`, and `ManagedJsonPath` can specify another compatible DLL. The loader also needs a compatible managed assembly at runtime. The same filename under `BepInEx/interop` refers to the game interop assembly.
+
+Merge the generated package's `BepInEx` into the matching test game, preserving personal resources and settings. See the [2.2.1 release notes](docs/RELEASE_NOTES_2.2.1.md) for the tested scope.
+
+## Automated regression
+
+Run from the repository root with .NET SDK 8 or newer:
+
+```powershell
+dotnet run --project Tests/Regression.csproj
+```
+
+The suite uses production JSONC, broadcast, voice, character binding, filtering, UI localization, and logging code with isolated test dependencies. It checks parsing, cache reload, fallback, shared line selection, and UI placeholders. Client verification covers the scenes, rendering, and Fika behavior.
+
+## Client verification
+
+1. Verify plugin and patch startup in `BepInEx/LogOutput.log`. Check F9 previews, the hideout, and all three caption channels in an offline raid.
+2. Enter and exit consecutive raids. Open inventory or Escape during a timed caption and confirm it resumes at the correct point without a duplicate view.
+3. Check broadcast and channel switches, language changes, presets, and reload of a recently added or repaired resource. Check F8 audition/export and diagnostic messages.
+4. Trigger the same voice on a custom actor and its stock counterpart, confirming the override, standard fallback, unregistration, and raid cleanup.
+5. Compare the queue and filtering reports under high voice density and low display capacity. Check log throttling when detailed logs are enabled. Verify local, teammate, and AI speech separately on Fika hosts and peers.
+6. In 5.0 BE, switch native subtitle takeover in F9. Check intro, narration, trader, and recording captions for the game's language, timing, speaker display, and scene cleanup.
+
+See [diagnostics](docs/DIAGNOSTICS.en.md), [UI localization](docs/LOCALIZATION.en.md), and the [third-party API](docs/SUBTITLE_API.en.md).
+
+## Package and release
+
+```powershell
+dotnet msbuild Subtitle.csproj -t:Package -p:Configuration=Release-4.1 -p:DeployToGame=false
 dotnet build IL2CPP/Subtitle.IL2CPP.csproj -c Release -t:Package
 ```
 
-Use the .NET 10 SDK and a matching BE installation. Set `SptGamePath` when needed. Output goes to `ReleasePackages/Release-5.0-IL2CPP`. See [IL2CPP setup](IL2CPP/README.en.md) for dependencies and [regression checks](Tests/README.en.md) for validation.
+Mono writes to `ReleasePackages/<configuration>/`. IL2CPP writes to `ReleasePackages/Release-5.0-IL2CPP/`. In both cases the plugin is under `BepInEx/plugins/subtitle/`. Packaging writes files to a directory. The `build-all.bat` helper packages the six Mono configurations and then builds FontReplace using that project's own settings.
+
+1. Align plugin metadata, the home page, the change log, and the Git tag. Run the regression suite and build each target separately.
+2. Verify each packaged DLL hash and confirm the presence of the license, locales, presets, and phrase filters. Use fresh output directories.
+3. Record tested SPT, EFT, and Fika builds and the scenarios covered. Use a clean BE game to check dependencies and real dialogue playback.
+4. Zip each target's own `BepInEx` tree, for example `VolcanoSubtitle-<version>-SPT-<target>.zip`. Check the archive contents and hashes. Keep private settings, logs, WAV exports, and debug output out of the package.
+5. Write the GitHub Release notes with changes, install and backup instructions, and verification scope. Store the release artifacts and link the release from the [change log](CHANGELOG.md).

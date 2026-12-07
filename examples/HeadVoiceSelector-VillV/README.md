@@ -1,5 +1,7 @@
 # HeadVoiceSelector 自定义声线字幕示范
 
+**简体中文** · [English](README.en.md)
+
 适用于已能在 SPT 4.0 或 4.1 正常播放的 VillV 声线。这个示范只提供火山字幕侧的文本和索引。
 
 | 标识 | 这份语音包的值 |
@@ -25,19 +27,4 @@ HeadVoiceSelector 的客户端列出游戏已注册的可选声线，选中后�
 
 如需设置双语，在「台词自定义修改界面」给 `维尔薇` 标记实际原声语言。WTT 的 `locales.en` 是界面名称翻译。当前双语模式需要有可匹配的英语或俄语原声文本。
 
-## 在脚本自己播放录音时显示字幕
-
-若剧情脚本自行播放音频，可在 Unity 主线程使用当前的 `SubtitleApi` v1。调用方提供文本和时长，接口在本机投递普通字幕。
-
-```csharp
-using Subtitle.Api;
-
-bool shown = SubtitleApi.TryShowDialogue(
-    "yourmod.villv",
-    "demo.roger.0",
-    "维尔薇",
-    "【演示】Roger / 0",
-    0.695f);
-```
-
-这里的 `sourceModId` 和 `lineId` 由作者定义。已通过游戏正常语音事件播放、并由 JSONC 自动匹配的录音，使用一条字幕入口即可。 [SubtitleApi 使用说明](../../docs/SUBTITLE_API.md)
+[制作声线包](../../docs/VOICE_PACK_TUTORIAL.md) · [第三方接口总览](../../docs/SUBTITLE_API.md)

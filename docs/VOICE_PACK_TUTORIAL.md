@@ -1,10 +1,10 @@
-# 火山字幕扩展教程
+# 从录音制作声线字幕包
 
 **简体中文** · [English](VOICE_PACK_TUTORIAL.en.md)
 
 把已能在游戏里播放的声线做成字幕，可以从 F8 导出的 WAV 开始。每句靠 **声线键（VoiceKey）＋触发器（Trigger）＋录音编号（NetId）** 匹配。自己编排的剧情、动画或电台对话，可以在播放时直接调用字幕接口。
 
-要让 AI 帮你从录音制作台词 JSONC，可以把 [音频与台词 JSONC 说明书](ai-voice-jsonc/REFERENCE.md) 和 [AI 操作指南](ai-voice-jsonc/WORKFLOW.md) 一起交给它。
+要让 AI 帮你从录音制作台词 JSONC，把 [AI 音频说明书](ai-voice-jsonc/WORKFLOW.md) 和录音一起交给它。
 
 自制 Boss 复用原版声线时，使用[角色专属 JSONC](CHARACTER_DIALOGUE.md)。也可以把[角色台词 AI 说明书](ai-character-dialogue/GUIDE.md)连同项目资料交给 AI，直接生成并验证可安装的台词表。
 
@@ -12,7 +12,7 @@
 
 1. 在 **F9 → 界面** 打开「开发者模式」，在 **测试/调试** 打开「启用开发者工具」。
 2. 进入藏身处或战局，按 **F8** 打开「语音浏览与导出」。在左侧选中想做的声线，点「导出声线」。遇到流式录音时，等实时捕获结束再离开场景。
-3. 在游戏目录下的 `BepInEx/plugins/subtitle/VoiceExports/<声线目录>/` 找 WAV 和 `VoiceExportReport.txt`。报告列出导出、跳过和失败数量，已有的 WAV 会被跳过。保留原始文件名，例如 `维尔薇_Roger_0.wav`。
+3. 在游戏目录下的 `BepInEx/plugins/subtitle/VoiceExports/<声线目录>/` 找 WAV 和 `VoiceExportReport.txt`。报告列出导出和跳过数量，以及每个失败项的 Trigger、NetId 和原因。已有的 WAV 会被跳过。保留原始文件名，例如 `维尔薇_Roger_0.wav`。
 
 下文的 PowerShell 命令在仓库根目录运行，使用这里的 [批处理脚本](../examples/VoiceExport-ToJsonc/convert_voice_export.py)。先把 `D:\SPT` 换成你的游戏目录，把 `维尔薇` 换成你导出的声线目录名。每次处理一条声线。
 
@@ -87,57 +87,4 @@ python $scriptPath $voiceDir --transcripts $voiceDir --output '.\draft\维尔薇
 - 用 UTF-8 保存。每个 Trigger 写一次，同一个 Trigger 中每个 NetId 写一次。正文里的英文双引号用 `\"` 转义，换行用 `\n`。
 - 如果是自己制作音频包，升级时尽量保留已发布录音的 Trigger 和 NetId，方便沿用已有字幕。用于联机时，在需要看到字幕的客户端也安装同一份台词资源。
 
-## 4. 在剧情脚本和动画里显示字幕
-
-游戏正常播放已注册的角色语音时，使用上一节的 JSONC 自动匹配即可。若由你自己的脚本、动画事件或时间轴播放音频，在同一时间点调用 `SubtitleApi.TryShowDialogue`。
-
-在插件项目中引用与目标 SPT 构建对应的 `Subtitle.dll`。如果你的剧情 Mod 依赖字幕来展示对话，可在自己已有的插件类上声明 `[BepInDependency("Volcano.Subtitle")]`。可选联动的加载与回退见 [字幕 API 文档](SUBTITLE_API.md)。
-
-```csharp
-using Subtitle.Api;
-using UnityEngine;
-
-// 在 Unity 主线程的动画事件或剧情回调中调用。
-// 这里假设 clip 已加载，AudioSource 使用正常播放速度。
-static bool PlayIntroLine(AudioSource voice, AudioClip clip)
-{
-    voice.PlayOneShot(clip);
-
-    return SubtitleApi.TryShowDialogue(
-        "yourmod.story",            // 你的 Mod ID
-        "intro.radio.north_gate",   // 这句对白的稳定 ID
-        "电台联络员",
-        "接头地点在北门，听到请回应。",
-        clip.length);
-}
-```
-
-每句对白在开始时调用一次。使用时间轴自身播放音频时，保留时间轴的音轨，在对白开始的回调里投递字幕即可。接口向**本机普通字幕**投递，返回 `false` 时可由脚本决定是否在自己的对话窗口显示文本。配音、翻译、剧情同步由调用方负责。联机时，由剧情事件在每个应显示字幕的客户端触发调用。
-
-## 5. 给台词加抖动、乱码或模糊
-
-**游戏语音。** 打开「台词过滤面板」，切到普通字幕频道，找到声线、Trigger 和 NetId，点该行的「特效」。填入词句就只作用于对应片段，留空作用于整句。出现次数填 `2` 表示只作用于第 2 次出现，留空或填 `0` 表示匹配每次出现。保存后可以在面板预览，再用 F8 的 Bot 实播验证。
-
-**剧情字幕。** 在上面的调用中，给 `clip.length` 后面加一项 `new DialogueEffect(DialogueEffectKind.Blur, "北门")`。可在一次调用中传多个效果。当前类型为 `Shake`（抖动）、`Garble`（乱码）、`Blur`（模糊）。
-
-**把效果随台词包一起分享。** 在 `BepInEx/config/Volcano.Subtitle.Effects.jsonc` 里按声线录音或剧情 ID 写规则。有同名文件时合并数组中的规则。下面两条分别匹配普通游戏语音和上面的剧情事件。保存后重新加载本地化资源。 [规则字段与优先级](SUBTITLE_API.md#手动规则)
-
-```jsonc
-[
-  {
-    "voiceKey": "维尔薇", "trigger": "Roger", "netId": "0", "language": "ch",
-    "effect": "Shake", "match": "收到"
-  },
-  {
-    "sourceModId": "yourmod.story", "lineId": "intro.radio.north_gate",
-    "effect": "Blur", "match": "北门"
-  }
-]
-```
-
-## 6. 后续可以单独写的教程
-
-- **双语和主播模式。** 给声线标记原声语言，按相同的 Trigger 和 NetId 提供原文表，并验证两种语言的主播词表。说明当前「双语字幕（WIP）」支持的原声语言和台词覆盖情况。
-- **发布语音字幕包。** 提供可直接合并的目录结构、游戏版本及依赖、VoiceKey 和已覆盖的 Trigger。说明同名资源的合并方式，以及单机和 Fika 的验证步骤。
-- **商人和剧情窗口。** 分别演示 4.1 VisitAPI 联动与 5.0 BE 的原生对话呈现接口，介绍已有对话窗口如何接收主文本、原文和发言者。 [5.0 BE 接口说明](SUBTITLE_API.md#50-be-原生对话呈现-v5)
-- **分享视觉设定。** 打包字幕样式预设和 F9 布局模板，介绍两份文件各自的用途、导入位置和相应设置。 [F9 自定义选项布局](../README.md#自定义选项布局)
+剧情脚本自行播放音频时，可参考[剧情对白示例](../examples/ScriptedDialogue.md)。为字幕加抖动、乱码或模糊，见[关键词特效示例](../examples/DialogueEffects.md)。
