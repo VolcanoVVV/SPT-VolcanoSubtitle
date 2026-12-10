@@ -31,7 +31,12 @@ namespace Subtitle.Utils
     internal static class I18n
     {
         /// <summary>默认语言（始终可用，语言目录扫描失败时也保证它在可选项里）。</summary>
-        public const string DefaultLanguage = "ch";
+        public const string DefaultLanguage = "en";
+#if SUBTITLE_INITIAL_CHINESE
+        public const string InitialLanguage = "ch";
+#else
+        public const string InitialLanguage = DefaultLanguage;
+#endif
 
         /// <summary>当前语言代码（目录名，如 ch/en/ru）。</summary>
         public static string CurrentLanguage { get; private set; }
@@ -64,7 +69,7 @@ namespace Subtitle.Utils
                 file = GetUiFile(lang);
                 if (string.IsNullOrEmpty(file) || !File.Exists(file))
                 {
-                    s_Log.LogWarning("[I18n] 语言文件不存在：" + (file ?? ("locales/" + lang + "/UI.jsonc")) + "，界面文本回落到内置中文。");
+                    s_Log.LogWarning("[I18n] UI locale file not found: " + (file ?? ("locales/" + lang + "/UI.jsonc")));
                     return;
                 }
 
@@ -73,14 +78,14 @@ namespace Subtitle.Utils
                 s_Common = root["Common"] as JObject;
                 s_Categories = root["Categories"] as JObject;
                 s_Settings = root["Settings"] as JObject;
-                s_Log.LogInfo("[I18n] 已加载语言文件：" + file);
+                s_Log.LogInfo("[I18n] Loaded UI locale: " + file);
             }
             catch (Exception e)
             {
                 s_Common = null;
                 s_Categories = null;
                 s_Settings = null;
-                s_Log.LogWarning("[I18n] 语言文件解析失败：" + (file ?? lang) + "，界面文本回落到内置中文。" + e.Message);
+                s_Log.LogWarning("[I18n] Could not read UI locale: " + (file ?? lang) + ". " + e.Message);
             }
         }
 
@@ -108,7 +113,7 @@ namespace Subtitle.Utils
             return Path.Combine(root, DefaultLanguage, "UI.jsonc");
         }
 
-        /// <summary>扫描 locales 根目录下的子目录作为可选语言；无论扫描结果如何都包含 ch 并置顶。</summary>
+        /// <summary>扫描 locales 根目录下的子目录作为可选语言；无论扫描结果如何都包含默认语言并置顶。</summary>
         public static string[] ScanLanguages()
         {
             var list = new List<string>();
@@ -128,8 +133,8 @@ namespace Subtitle.Utils
             }
             catch { }
 
-            list.RemoveAll(delegate (string s) { return string.Equals(s, DefaultLanguage, StringComparison.OrdinalIgnoreCase); });
-            list.Insert(0, DefaultLanguage);
+            list.RemoveAll(delegate (string s) { return string.Equals(s, InitialLanguage, StringComparison.OrdinalIgnoreCase); });
+            list.Insert(0, InitialLanguage);
             return list.ToArray();
         }
 

@@ -9,8 +9,12 @@
     <PackageRoot Condition="'$(PackageRoot)' == '' And '$(PackagePath)' == ''">$(MSBuildProjectDirectory)\..\ReleasePackages\$(Configuration)-5.0-IL2CPP</PackageRoot>
     <PackagePath Condition="'$(PackagePath)' == ''">$(PackageRoot)\BepInEx\plugins\subtitle</PackagePath>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(SubtitleInitialLanguage)' == 'ch'">
+    <DefineConstants>$(DefineConstants);SUBTITLE_INITIAL_CHINESE</DefineConstants>
+  </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="..\presets\塔科夫战术.jsonc" LogicalName="Volcano.Subtitle.DefaultTextPreset.jsonc" />
     <Compile Include="..\Plugin.cs;..\Config\*.cs;..\Debug\*.cs;..\Patch\*.cs;..\SettingsUI\*.cs;..\SubtitleUI\*.cs;..\Utils\*.cs;..\World3D\*.cs" />
     <Reference Include="$(BepInExPath)\core\0Harmony.dll;$(BepInExPath)\core\BepInEx.Core.dll;$(BepInExPath)\core\BepInEx.Unity.IL2CPP.dll;$(BepInExPath)\core\Il2CppInterop.Runtime.dll;$(BepInExPath)\core\Il2CppInterop.Common.dll" Private="false" />
     <Reference Include="$(ManagedJsonPath);$(BepInExPath)\plugins\sptushonka\SPTushonka.Reflection.dll" Private="false" />

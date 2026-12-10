@@ -10,7 +10,7 @@
     "4": "Hey, stupid, you're fucked.",
     "5": "What is your fucking problem?",
     "6": "What the fuck is wrong with you?",
-    "7": "",
+    "7": "Are you nuts?",
     "8": "What's your problem, dolboyob?",
     "9": "What the fuck was wrong with you? You chot blyat!",
     "10": "Blyat, opyat!",
@@ -26,9 +26,9 @@
     ],
     "0": "What's on in the bandage?",
     "1": "Guys, guys, I need bandage.",
-    "2": "",
+    "2": "It's fucking cold!",
     "3": "Oh, f**k, f**k! Guys, I'm losing blood!",
-    "4": ""
+    "4": "I'm bleeding. Fuck, there's so much blood! I'm fucked!"
   },
   "CheckHim": {
     "General": [
@@ -47,18 +47,18 @@
     ],
     "0": "Chisto all good.",
     "1": "It's clear.",
-    "2": "Proveril, чисто, go, go!",
+    "2": "Checked. Clear, go, go!",
     "3": "It's good, it's good, it's clear.",
     "4": "No one here.",
     "5": "It's clear.",
     "6": "It's clean here. The sector is clean.",
     "7": "This area is clear.",
-    "8": "",
+    "8": "All right, all right, all right.",
     "9": "CISTA CISTA GO GO GO",
     "10": "All good, all good, man.",
     "11": "No one here!",
     "12": "It's clear, no one's here!",
-    "13": "",
+    "13": "Cleared the sector",
     "14": "Sector clear on the drum!",
     "15": "This area is clear."
   },
@@ -75,9 +75,9 @@
     "General": [
       "Covering."
     ],
-    "0": "",
-    "1": "",
-    "2": "",
+    "0": "I got this, move up!",
+    "1": "Go, go, I'm covering!",
+    "2": "Go on, move, I'm covering!",
     "3": "Blyat, I'm covering, pashol!",
     "4": "I'm covering! I'm covering!",
     "5": "I got this! Go, go!"
@@ -91,7 +91,7 @@
     "2": "I need covering assistance!",
     "3": "Cover fire!",
     "4": "Cover me, you fuck!",
-    "5": "",
+    "5": "Come on, cover your mouth!",
     "6": "Cover me, cover me!",
     "7": "I need assistance, come on!",
     "8": "Cover fire!"
@@ -101,7 +101,7 @@
       "I'm dehydrated."
     ],
     "0": "Damn, I need a drink.",
-    "1": "",
+    "1": "Water, please.",
     "2": "I need some water."
   },
   "DontKnow": {
@@ -121,8 +121,8 @@
     "General": [
       "Man down."
     ],
-    "0": "",
-    "1": "",
+    "0": "We're fucking dead.",
+    "1": "Our guy is down!",
     "2": "Oh, fuck, teammates down!",
     "3": "TEAMMATE DOWN!",
     "4": "Oh shit! He's down!"
@@ -137,8 +137,8 @@
     "3": "Got off",
     "4": "This mudak is finished.",
     "5": "This one is fucked.",
-    "6": "",
-    "7": "",
+    "6": "The asshole did.",
+    "7": "Fuck him!",
     "8": "This one is down.",
     "9": "This one is down.",
     "10": "This one is ready.",
@@ -146,7 +146,7 @@
     "12": "Enemy killed.",
     "13": "This one is ready.",
     "14": "Got this, mudak.",
-    "15": "",
+    "15": "PIZDA EMO!",
     "16": "Target down!",
     "17": "That's it! Target down!",
     "18": "one down",
@@ -154,10 +154,10 @@
     "20": "This one got off!",
     "21": "Minus one!",
     "22": "The enemy is down!",
-    "23": "",
+    "23": "Enemy's down!",
     "24": "Enemy killed!",
-    "25": "",
-    "26": "",
+    "25": "Gato!",
+    "26": "Got off.",
     "27": "Got this, mudak!",
     "28": "Got this, mudak!"
   },
@@ -166,7 +166,7 @@
       "Enemy hit."
     ],
     "0": "I hooked this fucker!",
-    "1": "",
+    "1": "Papa!",
     "2": "Got him!",
     "3": "He's a hip!",
     "4": "Target hit!",
@@ -212,8 +212,8 @@
     "2": "Take him out, blyat!",
     "3": "Take him out, suka.",
     "4": "Come on, drop it!",
-    "5": "",
-    "6": "",
+    "5": "Fucking drop them!",
+    "6": "Fucking drop them!",
     "7": "Weapons free.",
     "8": "Weapons ready.",
     "9": "Clear to fire.",
@@ -234,12 +234,12 @@
     "General": [
       "Follow me."
     ],
-    "0": "Follow me, давай!",
-    "1": "",
+    "0": "Follow me, come on!",
+    "1": "On me, Fia!",
     "2": "Let's go.",
     "3": "Follow me! Follow me!",
     "4": "Follow me, come on!",
-    "5": "",
+    "5": "That's it!",
     "6": "I'm going, come on, come on!",
     "7": "I'm leading, come on, come on!"
   },
@@ -258,13 +258,13 @@
     "General": [
       "Get back."
     ],
-    "0": "",
+    "0": "Get back! Quick, quick!",
     "1": "Fall back, fuck!",
     "2": "Get the fuck out!",
     "3": "Get back!",
     "4": "Fall back!",
     "5": "GET OUT, QUICK!",
-    "6": "Быстро! Get out! Get out!"
+    "6": "Quick! Get out! Get out!"
   },
   "GetInCover": {
     "General": [
@@ -282,14 +282,14 @@
     "General": [
       "Move forward."
     ],
-    "0": "",
+    "0": "Go, go, go, go, go.",
     "1": "Blyat, pereod, go, go, go!"
   },
   "Gogogo": {
     "General": [
       "Go, go, go!"
     ],
-    "0": "Move, move, давай, move!",
+    "0": "Move, move, come on, move!",
     "1": "Move it, move it!",
     "2": "Let's go, let's do it!",
     "3": "Keep up, come on, come on!",
@@ -299,7 +299,7 @@
     "7": "MOVE FOR FUCK'S SAKE!",
     "8": "Blyat, nahuy, go, go!",
     "9": "GO GO GO! PASCHAL PASCHAL!",
-    "10": "",
+    "10": "Go, go, go, come on!",
     "11": "Let's go, let's go, go, go!",
     "12": "Go as planned, let's go!",
     "13": "Come on, go as planned!",
@@ -309,7 +309,7 @@
     "General": [
       "Moving."
     ],
-    "0": "",
+    "0": "I'm off.",
     "1": "I'm going.",
     "2": "I'm moving",
     "3": "I go forward."
@@ -321,16 +321,16 @@
     "0": "Go look for stuff.",
     "1": "So, go look for it.",
     "2": "Loot! Loot! Go! Go!",
-    "3": ""
+    "3": "Go on, loot. I'll cover."
   },
   "GoodWork": {
     "General": [
       "Good work."
     ],
-    "0": "",
+    "0": "Fuck, nice work! Excellent! Really good, man!",
     "1": "Nice work, brother! Nice work!",
     "2": "Blyat, kuruuta! We're very good!",
-    "3": "That's more like it, молодец!",
+    "3": "That's more like it, good job!",
     "4": "Man, that desk is really cool!",
     "5": "Great job, bitch!",
     "6": "It worked great! Good work, man!",
@@ -347,7 +347,7 @@
     ],
     "0": "My fucking hand is broken!",
     "1": "Ah, f**k! F**k, my hand!",
-    "2": "",
+    "2": "Blyat! My hand fucking... fucking broken!",
     "3": "My arm is gone.",
     "4": "Ugh, blyat! My arm is fucked!"
   },
@@ -355,14 +355,14 @@
     "General": [
       "I'm hit."
     ],
-    "0": ""
+    "0": "It's ours."
   },
   "HoldFire": {
     "General": [
       "Hold fire."
     ],
     "0": "Cease fire.",
-    "1": "",
+    "1": "Hold the fire!",
     "2": "STOP FIRE!",
     "3": "Don't shoot! Hold your fire! Hold your fire!"
   },
@@ -386,10 +386,10 @@
     "0": "They got me really bad this time.",
     "1": "Fuck, I'm a little fucked up, but I'm alive, alive.",
     "2": "Oh fuck, they got me, but I'm good, I'm good.",
-    "3": "",
+    "3": "Yeah, yeah, fuck, it's bad!",
     "4": "Ah, shit, bro. They got me, blyat, pizdets.",
     "5": "Ugh, bleh, this one is bad, man.",
-    "6": "",
+    "6": "Ah, fuck, they busted me up! Fuck!",
     "7": "Blyat! They got me really bad this time!",
     "8": "Oh, this motherfuckers got me really bad this time. Ah, fuck, bled.",
     "9": "Ah, guys, I'm hit. Slide, slide, slide. Ah!"
@@ -402,7 +402,7 @@
     "1": "Ah, blyat! Popala, suka! I caught a hit!",
     "2": "I got a hit guys",
     "3": "I'm hit!",
-    "4": "",
+    "4": "I'm wounded! I'm fucking wounded!",
     "5": "Ah, shit! Blyat, I'm wounded!"
   },
   "HurtMedium": {
@@ -433,21 +433,21 @@
       "In front."
     ],
     "0": "Come on, come on, Luke!",
-    "1": "",
+    "1": "On twelve!",
     "2": "Right in front.",
     "3": "Go ahead, bad guys.",
     "4": "Movement ahead.",
     "5": "Prima, fucker!",
-    "6": "",
+    "6": "Prima! Ahead!",
     "7": "12 hours!",
-    "8": "",
+    "8": "Twelve front!",
     "9": "Right in front!",
     "10": "Look ahead!",
     "11": "Look on 12!",
     "12": "Bad guys, front!",
     "13": "MOVEMENT PRIMA!",
     "14": "Movement ahead!",
-    "15": ""
+    "15": "Straight ahead!"
   },
   "KnifeKill": {
     "General": [
@@ -455,7 +455,7 @@
     ],
     "0": "Ah, that was really smooth!",
     "1": "I got him cold, this fucker.",
-    "2": "",
+    "2": "Ah, like butter, motherfucker!",
     "3": "Fucking butchered him"
   },
   "KnifesOnly": {
@@ -464,7 +464,7 @@
     ],
     "0": "Weapons Halt!",
     "1": "No shooting! No shooting!",
-    "2": "",
+    "2": "Come on, knives out! Knives only!",
     "3": "Knives only! Knives, knives!"
   },
   "LeftFlank": {
@@ -498,7 +498,7 @@
     "3": "We need a key.",
     "4": "Who's got a key?",
     "5": "Ah, blyat. We need to break it somehow.",
-    "6": "Fuck, закрыто. It's locked."
+    "6": "Fuck, it's closed. It's locked."
   },
   "Look": {
     "General": [
@@ -542,7 +542,7 @@
     ],
     "0": "Daebis! Here's some stuff!",
     "1": "Opa! Here's some loot, guys!",
-    "2": ""
+    "2": "That's normal. I found something."
   },
   "LootKey": {
     "General": [
@@ -550,7 +550,7 @@
     ],
     "0": "I GOTTA GET-",
     "1": "I have a key! I have a key!",
-    "2": ""
+    "2": "Key with me."
   },
   "LootMoney": {
     "General": [
@@ -566,7 +566,7 @@
     ],
     "0": "FUCKING NOTHING, SUKA!",
     "1": "Ah, shit! Nothing!",
-    "2": "",
+    "2": "Damn. There's fuck all here.",
     "3": "No fucking way!",
     "4": "Fuck, it's already scavenged."
   },
@@ -587,16 +587,16 @@
     "2": "What the fuck is vanished?",
     "3": "Blyat! Where are you, Gondon?",
     "4": "Come out, suka.",
-    "5": "",
+    "5": "He's gone.",
     "6": "Come out, come out, blyat!",
     "7": "Blyat, where is he?",
     "8": "Blyat! He's vanished!",
     "9": "Where the fuck are you, gondon?",
     "10": "Suka, he's gone!",
-    "11": "",
+    "11": "Where are you, Gundon?",
     "12": "Come on, sucker, come out!",
     "13": "Stop hiding, you bitch!",
-    "14": ""
+    "14": "Stop hiding! I see you, bitch!"
   },
   "NeedAmmo": {
     "General": [
@@ -640,12 +640,12 @@
     "General": [
       "I need a medkit."
     ],
-    "0": "",
+    "0": "I need a med kit.",
     "1": "Blyat! I need the patch! Do we have something?",
     "2": "Ah, shit!",
-    "3": "",
+    "3": "Bleh!",
     "4": "Damn! I need a doctor!",
-    "5": "",
+    "5": "Call an ambulance!",
     "6": "Urgh! Need some fucking meds or something!"
   },
   "NeedSniper": {
@@ -670,12 +670,12 @@
       "Negative."
     ],
     "0": "No way.",
-    "1": "",
+    "1": "I won't!",
     "2": "No, no, not again!",
     "3": "No fucking way, man.",
     "4": "No way, blyat!",
-    "5": "",
-    "6": "",
+    "5": "Nihuya!",
+    "6": "Fuck you!",
     "7": "N E T",
     "8": "I can't do it!"
   },
@@ -684,7 +684,7 @@
       "I heard something."
     ],
     "0": "Black T-shirts, black... What the fuck?",
-    "1": "Tихо, тихо, тихо. Did you hear that? What the fuck?",
+    "1": "Quiet, quiet, quiet. Did you hear that? What the fuck?",
     "2": "Do you hear?",
     "3": "Stop, stop, stop, did you hear that?",
     "4": "Quiet!",
@@ -729,11 +729,11 @@
     "0": "They got me really bad this time.",
     "1": "Fuck, I'm a little fucked up, but I'm alive, alive.",
     "2": "Oh fuck, they got me, but I'm good, I'm good.",
-    "3": "",
+    "3": "Yeah, yeah, fuck, it's bad!",
     "4": "Ah! I'm hurt, blyat!",
     "5": "Ah, shit, bro. They got me, blyat, pizdets.",
     "6": "Ugh, bleh, this one is bad, man.",
-    "7": "",
+    "7": "Ah, fuck, they busted me up! Fuck!",
     "8": "Oh, fuck, I'm hit. I'm hit, all right.",
     "9": "Blyat! They got me really bad this time!",
     "10": "Oh, this motherfuckers got me really bad this time. Ah, fuck, bled.",
@@ -781,17 +781,17 @@
     "3": "Got off",
     "4": "This mudak is finished.",
     "5": "This one is fucked.",
-    "6": "",
-    "7": "",
+    "6": "The asshole did.",
+    "7": "One of the scuff.",
     "8": "I got the scarf!",
     "9": "I got the fucker.",
     "10": "Bear down.",
     "11": "Minus Medved",
     "12": "Bear is killed.",
     "13": "Yusek is down!",
-    "14": "",
+    "14": "Tourist to Hana.",
     "15": "For the land of the tourist, the tourist is given.",
-    "16": "",
+    "16": "Fuck him!",
     "17": "God, this fucker.",
     "18": "This one is down.",
     "19": "This one is down.",
@@ -804,9 +804,9 @@
     "26": "Well done.",
     "27": "Minus Medved.",
     "28": "I drop the bat.",
-    "29": "",
+    "29": "Killed Yusek.",
     "30": "Youssef is killed.",
-    "31": "",
+    "31": "PIZDA EMO!",
     "32": "I got this, fucker!",
     "33": "Target down!",
     "34": "That's it! Target down!",
@@ -815,15 +815,15 @@
     "37": "This one got off!",
     "38": "Minus one!",
     "39": "The enemy is down!",
-    "40": "",
+    "40": "Enemy's down!",
     "41": "Enemy killed!",
-    "42": "",
-    "43": "",
+    "42": "Gato!",
+    "43": "Got off.",
     "44": "Got this, mudak!",
     "45": "Got this, mudak!",
     "46": "Minus half!",
     "47": "Minus DK!",
-    "48": ""
+    "48": "Manus is wild."
   },
   "OnEnemyGrenade": {
     "General": [
@@ -844,7 +844,7 @@
       "Enemy hit."
     ],
     "0": "I hooked this fucker!",
-    "1": "",
+    "1": "Papa!",
     "2": "Got him!",
     "3": "He's a hip!",
     "4": "Target hit!",
@@ -859,36 +859,36 @@
     "2": "Get out! Get out, bitch! Get out!",
     "3": "Come out! Come out, suka! I can see you!",
     "4": "Yeah, but no, you're good. You're good",
-    "5": "",
+    "5": "We're coming, fuck! Yo, we're coming!",
     "6": "I'm gonna kill you all, bastards!",
-    "7": "",
+    "7": "Bastard!",
     "8": "Fucking suka blyat!",
     "9": "YOU MOTHERFUCKING OLEIN!",
     "10": "YOU SON OF A BITCH",
     "11": "Come on, come on, cocksucker!",
     "12": "You fucking die, pizdez!",
     "13": "Fucking dice, Kav!",
-    "14": "",
+    "14": "You're fucking dead, you halfwit!",
     "15": "Eat bag of dicks, you shit!",
     "16": "Eat bag of dicks!",
     "17": "Shut up, blyat, nahoy!",
-    "18": "",
+    "18": "Here's a fucking present for you, dipshit!",
     "19": "Here's the present for you, D'Almaio.",
     "20": "Just fucking die, you fucking shit!",
     "21": "Hey you, fucking jumping around there, fucking die!",
-    "22": "Ha, no amo? Pizda тебе!",
+    "22": "Ha, no ammo? You're fucked!",
     "23": "You don't fucking know shit how to fucking win a war!",
     "24": "IS THIS YOUR FUCKING WARFARE? PASMESHISHCHO BLYAT!",
     "25": "Fuck you, you son of a bitch!",
-    "26": "",
+    "26": "Fuuuck!",
     "27": "WHAT BLYAT MOTHERFUCKER",
     "28": "GODDAMMIT SHIT!",
-    "29": "",
+    "29": "Fucking cocksucker!",
     "30": "Fucking cocksucker!",
     "31": "Die, you cocksucker!",
     "32": "Fucking asshole, blyat!",
     "33": "Blyat, suka, gavno!",
-    "34": "",
+    "34": "What a fucking bastard! Fuck!",
     "35": "Don't fuck with me!",
     "36": "GO FUCK YOURSELF!",
     "37": "GO FUCK YOURSELF!",
@@ -897,11 +897,11 @@
     "40": "PIZDETS VAM!",
     "41": "I'm gonna fucking kill you!",
     "42": "Hey, bear! Just fucking drop dead, you shit!",
-    "43": "",
+    "43": "Scuff.",
     "44": "Hey you, fucking scav!",
     "45": "Surrender, you moron!",
-    "46": "",
-    "47": "",
+    "46": "What a bastard!",
+    "47": "Piece of shit! You piece of shit!",
     "48": "MUDAK!",
     "49": "ASSHOLE!",
     "50": "ZAKROY ROT, CHARA!",
@@ -916,25 +916,25 @@
     "2": "I see the enemy!",
     "3": "Enemy! Enemy! Enemies ahead!",
     "4": "I see him!",
-    "5": "",
+    "5": "Contact! I see you, you asshole!",
     "6": "Threat to the front!",
     "7": "Threat on 12.",
     "8": "Movement ahead!",
     "9": "I see him!",
     "10": "D-Head, forward!",
     "11": "There they are, fuckers!",
-    "12": "Tourist on 12, давай!",
+    "12": "Tourist at twelve, come on!",
     "13": "USEC FRONT!",
     "14": "Heads up, it's Medvedi!",
     "15": "Hey, we have a bandit here!",
-    "16": "",
+    "16": "I see scav!",
     "17": "Contact.",
     "18": "I see the enemy.",
     "19": "Enemy front",
     "20": "I see him.",
     "21": "Contact, I see him.",
-    "22": "",
-    "23": "",
+    "22": "Threat, go!",
+    "23": "Straight ahead.",
     "24": "Movement front.",
     "25": "Blyat! Move, man! I got...",
     "26": "There they are, fuckers!",
@@ -942,7 +942,7 @@
     "28": "It's just fucking bear shit!",
     "29": "CONTACT!",
     "30": "I can see him!",
-    "31": "",
+    "31": "Go, Hiruze!",
     "32": "Forward, forward! Enemies!",
     "33": "Enemy front!",
     "34": "I see him!",
@@ -952,20 +952,20 @@
     "38": "UGROSA ON 12!",
     "39": "Move on the hat!",
     "40": "Shoot her head! One on one on!",
-    "41": "",
+    "41": "I've spotted Yusseko!",
     "42": "Look, look! Usyak, Usyak, VONON!",
     "43": "Nike thumb! Look!",
     "44": "Scav spotted!",
     "45": "Scav, one on!",
     "46": "LOCO LOCO IS HERE!",
-    "47": ""
+    "47": "MESNY ASCHERB!"
   },
   "OnFriendlyDown": {
     "General": [
       "Friendly down."
     ],
-    "0": "",
-    "1": "",
+    "0": "Fuck, our guy is dead!",
+    "1": "Our guy is down!",
     "2": "Oh, fuck, teammates down!",
     "3": "TEAMMATE DOWN!",
     "4": "Oh shit! He's down!"
@@ -974,10 +974,10 @@
     "General": [
       "Good work."
     ],
-    "0": "",
+    "0": "Fuck, nice work! Excellent! Really good, man!",
     "1": "Nice work, brother! Nice work!",
     "2": "Blyat, kuruuta! We're very good!",
-    "3": "That's more like it, молодец!",
+    "3": "That's more like it, good job!",
     "4": "Man, that desk is really cool!",
     "5": "Great job, bitch!",
     "6": "It worked great! Good work, man!",
@@ -996,7 +996,7 @@
     "1": "Frag out!",
     "2": "Grenade!",
     "3": "Grenade out!",
-    "4": "",
+    "4": "I'm going to eat you!",
     "5": "Blyat, grenade!",
     "6": "Throwing frag!",
     "7": "Frag out!",
@@ -1020,16 +1020,16 @@
     "2": "What the fuck is vanished?",
     "3": "Blyat! Where are you, Gondon?",
     "4": "Come out, suka.",
-    "5": "",
+    "5": "He's gone.",
     "6": "Come out, come out, blyat!",
     "7": "Blyat, where is he?",
     "8": "Blyat! He's vanished!",
     "9": "Where the fuck are you, gondon?",
     "10": "Suka, he's gone!",
-    "11": "",
+    "11": "Where are you, Gundon?",
     "12": "Come on, sucker, come out!",
     "13": "Stop hiding, you bitch!",
-    "14": ""
+    "14": "Stop hiding! I see you, bitch!"
   },
   "OnMutter": {
     "General": [
@@ -1078,7 +1078,7 @@
     ],
     "0": "I'm empty.",
     "1": "No Emma, blyat!",
-    "2": "",
+    "2": "No emma shit!",
     "3": "No ammo, fuck!",
     "4": "I'm empty.",
     "5": "I DON'T HAVE BULLETS!"
@@ -1087,7 +1087,7 @@
     "General": [
       "In position."
     ],
-    "0": "",
+    "0": "In position!",
     "1": "I'm ready, I'm in place.",
     "2": "I'm on point!",
     "3": "ON POSITION!",
@@ -1100,12 +1100,12 @@
     ],
     "0": "Come back",
     "1": "I see the enemy!",
-    "2": "",
+    "2": "Contact! I see you, you asshole!",
     "3": "D-Head, forward!",
     "4": "Contact.",
     "5": "Blyat! Move, man! I got...",
     "6": "CONTACT!",
-    "7": "",
+    "7": "Go, Hiruze!",
     "8": "Forward, forward! Enemies!",
     "9": "Enemy front!",
     "10": "Shoot her head! One on one on!"
@@ -1117,8 +1117,8 @@
     "0": "On our six.",
     "1": "SUKA BEHIND",
     "2": "Six o'clock!",
-    "3": "On our fucking ass, 6 часов!",
-    "4": "",
+    "3": "On our fucking ass, six o’clock!",
+    "4": "He came up behind me!",
     "5": "On our ass, blyat!",
     "6": "BEHIND US, BEHIND!"
   },
@@ -1126,7 +1126,7 @@
     "General": [
       "Weapon jammed."
     ],
-    "0": "",
+    "0": "Shit, gun!",
     "1": "Blyat! My web fucking stuck!",
     "2": "Blyat, gavno zaela!",
     "3": "Suka, it's jammed!",
@@ -1139,17 +1139,17 @@
     "0": "Reloading!",
     "1": "Reloading.",
     "2": "Mach change.",
-    "3": "",
+    "3": "Got to reload.",
     "4": "So... Reloading!",
     "5": "Change in the mic, pizdez!",
     "6": "RELOADING!",
     "7": "I'm changing the mag!",
     "8": "Change the store!",
-    "9": "",
+    "9": "Sentin Magazine!",
     "10": "Reloading!",
     "11": "Damn! I need to reload!",
-    "12": "",
-    "13": "",
+    "12": "I dared the store!",
+    "13": "Mark Change!",
     "14": "Shit! I need to reload!"
   },
   "OnYourOwn": {
@@ -1158,8 +1158,8 @@
     ],
     "0": "We need to split.",
     "1": "Everybody on your own now.",
-    "2": "Ну что? Let's work solo. Good?",
-    "3": "Okay, let's take apart. You know the drills. Давай!",
+    "2": "Well? Let's work solo. Good?",
+    "3": "Okay, let's split up. You know the drill. Come on!",
     "4": "Well, that's it. Come on, you know the numbers, you'll get them. Bye-bye."
   },
   "OpenDoor": {
@@ -1179,13 +1179,13 @@
     "1": "Fuck, traitor, bitch!",
     "2": "FUCKING TRAITOR! KILL HIM!",
     "3": "It's fucking red here!",
-    "4": ""
+    "4": "Fucking rat!"
   },
   "Ready": {
     "General": [
       "Ready."
     ],
-    "0": "Ready, ready, давай!",
+    "0": "Ready, ready, come on!",
     "1": "I'm ready.",
     "2": "I'm ready to go!",
     "3": "I'm standing by.",
@@ -1194,8 +1194,8 @@
     "6": "I'M READY!",
     "7": "G O T O V E",
     "8": "Ready to go!",
-    "9": "",
-    "10": "",
+    "9": "In position, standing by.",
+    "10": "On the signal!",
     "11": "ON YOUR MARK!"
   },
   "Regroup": {
@@ -1204,7 +1204,7 @@
     ],
     "0": "Stay groped.",
     "1": "Together, together, quickly!",
-    "2": "Information! Information! Быстро!",
+    "2": "Information! Information! Quick!",
     "3": "Everyone here! Come on, come on!",
     "4": "Come on here! Come on!",
     "5": "Stay Groped!"
@@ -1213,15 +1213,15 @@
     "General": [
       "Repeat that."
     ],
-    "0": "",
-    "1": "",
+    "0": "Blyat, I can't hear it!",
+    "1": "Say it again.",
     "2": "I don't fucking get it! REPEAT!",
     "3": "The fuck you just said?",
-    "4": "",
-    "5": "",
+    "4": "Fucking what?",
+    "5": "Ah! Stop! What?!",
     "6": "WHAT",
     "7": "I can't hear it!",
-    "8": ""
+    "8": "Repeat!"
   },
   "RightFlank": {
     "General": [
@@ -1234,15 +1234,15 @@
     "4": "Red Flank!",
     "5": "To the right!",
     "6": "Right side!",
-    "7": "",
-    "8": "",
+    "7": "On the right, Locke!",
+    "8": "SREACLAC!",
     "9": "For 3 hours!"
   },
   "Roger": {
     "General": [
       "Roger."
     ],
-    "0": "Copy that, понял.",
+    "0": "Copy that. Understood.",
     "1": "Go at it.",
     "2": "Rogers that.",
     "3": "I read you, okay.",
@@ -1253,17 +1253,17 @@
       "Scav spotted."
     ],
     "0": "Hey, we have a bandit here!",
-    "1": "",
+    "1": "I see scav!",
     "2": "Scav spotted!",
     "3": "Scav, one on!",
     "4": "LOCO LOCO IS HERE!",
-    "5": ""
+    "5": "MESNY ASCHERB!"
   },
   "ScavDown": {
     "General": [
       "Scav down."
     ],
-    "0": "",
+    "0": "One of the scuff.",
     "1": "I got the scarf!",
     "2": "I got the fucker.",
     "3": "God, this fucker.",
@@ -1271,7 +1271,7 @@
     "5": "I got this, fucker!",
     "6": "Minus half!",
     "7": "Minus DK!",
-    "8": ""
+    "8": "Manus is wild."
   },
   "Silence": {
     "General": [
@@ -1290,9 +1290,9 @@
     ],
     "0": "Sniper",
     "1": "It's a sniper. Take cover.",
-    "2": "",
+    "2": "Bitch, enemy sniper!",
     "3": "Fuck Enemy Sniper",
-    "4": "It's a fucking sniper, бегом!",
+    "4": "It's a fucking sniper, run!",
     "5": "It's a fucking sniper, take cover!",
     "6": "FUCK! ENEMY SNIPER!",
     "7": "S N A P P E R",
@@ -1306,8 +1306,8 @@
     "0": "Spread out, quick!",
     "1": "Spread out.",
     "2": "Blyat, idiots! Spread out!",
-    "3": "",
-    "4": "",
+    "3": "Get the fuck out!",
+    "4": "Everyone out!",
     "5": "Guys, spread out!"
   },
   "Stop": {
@@ -1320,7 +1320,7 @@
     "3": "Don't move.",
     "4": "Don't fucking move.",
     "5": "Stop! Stop! Stop!",
-    "6": "",
+    "6": "Stop!",
     "7": "FREEZE!",
     "8": "Just don't move."
   },
@@ -1330,8 +1330,8 @@
     ],
     "0": "I'm gonna fuck them up right now! FUCK THEM UP!",
     "1": "SUPRECIFIED!",
-    "2": "",
-    "3": "",
+    "2": "Get out of here!",
+    "3": "Push it, push it, come on, come on!",
     "4": "KEEP THEM PINNED!",
     "5": "Cover them, bitch! Come on!"
   },

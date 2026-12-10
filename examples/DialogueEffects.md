@@ -1,8 +1,8 @@
 # 关键词特效 / Keyword effects
 
-**中文**　给[电台示例](ScriptedDialogue.md)里的 “north gate” 加模糊效果。在 `BepInEx/config/Volcano.Subtitle.Effects.jsonc` 中保存以下数组。已有文件时，将规则追加到现有数组。
+**中文**　给[电台示例](ScriptedDialogue.md)里的 “north gate” 加模糊效果。在 `BepInEx/subtitle/Volcano.Subtitle.Effects.jsonc` 中保存以下数组。已有文件时，将规则追加到现有数组。
 
-**English**　To blur “north gate” in the [radio example](ScriptedDialogue.md), save the array below in `BepInEx/config/Volcano.Subtitle.Effects.jsonc`. If the file exists, append the rule to its array.
+**English**　To blur “north gate” in the [radio example](ScriptedDialogue.md), save the array below in `BepInEx/subtitle/Volcano.Subtitle.Effects.jsonc`. If the file exists, append the rule to its array.
 
 ```jsonc
 [

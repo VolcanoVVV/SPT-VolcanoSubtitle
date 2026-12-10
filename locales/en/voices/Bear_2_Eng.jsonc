@@ -426,7 +426,7 @@
     "1": "It's fucking locked.",
     "2": "Locked.",
     "3": "It's no go.",
-    "4": "",
+    "4": "Need a key.",
     "5": "Gotta break it somehow.",
     "6": "Do you have a multi-tool?"
   },
@@ -500,7 +500,7 @@
     "General": [
       "Nothing here."
     ],
-    "0": "",
+    "0": "Empty.",
     "1": "Nah, nothing here.",
     "2": "Damn nothing.",
     "3": "It's scavenged already.",
@@ -787,7 +787,7 @@
     "23": "YOU PIECE OF SHIT!",
     "24": "YOU MOTHERFUCKER!",
     "25": "Damn Ivans!",
-    "26": "",
+    "26": "That's all!",
     "27": "Bears, give up!",
     "28": "Nice, Gav!",
     "29": "Don't fuck with me!",
@@ -813,7 +813,7 @@
     "3": "Enemy front!",
     "4": "Bad guy over there!",
     "5": "Dango!",
-    "6": "",
+    "6": "Charlie!",
     "7": "I see him!",
     "8": "Enemy spotted!",
     "9": "YOU SAID FRONT!",
@@ -996,7 +996,7 @@
     "7": "SHIT I'M RELOADING!",
     "8": "RELOADING!",
     "9": "Fuck, fuck, changing mag!",
-    "10": "",
+    "10": "Jeng and Meg!",
     "11": "I need to reload!",
     "12": "RELOADING DAMMIT!",
     "13": "Need to change mag!",
@@ -1051,7 +1051,7 @@
     "2": "information",
     "3": "Gather up!",
     "4": "Stay grouped!",
-    "5": ""
+    "5": "Information!"
   },
   "Repeat": {
     "General": [

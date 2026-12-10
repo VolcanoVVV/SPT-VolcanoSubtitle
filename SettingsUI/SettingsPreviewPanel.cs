@@ -301,7 +301,7 @@ namespace Subtitle.SettingsUI
                 }
                 else
                 {
-                    Subtitle.Plugin.Log?.LogWarning("[SettingsUI] 预览随机台词：未找到可用的本地台词文件。");
+                    Subtitle.Plugin.Log?.LogWarning("[SettingsUI] Random preview could not find any dialogue tables.");
                 }
             });
         }

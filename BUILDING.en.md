@@ -60,6 +60,8 @@ dotnet msbuild Subtitle.csproj -t:Package -p:Configuration=Release-4.1 -p:Deploy
 dotnet build IL2CPP/Subtitle.IL2CPP.csproj -c Release -t:Package
 ```
 
+Pass `-p:SubtitleInitialLanguage=ch` to build a Chinese-default package. Standard builds start in English and existing installs keep the saved language.
+
 Mono writes to `ReleasePackages/<configuration>/`. IL2CPP writes to `ReleasePackages/Release-5.0-IL2CPP/`. In both cases the plugin is under `BepInEx/plugins/subtitle/`. Packaging writes files to a directory. The `build-all.bat` helper packages the six Mono configurations and then builds FontReplace using that project's own settings.
 
 1. Align plugin metadata, the home page, the change log, and the Git tag. Run the regression suite and build each target separately.

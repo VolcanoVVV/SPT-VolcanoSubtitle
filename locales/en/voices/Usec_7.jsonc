@@ -131,7 +131,7 @@
     "9": "Threat eliminated.",
     "10": "One down.",
     "11": "This one's finished.",
-    "12": "",
+    "12": "minus 1.",
     "13": "Enemy killed.",
     "14": "Enemy down.",
     "15": "Got this fucker.",
@@ -557,7 +557,11 @@
     "8": "COME OUT!",
     "9": "STOP HIDING!",
     "10": "COME OUT HERE YOU FUCKING PUSSY!",
-    "11": "WHERE THE FUCK ARE YOU?!"
+    "11": "WHERE THE FUCK ARE YOU?!",
+    "12": "Come out!",
+    "13": "Stop hiding!",
+    "14": "Come out, you fucking pussy!",
+    "15": "Where the fuck are you?"
   },
   "NeedAmmo": {
     "General": [
@@ -644,7 +648,8 @@
     ],
     "0": "Did you hear that?",
     "1": "Quiet, what the hell?",
-    "2": "I hear a noise. Quiet."
+    "2": "I hear a noise. Quiet.",
+    "3": "Quiet, what the fuck?"
   },
   "OnAgony": {
     "General": [
@@ -736,7 +741,7 @@
     "12": "Threat eliminated.",
     "13": "One down.",
     "14": "This one's finished.",
-    "15": "",
+    "15": "minus 1.",
     "16": "Enemy killed.",
     "17": "Enemy down.",
     "18": "Got this fucker.",
@@ -816,7 +821,7 @@
     "29": "BASTARD!",
     "30": "SON OF A-",
     "31": "PIECE OF SHIT",
-    "32": "",
+    "32": "You motherf—",
     "33": "Goddamn rooskies!",
     "34": "Damn Ivans!",
     "35": "Asshole",
@@ -839,7 +844,7 @@
     "General": [
       "Contact!"
     ],
-    "0": "",
+    "0": "Contact",
     "1": "I can see the enemy.",
     "2": "Enemy front.",
     "3": "Bad guy over there.",
@@ -1040,7 +1045,7 @@
     "2": "I need to reload.",
     "3": "Reloading.",
     "4": "Damn it. Need to change mag.",
-    "5": "",
+    "5": "MagChange.",
     "6": "Gotta reload.",
     "7": "Reloading!",
     "8": "Changing mag.",
@@ -1082,7 +1087,7 @@
       "Ready."
     ],
     "0": "I'm ready.",
-    "1": "",
+    "1": "Ready.",
     "2": "Ready to go.",
     "3": "Standing by.",
     "4": "On your mark.",

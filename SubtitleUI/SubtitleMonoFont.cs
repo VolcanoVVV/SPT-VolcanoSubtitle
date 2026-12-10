@@ -55,7 +55,7 @@ namespace SubtitleSystem
             if (shader == null || !shader.isSupported ||
                 shader.name.IndexOf("Distance Field", StringComparison.OrdinalIgnoreCase) < 0)
             {
-                Subtitle.Plugin.Log?.LogWarning("[SubtitleFonts] 游戏未提供可用的 TextMesh Pro SDF 着色器: " + picked);
+                Subtitle.Plugin.Log?.LogWarning("[SubtitleFonts] No supported TextMesh Pro SDF shader for: " + picked);
                 return null;
             }
 
@@ -69,7 +69,7 @@ namespace SubtitleSystem
                 var bytesResult = FontEngine.LoadFontFace(fontBytes, MonoRawFontSize);
                 if (bytesResult != FontEngineError.Success)
                 {
-                    Subtitle.Plugin.Log?.LogWarning("[SubtitleFonts] FontEngine 无法读取字体: " + picked +
+                    Subtitle.Plugin.Log?.LogWarning("[SubtitleFonts] FontEngine could not read: " + picked +
                         " (path=" + pathResult + ", bytes=" + bytesResult + ")");
                     return null;
                 }
@@ -83,11 +83,11 @@ namespace SubtitleSystem
             var fontAsset = TMP_FontAsset.CreateFontAsset(sourceFont, MonoRawFontSize, 9, GlyphRenderMode.SDFAA, 1024, 1024);
             if (fontAsset == null)
             {
-                Subtitle.Plugin.Log?.LogWarning("[SubtitleFonts] 旧版 TMP 未能从已读取的字体创建资产: " + picked);
+                Subtitle.Plugin.Log?.LogWarning("[SubtitleFonts] Legacy TextMesh Pro could not create a font asset from: " + picked);
                 return null;
             }
 
-            Subtitle.Plugin.Log?.LogDebug("[SubtitleFonts] Mono 原始字体已通过 FontEngine 读取: " + picked +
+            Subtitle.Plugin.Log?.LogDebug("[SubtitleFonts] FontEngine loaded a raw font on Mono: " + picked +
                 ", shader=" + shader.name + ", source=" + (fontBytes == null ? "path" : "bytes"));
             return fontAsset;
         }
@@ -124,7 +124,7 @@ namespace SubtitleSystem
                 throw new InvalidOperationException("当前 Mono TMP 缺少可适配的字体创建入口。");
             }
 
-            var harmony = new Harmony("Volcano.Subtitle.mono-raw-font");
+            var harmony = new Harmony(Subtitle.Plugin.PluginGuid + ".mono-raw-font");
             var transpiler = new HarmonyMethod(typeof(SubtitleMonoFont), nameof(UseMonoRawFontSource))
             {
                 priority = Priority.Last

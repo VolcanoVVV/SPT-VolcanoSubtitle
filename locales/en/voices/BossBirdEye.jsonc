@@ -42,18 +42,18 @@
     "General": [
       "I'm badly hurt."
     ],
-    "0": "",
+    "0": "Ugh!",
     "1": "Cough, cough, cough.",
-    "2": "",
+    "2": "I'm...",
     "3": "Cough, cough, cough."
   },
   "HurtNearDeath": {
     "General": [
       "I'm dying."
     ],
-    "0": "",
-    "1": "",
-    "2": "",
+    "0": "I have.",
+    "1": "(breathing heavily)",
+    "2": "Cough, cough, cough.",
     "3": "Ah, that was faster than I thought."
   },
   "LegBroken": {
@@ -172,13 +172,13 @@
     "General": [
       "Fight!"
     ],
-    "0": "",
+    "0": "(yells)",
     "1": "YES!",
     "2": "ALRIGHT!",
     "3": "CORRECT!",
     "4": "Ha ha! Pathetic.",
-    "5": "",
-    "6": "",
+    "5": "Ha, nice!",
+    "6": "Moving!",
     "7": "On point!",
     "8": "Oh, I'm fast like the flesh!",
     "9": "Fuck this fuck!",
@@ -194,9 +194,9 @@
     "19": "Roger, roger!",
     "20": "FUCK!",
     "21": "Shit, shit, shit!",
-    "22": "",
-    "23": "",
-    "24": ""
+    "22": "ROAR!",
+    "23": "(yells)",
+    "24": "George!"
   },
   "OnFirstContact": {
     "General": [
@@ -210,7 +210,7 @@
     "5": "Ambush! Ambush!",
     "6": "Low life ahead!",
     "7": "SCAREFRONT!",
-    "8": "",
+    "8": "BARF!",
     "9": "CONTACT! BAREFRIGHT!"
   },
   "OnFriendlyDown": {
@@ -335,7 +335,7 @@
     "0": "This wasn't in my contract. Fuck!",
     "1": "Pipe! Knight! I need some fire support here!",
     "2": "Another minute, and I'll be fish food! Need my boys here!",
-    "3": "",
+    "3": "Moving!",
     "4": "Pipe, come on!",
     "5": "Shit, shit, shit!"
   },

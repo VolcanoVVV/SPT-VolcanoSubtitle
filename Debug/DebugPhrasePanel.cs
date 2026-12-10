@@ -224,9 +224,7 @@ namespace Subtitle.DebugTools
             _exportSource.loop = false;
             _exportSource.volume = 1f;
             _exportSource.ignoreListenerPause = true;
-            _exportSource.bypassEffects = true;
-            _exportSource.bypassListenerEffects = true;
-            _exportSource.bypassReverbZones = true;
+            // 保持默认的 DSP 路径，让 OnAudioFilterRead 拿到解码后的样本。
             _exportCapture = exportAudio.AddComponent<AudioPcmCapture>();
         }
 
@@ -793,6 +791,15 @@ row.onClick.AddManagedListener(delegate {
                 }
             }
 
+            public void Cancel()
+            {
+                lock (_sync)
+                {
+                    _recording = false;
+                    _samples.Clear();
+                }
+            }
+
             // Unity 在音频线程调用；这里只进行加锁复制，不访问其他 Unity 对象。
 #if GAME_IL2CPP
             private void OnAudioFilterRead(Il2CppStructArray<float> data, int channels)
@@ -846,7 +853,7 @@ row.onClick.AddManagedListener(delegate {
 
             int exported = 0;
             int skipped = 0;
-            int failed = 0;
+            var failures = new List<string>();
             bool canceled = false;
             string outputDir = null;
             List<VoiceExportItem> items = null;
@@ -856,13 +863,12 @@ row.onClick.AddManagedListener(delegate {
                 outputDir = GetVoiceExportDirectory(voiceKey);
                 Directory.CreateDirectory(outputDir);
                 items = speaker != null
-                    ? CollectSpeakerExportItems(speaker, voiceKey, outputDir, ref skipped, ref failed)
-                    : CollectVoiceExportItems(voiceKey, outputDir, ref skipped, ref failed);
+                    ? CollectSpeakerExportItems(speaker, voiceKey, outputDir, ref skipped, failures)
+                    : CollectVoiceExportItems(voiceKey, outputDir, ref skipped, failures);
             }
             catch (Exception e)
             {
-                failed++;
-                s_Log.LogError("[VoiceExport] 无法准备导出：" + e);
+                RecordExportFailure(failures, null, null, I18n.Format("Debug.Error.ExportPreparation", "准备导出失败（{0}）", e.Message));
             }
 
             int total = items != null ? items.Count : 0;
@@ -870,9 +876,9 @@ row.onClick.AddManagedListener(delegate {
             {
                 if (_exportCancelRequested) { canceled = true; break; }
                 var item = items[i];
-                if (item == null || item.Clip == null)
+                if (item.Clip == null)
                 {
-                    failed++;
+                    RecordExportFailure(failures, item.Trigger, item.NetId, I18n.Text("Debug.Error.NullClip", "AudioClip 为空。"));
                     continue;
                 }
 
@@ -918,11 +924,33 @@ row.onClick.AddManagedListener(delegate {
 
                     bool captureSucceeded = false;
                     string captureError = null;
-                    yield return CaptureClipToWavCoroutine(item, delegate (bool ok, string err)
+                    var capture = CaptureClipToWavCoroutine(item, delegate (bool ok, string err)
                     {
                         captureSucceeded = ok;
                         captureError = err;
                     });
+                    // Unity 的嵌套协程抛出异常时不会把异常传给外层迭代器。
+                    while (true)
+                    {
+                        object frame;
+                        try
+                        {
+                            if (!capture.MoveNext()) break;
+                            frame = capture.Current;
+                        }
+                        catch (Exception e)
+                        {
+                            captureError = e.GetType().Name + ": " + e.Message;
+                            _exportCapture?.Cancel();
+                            if (_exportSource != null)
+                            {
+                                _exportSource.Stop();
+                                _exportSource.clip = null;
+                            }
+                            break;
+                        }
+                        yield return frame;
+                    }
 
                     if (_exportCancelRequested)
                     {
@@ -939,10 +967,8 @@ row.onClick.AddManagedListener(delegate {
                     }
                     else
                     {
-                        failed++;
-                        if (LogThrottle.Allow("export.failed", 5)) s_Log.LogWarning(
-                            "[VoiceExport] 导出失败 " + voiceKey + "/" + item.Trigger + "/" + item.NetId +
-                            "：GetData=" + directError + "；实时捕获=" + captureError);
+                        RecordExportFailure(failures, item.Trigger, item.NetId,
+                            I18n.Format("Debug.Error.ExportMethods", "直接导出={0} | 实时捕获={1}", directError ?? "?", captureError ?? "?"));
                     }
                 }
 
@@ -950,7 +976,7 @@ row.onClick.AddManagedListener(delegate {
                 {
                     _hint.text = string.Format(
                         I18n.Text("Debug.ExportProgress", "正在导出 {0}：{1}/{2}（已导出 {3}，跳过 {4}，失败 {5}）"),
-                        voiceKey, i + 1, total, exported, skipped, failed);
+                        voiceKey, i + 1, total, exported, skipped, failures.Count);
                 }
 
                 // 分散磁盘写入，避免数百条短句在同一帧完成而冻结界面。
@@ -959,29 +985,48 @@ row.onClick.AddManagedListener(delegate {
 
             string summary = string.Format(
                 I18n.Text("Debug.ExportDone", "导出完成：{0}；已导出 {1}，跳过 {2}，失败 {3}\n目录：{4}"),
-                voiceKey, exported, skipped, failed, outputDir ?? "?");
+                voiceKey, exported, skipped, failures.Count, outputDir ?? "?");
             if (canceled)
                 summary = I18n.Text("Debug.ExportCanceled", "导出已取消。\n") + summary;
             if (_hint != null) _hint.text = summary;
             s_Log.LogInfo("[VoiceExport] " + summary.Replace('\n', ' '));
 
+            var report = FormatVoiceExportReport(voiceKey, exported, skipped, canceled, failures);
             try
             {
-                if (!string.IsNullOrEmpty(outputDir))
-                {
-                    File.WriteAllText(Path.Combine(outputDir, "VoiceExportReport.txt"),
-                        I18n.Format("Debug.ExportReport", "声线：{0}\n已导出：{1}\n跳过：{2}\n失败：{3}\n已取消：{4}\n",
-                            voiceKey, exported, skipped, failed, canceled ? I18n.Text("Bool.On", "是") : I18n.Text("Bool.Off", "否")),
-                        System.Text.Encoding.UTF8);
-                }
+                if (string.IsNullOrEmpty(outputDir))
+                    s_Log.LogWarning("[VoiceExport]\n" + report);
+                else
+                    File.WriteAllText(Path.Combine(outputDir, "VoiceExportReport.txt"), report, System.Text.Encoding.UTF8);
             }
-            catch (Exception e) { s_Log.LogWarning("[VoiceExport] report write failed: " + e.Message); }
+            catch (Exception e)
+            {
+                s_Log.LogWarning("[VoiceExport] report write failed: " + e.Message + "\n" + report);
+            }
 
             _exportRoutine = null;
             _exportCancelRequested = false;
             SetButtonText(_btnExport, I18n.Text("Debug.ExportVoice", "导出声线"));
             if (_btnExport != null && !string.IsNullOrEmpty(_currentVoiceKey))
                 _btnExport.interactable = true;
+        }
+
+        private static void RecordExportFailure(List<string> failures, string trigger, int? netId, string reason)
+        {
+            string detail = "Trigger=" + (trigger ?? "?") +
+                " | NetId=" + (netId?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "?") +
+                " | " + reason.Replace('\r', ' ').Replace('\n', ' ');
+            failures.Add(detail);
+            if (LogThrottle.Allow("export.failed", 5)) s_Log.LogWarning("[VoiceExport] " + detail);
+        }
+
+        private static string FormatVoiceExportReport(string voiceKey, int exported, int skipped, bool canceled, List<string> failures)
+        {
+            string summary = I18n.Format("Debug.ExportReport", "声线：{0}\n已导出：{1}\n跳过：{2}\n失败：{3}\n已取消：{4}\n",
+                voiceKey, exported, skipped, failures.Count, canceled ? I18n.Text("Bool.On", "是") : I18n.Text("Bool.Off", "否"));
+            if (failures.Count == 0) return summary;
+            return summary + "\n" + I18n.Text("Debug.ExportFailureDetails", "失败明细") + "\n" +
+                string.Join("\n", failures) + "\n";
         }
 
         private IEnumerator CaptureClipToWavCoroutine(
@@ -1057,127 +1102,79 @@ row.onClick.AddManagedListener(delegate {
         }
 
         private static List<VoiceExportItem> CollectVoiceExportItems(
-            string voiceKey,
-            string outputDir,
-            ref int skipped,
-            ref int failed)
+            string voiceKey, string outputDir, ref int skipped, List<string> failures)
         {
             var result = new List<VoiceExportItem>();
             var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var ps = FindPhraseSounds();
             if (ps == null) throw new InvalidOperationException(I18n.Text("Debug.Error.NoPhraseSounds", "找不到 PhraseSounds。"));
 
-            TagBank[] banks = null;
-            try { banks = ps.GetVoice(voiceKey, EPlayerSide.Usec); } catch { }
+            TagBank[] banks = ps.GetVoice(voiceKey, EPlayerSide.Usec);
             if (banks == null || banks.Length == 0)
                 throw new InvalidOperationException(I18n.Text("Debug.Error.NoTagBank", "该 VoiceKey 没有可用的 TagBank。"));
 
-            string safeVoiceKey = SanitizePathPart(voiceKey, "Voice");
-            for (int i = 0; i < banks.Length; i++)
+            string outputPrefix = Path.Combine(outputDir, SanitizePathPart(voiceKey, "Voice") + "_");
+            foreach (var bank in banks)
             {
-                var bank = banks[i];
                 if (bank == null) continue;
-
-                string trigger = GetTriggerName(bank);
-                if (string.IsNullOrEmpty(trigger)) trigger = "UnknownTrigger";
-                string safeTrigger = SanitizePathPart(trigger, "UnknownTrigger");
-                var clips = GetClipsFromBank(bank);
-                if (clips == null) continue;
-
-                foreach (var tagged in clips)
-                {
-                    if (tagged == null) continue;
-                    var clip = GetAudioClipFromTagged(tagged);
-                    int? netId = GetNetIdRobust(tagged);
-                    if (clip == null || !netId.HasValue)
-                    {
-                        failed++;
-                        if (LogThrottle.Allow("export.collect", 5)) s_Log.LogWarning(
-                            "[VoiceExport] 无法收集 voiceKey=" + voiceKey +
-                            " trigger=" + trigger +
-                            " netId=" + (netId.HasValue ? netId.Value.ToString() : "?") +
-                            " reason=" + (clip == null ? "AudioClip引用为空" : "NetId缺失") +
-                            " taggedType=" + tagged.GetType().FullName);
-                        continue;
-                    }
-
-                    string fileName = safeVoiceKey + "_" + safeTrigger + "_" + netId.Value + ".wav";
-                    string filePath = Path.Combine(outputDir, fileName);
-                    if (!seenPaths.Add(filePath) || File.Exists(filePath))
-                    {
-                        skipped++;
-                        continue;
-                    }
-
-                    result.Add(new VoiceExportItem
-                    {
-                        Clip = clip,
-                        Trigger = trigger,
-                        NetId = netId.Value,
-                        FilePath = filePath
-                    });
-                }
+                CollectTaggedExportItems(GetClipsFromBank(bank), GetTriggerName(bank), outputPrefix,
+                    result, seenPaths, ref skipped, failures);
             }
             return result;
         }
 
         private static List<VoiceExportItem> CollectSpeakerExportItems(
-            SpeakerClass speaker,
-            string voiceKey,
-            string outputDir,
-            ref int skipped,
-            ref int failed)
+            SpeakerClass speaker, string voiceKey, string outputDir, ref int skipped, List<string> failures)
         {
             var result = new List<VoiceExportItem>();
             var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var map = GetTriggerBankMap(speaker);
             if (map == null) throw new InvalidOperationException(I18n.Text("Debug.Error.NoPhraseMap", "未能读取该 Speaker 的短句映射。"));
 
-            string safeVoiceKey = SanitizePathPart(voiceKey, "Voice");
+            string outputPrefix = Path.Combine(outputDir, SanitizePathPart(voiceKey, "Voice") + "_");
             foreach (DictionaryEntry entry in map)
             {
                 if (entry.Key == null || entry.Value == null) continue;
-                string trigger = entry.Key.ToString();
-                if (string.IsNullOrEmpty(trigger)) trigger = "UnknownTrigger";
-                string safeTrigger = SanitizePathPart(trigger, "UnknownTrigger");
-                var clips = ExtractTaggedClips(entry.Value);
-                if (clips == null) continue;
-
-                foreach (var tagged in clips)
-                {
-                    if (tagged == null) continue;
-                    var clip = GetAudioClipFromTagged(tagged);
-                    int? netId = GetNetIdRobust(tagged);
-                    if (clip == null || !netId.HasValue)
-                    {
-                        failed++;
-                        if (LogThrottle.Allow("export.collect", 5)) s_Log.LogWarning(
-                            "[VoiceExport] 无法收集 voiceKey=" + voiceKey +
-                            " trigger=" + trigger +
-                            " netId=" + (netId.HasValue ? netId.Value.ToString() : "?") +
-                            " reason=" + (clip == null ? "AudioClip引用为空" : "NetId缺失") +
-                            " taggedType=" + tagged.GetType().FullName);
-                        continue;
-                    }
-
-                    string fileName = safeVoiceKey + "_" + safeTrigger + "_" + netId.Value + ".wav";
-                    string filePath = Path.Combine(outputDir, fileName);
-                    if (!seenPaths.Add(filePath) || File.Exists(filePath))
-                    {
-                        skipped++;
-                        continue;
-                    }
-
-                    result.Add(new VoiceExportItem
-                    {
-                        Clip = clip,
-                        Trigger = trigger,
-                        NetId = netId.Value,
-                        FilePath = filePath
-                    });
-                }
+                CollectTaggedExportItems(ExtractTaggedClips(entry.Value), entry.Key.ToString(), outputPrefix,
+                    result, seenPaths, ref skipped, failures);
             }
             return result;
+        }
+
+        private static void CollectTaggedExportItems(IEnumerable clips, string trigger, string outputPrefix,
+            List<VoiceExportItem> result, HashSet<string> seenPaths, ref int skipped, List<string> failures)
+        {
+            if (clips == null) return;
+            string safeTrigger = SanitizePathPart(trigger, "UnknownTrigger");
+            foreach (var tagged in clips)
+            {
+                if (tagged == null) continue;
+                int? netId = GetNetIdRobust(tagged);
+                var clip = GetAudioClipFromTagged(tagged);
+                if (!netId.HasValue || clip == null)
+                {
+                    string reason = !netId.HasValue
+                        ? I18n.Text("Debug.Error.MissingNetId", "无法读取 NetId。")
+                        : I18n.Text("Debug.Error.NullClip", "AudioClip 为空。");
+                    RecordExportFailure(failures, string.IsNullOrEmpty(trigger) ? null : trigger, netId, reason);
+                    continue;
+                }
+
+                string filePath = outputPrefix + safeTrigger + "_" + netId.Value + ".wav";
+                if (!seenPaths.Add(filePath) || File.Exists(filePath))
+                {
+                    skipped++;
+                    continue;
+                }
+
+                result.Add(new VoiceExportItem
+                {
+                    Clip = clip,
+                    Trigger = string.IsNullOrEmpty(trigger) ? "UnknownTrigger" : trigger,
+                    NetId = netId.Value,
+                    FilePath = filePath
+                });
+            }
         }
 
         private static string GetVoiceExportDirectory(string voiceKey)

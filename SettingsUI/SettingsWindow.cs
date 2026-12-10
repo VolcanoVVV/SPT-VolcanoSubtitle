@@ -138,11 +138,11 @@ namespace Subtitle.SettingsUI
                 BuildUI();
                 if (_categories.Count > 0) SelectCategory(0);
                 Hide();
-                Subtitle.Plugin.Log?.LogInfo($"[SettingsUI] 设置界面已构建（{_categories.Count} 个分类），默认隐藏。");
+                Subtitle.Plugin.Log?.LogInfo($"[SettingsUI] Settings window created with {_categories.Count} categories.");
             }
             catch (Exception e)
             {
-                Subtitle.Plugin.Log?.LogError("[SettingsUI] 设置界面构建失败：" + e);
+                Subtitle.Plugin.Log?.LogError("[SettingsUI] Could not create settings window: " + e);
             }
         }
 
@@ -179,7 +179,7 @@ namespace Subtitle.SettingsUI
         {
             if (_windowRoot == null)
             {
-                Subtitle.Plugin.Log?.LogWarning("[SettingsUI] Toggle 被调用但窗口未构建（_windowRoot 为空）。");
+                Subtitle.Plugin.Log?.LogWarning("[SettingsUI] Cannot toggle the settings window before it is created.");
                 return;
             }
             if (IsVisible)
@@ -187,7 +187,7 @@ namespace Subtitle.SettingsUI
                 if (_canCloseCustomDialogue == null || _canCloseCustomDialogue()) Hide();
             }
             else Show();
-            Subtitle.Plugin.Log?.LogInfo("[SettingsUI] 设置界面已" + (IsVisible ? "打开。" : "关闭。"));
+            Subtitle.Plugin.Log?.LogInfo(IsVisible ? "[SettingsUI] Settings window opened." : "[SettingsUI] Settings window closed.");
         }
 
         internal static bool IsOpen => s_instance != null && s_instance.IsVisible;
@@ -579,7 +579,7 @@ namespace Subtitle.SettingsUI
             }
             catch (Exception e)
             {
-                Subtitle.Plugin.Log?.LogError("[SettingsUI] 界面整体重建失败：" + e);
+                Subtitle.Plugin.Log?.LogError("[SettingsUI] Could not rebuild settings window: " + e);
             }
         }
 

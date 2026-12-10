@@ -3,6 +3,17 @@
     "EnableSubtitle": true,
     "EnableDanmaku": true,
     "EnableWorld3D": true,
+    "SubtitleAnimationEnabled": true,
+    "SubtitleFadeInSec": 0.15,
+    "SubtitleFadeOutSec": 0.25,
+    "SubtitleReadingTimeEnabled": true,
+    "SubtitleMinReadingSec": 1.2,
+    "SubtitleReadingLeadSec": 0.5,
+    "SubtitleReadingCharsPerSec": 10.0,
+    "SubtitleMaxReadingSec": 6.0,
+    "SubtitleMarqueeCharsPerSecond": 2.5,
+    "SubtitleMarqueeEndHoldSec": 0.8,
+    "SubtitleMaxVisibleLines": 4,
     "SubtitleShowRoleTag": true,
     "SubtitleShowPmcName": true,
     "SubtitleShowScavName": false,
@@ -15,6 +26,8 @@
     "SubtitleZombieEnabled": true,
     "SubtitleZombieCooldownSec": 10,
     "SubtitleFontBundleName": "",
+    "SubtitleChineseFont": "",
+    "SubtitleWesternFont": "",
     "SubtitleFontFamilyCsv": [
       "SimSun",
       "NSimSun",
@@ -30,6 +43,11 @@
     "SubtitleWrapLength": 0,
     "SubtitleMaxLineChars": 40,
     "SubtitleMarqueeEnabled": true,
+    "SubtitleLongLineMarqueeEnabled": true,
+    "SubtitleLongLineThresholdChars": 80,
+    "SubtitleLongLineWindowChars": 42,
+    "SubtitleLongLineCharsPerSecond": 8.0,
+    "SubtitleLongLineEndHoldSec": 1.0,
     "SubtitleOutlineEnabled": false,
     "SubtitleOutlineColor": [
       0.0,
@@ -90,6 +108,8 @@
     "DanmakuZombieEnabled": true,
     "DanmakuZombieCooldownSec": 5,
     "DanmakuFontBundleName": "",
+    "DanmakuChineseFont": "",
+    "DanmakuWesternFont": "",
     "DanmakuFontFamilyCsv": [
       "SimSun",
       "NSimSun",
@@ -125,6 +145,14 @@
     "DanmakuSpawnDelaySec": 0.20000000298023224,
     "DanmakuTopOffsetPercent": 0.10000000149011612,
     "DanmakuAreaMaxPercent": 0.3499999940395355,
+    "DanmakuDensityMultiplier": 1.0,
+    "DanmakuOpacity": 1.0,
+    "DanmakuLengthSpeedEnabled": false,
+    "DanmakuLengthSpeedMultiplier": 0.5,
+    "DanmakuLengthSpeedStartChars": 20,
+    "DanmakuLengthSpeedStepChars": 20,
+    "DanmakuLengthSpeedMaxMultiplier": 4.0,
+    "DanmakuLaneVerticalSpacingPx": 8.0,
     "World3DShowRoleTag": true,
     "World3DShowPmcName": false,
     "World3DShowScavName": false,
@@ -146,6 +174,8 @@
       0.5
     ],
     "World3DFontBundleName": "",
+    "World3DChineseFont": "",
+    "World3DWesternFont": "",
     "World3DFontFamilyCsv": [
       "SimSun",
       "NSimSun",
@@ -185,6 +215,21 @@
     "World3DStackOffsetY": 0.18,
     "World3DFadeInSec": 0.06,
     "World3DFadeOutSec": 0.09,
+    "World3DMaxVisibleCharacters": 0,
+    "World3DMaxWidthPx": 420.0,
+    "World3DPaddingX": 14.0,
+    "World3DPaddingY": 8.0,
+    "World3DMaxDurationSec": 20.0,
+    "World3DShrinkWithDistance": false,
+    "World3DShrinkStartMeters": 8.0,
+    "World3DShrinkMinPercent": 55.0,
+    "World3DDistanceScaleEnabled": false,
+    "World3DDistanceScaleReferenceMeters": 15.0,
+    "World3DDistanceScaleMinMultiplier": 0.6,
+    "World3DDistanceScaleMaxMultiplier": 2.5,
+    "World3DSmoothingEnabled": false,
+    "World3DPositionSmoothSpeed": 16.0,
+    "World3DRotationSmoothSpeed": 12.0,
     "SubRole_Player": [
       0.95,
       0.85,
@@ -263,6 +308,9 @@
       0.4,
       1.0
     ],
+    "SubRole_Narrator": "#F3CB80",
+    "SubRole_NativeStory": "#B4CEF8",
+    "SubRole_NativeMerchant": "#C5DDB9",
     "SubText_Player": [
       0.98,
       0.96,
@@ -341,6 +389,7 @@
       0.88,
       1.0
     ],
+    "SubText_Narrator": "#FAF5E0",
     "DmRole_Player": [
       0.95,
       0.85,
@@ -652,6 +701,22 @@
       0.96,
       0.88,
       1.0
-    ]
+    ],
+    "IntegrationChineseFont": "",
+    "IntegrationWesternFont": "",
+    "IntegrationFontSize": 0,
+    "IntegrationBackground": true,
+    "IntegrationBackgroundColor": [
+      0.0,
+      0.0,
+      0.0,
+      0.55
+    ],
+    "IntegrationPaddingX": 20.0,
+    "IntegrationPaddingY": 10.0,
+    "IntegrationTypewriter": false,
+    "IntegrationCharactersPerSecond": 35.0,
+    "IntegrationOffsetX": 0,
+    "IntegrationOffsetY": 100
   }
 }

@@ -1,0 +1,182 @@
+{
+  "HurtHeavy": {
+    "0": "(screams of pain)",
+    "1": "(screams of pain)",
+    "2": "(screams of pain)"
+  },
+  "HurtLight": {
+    "0": "I'm wounded!",
+    "1": "(screams of pain)",
+    "2": "(screams of pain)"
+  },
+  "HurtMedium": {
+    "0": "I'm wounded!",
+    "1": "(screams of pain)",
+    "2": "(screams of pain)"
+  },
+  "HurtNearDeath": {
+    "0": "(screams of pain)",
+    "1": "(screams of pain)",
+    "2": "(screams of pain)",
+    "3": "(screams of pain)"
+  },
+  "LostVisual": {
+    "0": "Where is he?",
+    "1": "Looking for him!",
+    "2": "Tea, we'll find you."
+  },
+  "OnAgony": {
+    "0": "(Groaning in pain)",
+    "1": "(Groaning in pain)",
+    "2": "(Groaning in pain)",
+    "3": "(Groaning in pain)",
+    "4": "(Groaning in pain)"
+  },
+  "OnBeingHurt": {
+    "0": "(Cries of pain)",
+    "1": "(Cries of pain)",
+    "2": "(Cries of pain)"
+  },
+  "OnBeingHurtDissapoinment": {
+    "0": "(screams of pain)",
+    "1": "(screams of pain)",
+    "2": "(screams of pain)"
+  },
+  "OnBreath": {
+    "0": "(Breathing)",
+    "1": "(Breathing)",
+    "2": "(Breathing)",
+    "3": "(Breathing)"
+  },
+  "OnDeath": {
+    "0": "(death rattle)",
+    "1": "(death rattle)",
+    "2": "(death rattle)",
+    "3": "(death rattle)",
+    "4": "(death rattle)"
+  },
+  "OnEnemyConversation": {
+    "0": "Fire!",
+    "1": "Let's shoot, out!",
+    "2": "You're fucked!",
+    "3": "Bang-bum!",
+    "4": "No, no, no, no, no, no, no.",
+    "5": "Fuck him, fuck him!",
+    "6": "Fuck him!",
+    "7": "Come on, let's go!",
+    "8": "Hey, we're gonna get you!",
+    "9": "Contact!"
+  },
+  "OnEnemyDown": {
+    "0": "No, you're fucking with me!",
+    "1": "You shouldn't have come in here, boy!",
+    "2": "You're fucked!",
+    "3": "BAM!"
+  },
+  "OnEnemyGrenade": {
+    "0": "GRONAGE!",
+    "1": "Let's get out of here!",
+    "2": "Come on, guys!",
+    "3": "Waste!",
+    "4": "There's a grenade!"
+  },
+  "OnEnemyShot": {
+    "0": "No, you're fucking with me!",
+    "1": "EBASSIA!",
+    "2": "That's rotten!",
+    "3": "Shit, kid!",
+    "4": "Fire!",
+    "5": "Come on, come on!",
+    "6": "Let's shoot!",
+    "7": "Let's get the snot together!",
+    "8": "What, are you gonna help the ginger?",
+    "9": "You shouldn't have come in here, boy!",
+    "10": "What are you doing?",
+    "11": "You're fucked!",
+    "12": "We'll pick you up!",
+    "13": "BAM!",
+    "14": "He's in there!",
+    "15": "Contact!"
+  },
+  "OnFight": {
+    "0": "No, you're fucking with me!",
+    "1": "EBASSIA!",
+    "2": "That's rotten!",
+    "3": "Shit, kid!",
+    "4": "Fire!",
+    "5": "Come on, come on!",
+    "6": "Let's shoot!",
+    "7": "Let's get the snot together!",
+    "8": "What, are you gonna help the ginger?",
+    "9": "You shouldn't have come in here, boy!",
+    "10": "What are you doing?",
+    "11": "You're fucked!",
+    "12": "We'll pick you up!",
+    "13": "BAM!",
+    "14": "He's in there!",
+    "15": "Contact!"
+  },
+  "OnFirstContact": {
+    "0": "Contact!",
+    "1": "Let's shoot!",
+    "2": "Fire!"
+  },
+  "OnLostVisual": {
+    "0": "Hiding.",
+    "1": "Where the fuck is he?",
+    "2": "We'll find you, too."
+  },
+  "OnMutter": {
+    "0": "Where the fuck did that redhead go?",
+    "1": "I feel blood!",
+    "2": "Chickie-bricks, throw it away.",
+    "3": "Come on, come on, come on, look for the savage!",
+    "4": "What kind of doctor was that in the basement?",
+    "5": "Uh, I'd like to go to the ballet, watch the swans, not this.",
+    "6": "Hey, have you seen a redhead like that on the grocery line?",
+    "7": "Hey, have you seen the man who was injured?",
+    "8": "When I find him, I'll count all the ribs, and then, if he survives, I'll send him to the arena!",
+    "9": "One, two, three!",
+    "10": "I don't think I'm gonna get caught.",
+    "11": "I've seen an APC in town, by the way.",
+    "12": "And we don't dream of rock from the launch site, but of screaming in the arena of three fighters.",
+    "13": "Did you even see that duck in the face?",
+    "14": "Where are you, Red?",
+    "15": "It's not my fault who didn't hide.",
+    "16": "Maybe the mechanic's gone again.",
+    "17": "Ah, vodka!",
+    "18": "Yeah, I'd fucking like that."
+  },
+  "OnRepeatedContact": {
+    "0": "No, you're fucking with me!",
+    "1": "EBASSIA!",
+    "2": "That's rotten!",
+    "3": "Shit, kid!",
+    "4": "Fire!",
+    "5": "Come on, come on!",
+    "6": "Let's shoot!",
+    "7": "Let's get the snot together!",
+    "8": "What, are you gonna help the ginger?",
+    "9": "You shouldn't have come in here, boy!",
+    "10": "What are you doing?",
+    "11": "You're fucked!",
+    "12": "We'll pick you up!",
+    "13": "BAM!",
+    "14": "He's in there!",
+    "15": "Contact!"
+  },
+  "OnWeaponReload": {
+    "0": "Recharge!",
+    "1": "Recharge!",
+    "2": "Guns!",
+    "3": "I'm empty!",
+    "4": "I'm changing MAGAZ!"
+  },
+  "StartHeal": {
+    "0": "I'm going!",
+    "1": "SHE'S GOING!",
+    "2": "Cover me, I'm fucked!",
+    "3": "Cover me!",
+    "4": "I'm bandaging up!"
+  }
+}

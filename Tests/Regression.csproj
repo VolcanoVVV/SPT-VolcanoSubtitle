@@ -15,6 +15,7 @@
     <Compile Include="../Utils/BilingualSubtitles.cs" />
     <Compile Include="../Utils/CombatSubtitleVisibility.cs" />
     <Compile Include="../Utils/VoiceLanguages.cs" />
+    <Compile Include="../Utils/SubtitleUserFiles.cs" />
     <Compile Include="../Utils/MerchantOriginals.cs" />
     <Compile Include="../Utils/DynamicHearingRange.cs" />
     <Compile Include="../Utils/World3DBubbleRules.cs" />
@@ -25,6 +26,7 @@
     <Compile Include="../Utils/DiagnosticText.cs" />
     <Compile Include="../Patch/LabRadioPatch.cs" />
     <Compile Include="../SubtitleUI/PhraseSubtitle.cs" />
+    <Compile Include="../SubtitleUI/SubtitleFontFiles.cs" />
     <Compile Include="../SubtitleUI/CharacterDialogue.cs" />
     <Compile Include="../SubtitleUI/CustomDialogueStore.cs" />
     <Compile Include="../IL2CPP/NativeNarrationText.cs" />

@@ -315,6 +315,14 @@ namespace Subtitle.SettingsUI
             {
                 var entry = entries[i];
                 if (IsVoiceRangeEntry(entry)) continue;
+                if (IsAiRoleVisibilityOption(entry))
+                {
+                    var catalog = new Dictionary<string, LayoutOption>(StringComparer.Ordinal);
+                    var group = AddAiRoleVisibilityGroup(entries, ref i, catalog);
+                    BuildLayoutRows(new List<LayoutRow> { group }, catalog, parent,
+                        advanced: false, developer: false, hint: setHint, rebuild: requestRebuild);
+                    continue;
+                }
                 if (entry.SettingType == typeof(BilingualMode))
                 {
                     if (!addedBilingualGroup)
@@ -617,7 +625,7 @@ namespace Subtitle.SettingsUI
         }
 
         // 语言选择行：所有语言以按钮并排显示，每行最多两个；语言增加时自动向下换行。
-        // 每次构建时实时扫描 locales 根目录（ScanLanguages 保证 ch 置顶），
+        // 每次构建时实时扫描 locales 根目录（ScanLanguages 保证默认语言置顶），
         // 新增 locales/xx/ 目录后下次打开窗口即出现在可选项里。
         // 切换写 UiLanguage.Value → SettingChanged 钩子（I18n.Reload + SettingsWindow.RebuildAll）整体重建界面。
         private static void BuildLanguageRow(RectTransform parent, Action<string> setHint)
@@ -792,7 +800,7 @@ namespace Subtitle.SettingsUI
             RectTransform area;
             // 行标题即该隐藏条目的配置键显示名（走 I18n.SettingName，与 GUI 普通行一致）
             string tooltip = I18n.Text("FontBundle.RawTooltip",
-                "支持 TTF、OTF 和 Unity 字体资源包。可从字幕模组的 Fonts 目录或 FontReplace 的 Font 目录读取。");
+                "字幕本地：BepInEx\\plugins\\subtitle\\Fonts\nVolcano Font Replacer：BepInEx\\plugins\\FontReplace\\Font\nCustom UI Fonts：其 DLL 同级的 Fonts（通常为 BepInEx\\plugins\\CustomUIFonts\\Fonts），读取 .bundle。\n前两个目录也支持 TTF、OTF。留空使用默认字体。");
             CreateRow(parent, I18n.SettingName(entry.Definition.Key, label), tooltip,
                 30f, setHint, out area, tier: GetSettingTier(entry));
             Settings.GetFontBundleNames(entry); // 确保已扫描

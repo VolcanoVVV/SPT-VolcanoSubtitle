@@ -121,11 +121,35 @@ internal static class Regression
         Directory.CreateDirectory(temp);
         PhraseFilterManager.Root = temp;
         BepInEx.Paths.ConfigPath = temp;
+        BepInEx.Paths.BepInExRootPath = temp;
         BepInEx.Paths.GameRootPath = temp;
         BepInEx.Paths.PluginPath = Path.Combine(temp, "plugins");
+        I18n.Reload("ch");
         try
         {
             CheckSettingsLayout();
+            string fontPlugins = Path.Combine(temp, "font-plugins");
+            string subtitleFonts = Path.Combine(fontPlugins, "subtitle", "Fonts");
+            string replacerFonts = Path.Combine(fontPlugins, "FontReplace", "Font");
+            string customFonts = Path.Combine(fontPlugins, "nested", "renamed-custom-fonts", "Fonts");
+            foreach (var directory in new[] { subtitleFonts, replacerFonts, customFonts }) Directory.CreateDirectory(directory);
+            File.WriteAllText(Path.Combine(subtitleFonts, "Shared.bundle"), "");
+            File.WriteAllText(Path.Combine(replacerFonts, "Replacer.otf"), "");
+            File.WriteAllText(Path.Combine(customFonts, "Shared.bundle"), "");
+            File.WriteAllText(Path.Combine(customFonts, "Ignore.ttf"), "");
+            File.WriteAllText(Path.Combine(customFonts, "Shared.bundle.manifest"), "");
+
+            Check(SubtitleFontFiles.List(fontPlugins, customFonts, true).OrderBy(n => n, StringComparer.Ordinal)
+                    .SequenceEqual(new[] { "CustomUIFonts/Shared.bundle", "Replacer.otf", "Shared.bundle" }) &&
+                SubtitleFontFiles.Find(fontPlugins, customFonts, "Shared.bundle", true, out var legacyCustom) ==
+                    Path.Combine(subtitleFonts, "Shared.bundle") && !legacyCustom &&
+                SubtitleFontFiles.Find(fontPlugins, customFonts, "CustomUIFonts/Shared.bundle", true, out var scopedCustom) ==
+                    Path.Combine(customFonts, "Shared.bundle") && scopedCustom,
+                "all font sources can coexist and a Custom UI Fonts selection cannot resolve to a local namesake");
+            Check(SubtitleFontFiles.Find(fontPlugins, customFonts, "CustomUIFonts/../Shared.bundle", true, out _) == null &&
+                SubtitleFontFiles.Find(fontPlugins, customFonts, "Replacer.otf", false, out _) == null &&
+                SubtitleFontFiles.List(fontPlugins, null, true).Count() == 2,
+                "font source selection rejects nested paths, respects renderer support, and tolerates a missing optional mod");
             var timedMarquee = new SubtitleMarqueeTiming(22f, .15f, 3f);
             Check(timedMarquee.Progress(0f) == 0f && timedMarquee.Progress(11f) == .5f &&
                 timedMarquee.Progress(21.9f) < 1f && timedMarquee.Progress(22f) == 1f &&
@@ -457,7 +481,8 @@ internal static class Regression
             Check(mixed == "<color=#FFFFFFFF>这里很安静。\n<color=#FFC040FF>技师：</color>过来。\n这是叙述。</color>",
                 "unlabeled narration and recognized speakers can appear in the same frame");
 
-            File.WriteAllText(Path.Combine(temp, "StreamerWords.jsonc"), "[\"blockedword\",\"italic-font\"]");
+            Directory.CreateDirectory(Path.Combine(temp, "ch"));
+            File.WriteAllText(Path.Combine(temp, "ch", "StreamerWords.jsonc"), "[\"blockedword\",\"italic-font\"]");
             StreamerFilter.InvalidateCache();
             const string sourceCaption = "<b>商人：</b><font=\"italic-font\"><i>blockedword</i></font>";
             Settings.StreamerModeEnabled.Value = true;
@@ -560,23 +585,25 @@ internal static class Regression
             catch (FormatException) { rejected = true; }
             Check(rejected, "unterminated block comment rejected");
 
-            File.WriteAllText(Path.Combine(temp, "Default_Voice.jsonc"), "{\"OnFight\":{\"General\":[\"fallback\"]}}");
+            string voicesDir = Path.Combine(temp, "ch", "voices");
+            Directory.CreateDirectory(voicesDir);
+            File.WriteAllText(Path.Combine(temp, "ch", "Default_Voice.jsonc"), "{\"OnFight\":{\"General\":[\"fallback\"]}}");
             PhraseSubtitle.InvalidateCache();
             for (int i = 0; i < 3; i++)
                 Check(PhraseSubtitle.GetSubtitleForChannel("Subtitle", "missing", "OnFight", "1") == "fallback", "missing voice uses fallback");
             Check(PhraseFilterManager.VoiceResolutions == 1, "missing voice resolved only once across calls");
-            File.WriteAllText(Path.Combine(temp, "missing.jsonc"), "{\"OnFight\":{\"1\":[\"restored\"]}}");
+            File.WriteAllText(Path.Combine(voicesDir, "missing.jsonc"), "{\"OnFight\":{\"1\":[\"restored\"]}}");
             Check(PhraseSubtitle.GetSubtitleForChannel("Danmaku", "missing", "OnFight", "1") == "fallback", "negative cache shared across channels");
             PhraseSubtitle.InvalidateCache();
             Check(PhraseSubtitle.GetSubtitleForChannel("World3D", "missing", "OnFight", "1") == "restored", "reload discovers newly added voice");
-            File.WriteAllText(Path.Combine(temp, "broken.jsonc"), "{");
+            File.WriteAllText(Path.Combine(voicesDir, "broken.jsonc"), "{");
             PhraseSubtitle.GetSubtitleForChannel("Subtitle", "broken", "OnFight", "1");
-            File.WriteAllText(Path.Combine(temp, "broken.jsonc"), "{\"OnFight\":{\"1\":[\"repaired\"]}}");
+            File.WriteAllText(Path.Combine(voicesDir, "broken.jsonc"), "{\"OnFight\":{\"1\":[\"repaired\"]}}");
             Check(PhraseSubtitle.GetSubtitleForChannel("Subtitle", "broken", "OnFight", "1") == "fallback", "invalid file cached until reload");
             PhraseSubtitle.InvalidateCache();
             Check(PhraseSubtitle.GetSubtitleForChannel("Subtitle", "broken", "OnFight", "1") == "repaired", "reload recovers repaired file");
 
-            File.WriteAllText(Path.Combine(temp, "missing.jsonc"),
+            File.WriteAllText(Path.Combine(voicesDir, "missing.jsonc"),
                 "{\"OnFight\":{\"1\":[\"原文\"],\"General\":[\"后撤！\",\"散开！\",\"找掩护！\"]}}");
             PhraseSubtitle.InvalidateCache();
             UnityEngine.Random.Calls = 0;
@@ -647,9 +674,6 @@ internal static class Regression
             CharacterDialogue.ClearBindings();
             Check(CharacterDialogue.Resolve("stock-ai", "bossKnight", 26, null) == null, "raid cleanup removes explicit bindings");
 
-            string voicesDir = Path.Combine(temp, "ch", "voices");
-            Directory.CreateDirectory(voicesDir);
-            File.Copy(Path.Combine(temp, "missing.jsonc"), Path.Combine(voicesDir, "missing.jsonc"));
             var editorOriginal = PhraseSubtitle.GetEditorText("ch", "missing", "OnFight", "1");
             Check(editorOriginal.Original[0] == "原文" && editorOriginal.Edited == null &&
                 PhraseSubtitle.GetEditorVoices("ch").Contains("missing"), "editor browses shipped Chinese voice data");
@@ -675,7 +699,7 @@ internal static class Regression
                 PhraseSubtitle.GetEditorText("ch", "missing", "OnFight", "1").Original[0] == "原文",
                 "editor discovers installed languages and reads each language's own original lines");
             Check(PhraseSubtitle.SaveEditorText("en", "missing", "OnFight", "1", "My edited subtitle") &&
-                File.Exists(Path.Combine(temp, "Volcano.Subtitle.Dialogue.en.json")) &&
+                File.Exists(SubtitleUserFiles.DialoguePath("en")) &&
                 PhraseSubtitle.GetSubtitleForChannel("Subtitle", "missing", "OnFight", "1") == "玩家修改 ＜tag＞",
                 "editing another language stays separate from the active subtitle language");
             I18n.Reload("en");
@@ -693,7 +717,7 @@ internal static class Regression
                 PhraseSubtitle.GetSubtitleForChannel("Subtitle", "missing", "OnFight", "1") == "原文" &&
                 PhraseSubtitle.GetSubtitleForChannel("Subtitle", "missing", "OnFight", "42") == "新增台词",
                 "restoring one entry uses the original and preserves the remaining edits");
-            string customPath = Path.Combine(temp, "Volcano.Subtitle.Dialogue.ch.json");
+            string customPath = SubtitleUserFiles.DialoguePath("ch");
             File.WriteAllText(customPath, "{ broken");
             PhraseSubtitle.InvalidateCache();
             Check(!PhraseSubtitle.SaveEditorText("ch", "missing", "OnFight", "1", "新内容") &&
@@ -708,7 +732,7 @@ internal static class Regression
                 ["sequences"] = new JArray(new JObject { ["text"] = message,
                     ["clips"] = new JArray("announcer_a", "announcer_b") })
             };
-            File.WriteAllText(Path.Combine(temp, "LabBroadcast.jsonc"), mapping.ToString());
+            File.WriteAllText(Path.Combine(temp, "ch", "LabBroadcast.jsonc"), mapping.ToString());
             LabRadioPatch.Bootstrap();
             var manager = SubtitleManager.Instance;
             // 总开关 × 广播开关全部组合，字幕和弹幕分别验证。
@@ -737,6 +761,14 @@ internal static class Regression
             Check(manager.Subtitles.Count == 0, "locale reload clears partial sequence");
             Broadcast("announcer_a"); LabRadioPatch.ResetPlaybackState(); Broadcast("announcer_b");
             Check(manager.Subtitles.Count == 0, "session reset clears partial sequence");
+
+            manager.Subtitles.Clear();
+            manager.Danmaku.Clear();
+            I18n.Reload("ru");
+            LabRadioPatch.ReloadLocaleResources();
+            Broadcast("announcer_single");
+            Check(manager.Subtitles.Count == 0 && manager.Danmaku.Count == 0,
+                "missing broadcast mapping shows no text from another locale");
 
             int files = 0;
             foreach (string dir in new[] { "locales", "presets" })
@@ -778,6 +810,64 @@ internal static class Regression
                 Check(DiagnosticText.Localize("QUEUED | VOICE: usec_1.jsonc") != "QUEUED | VOICE: usec_1.jsonc", lang + " diagnostic localized");
                 Check(I18n.Format("Toast.PresetApplied", "Applied: {0}", "test").Contains("test"), lang + " translated format accepts arguments");
             }
+            I18n.Reload(null);
+            Check(I18n.CurrentLanguage == "en" && I18n.ScanLanguages().First() == "en" &&
+                I18n.Text("WindowTitle", "MISSING") == "Volcano Subtitle - Settings",
+                "fresh language selection defaults to the English settings UI");
+
+            foreach (var (lang, cough) in new[] { ("ru", "(кашель)"), ("en", "(coughing)"), ("ch", "（咳嗽声）"), ("ru", "(кашель)") })
+            {
+                I18n.Reload(lang);
+                PhraseSubtitle.InvalidateCache();
+                foreach (string trigger in new[] { "OnCough", "OnTearGasCough" })
+                {
+                    var lines = PhraseSubtitle.GetEventSubtitles("unknown", trigger, "0", true, true, true);
+                    Check(lines == (cough, cough, cough) &&
+                        PhraseSubtitle.DescribeResolution("Subtitle", "unknown", trigger, "0")
+                            .StartsWith("DEFAULT GENERAL: " + lang + "/Default_Voice.jsonc"),
+                        lang + " " + trigger + " uses its own fallback across all three channels");
+                }
+            }
+
+            foreach (var lang in new[] { "ru", "ch" })
+                File.Copy(Path.Combine(root, "locales", lang, "UI.jsonc"), Path.Combine(temp, lang, "UI.jsonc"));
+            PhraseFilterManager.Root = temp;
+            File.WriteAllText(Path.Combine(temp, "en", "Default_Voice.jsonc"),
+                "{\"EnglishOnly\":{\"0\":\"English exact\",\"General\":\"English fallback\"}}");
+            foreach (var lang in new[] { "ru", "ch" })
+            {
+                I18n.Reload(lang);
+                PhraseSubtitle.InvalidateCache();
+                Check(PhraseSubtitle.GetSubtitleForChannel("Subtitle", "unknown", "EnglishOnly", "0") ==
+                    (string)tables[lang]["Common"]["Phrase.MissingText"] &&
+                    PhraseSubtitle.DescribeResolution("Subtitle", "unknown", "EnglishOnly", "0") == "MISSING: current locale",
+                    lang + " missing event uses the localized placeholder even when the English table has a line");
+            }
+
+            var oldConfig = Path.Combine(temp, "config");
+            Directory.CreateDirectory(oldConfig);
+            BepInEx.Paths.ConfigPath = oldConfig;
+            File.WriteAllText(Path.Combine(oldConfig, "Volcano.Subtitle.cfg"), "previous settings");
+            var newConfig = Path.Combine(oldConfig, "com.volcano.subtitle.cfg");
+            File.WriteAllText(Path.Combine(oldConfig, "Volcano.Subtitle.Dialogue.ru.json"), "{}");
+            File.WriteAllText(Path.Combine(oldConfig, SubtitleUserFiles.EffectsName), "[]");
+            File.WriteAllText(Path.Combine(oldConfig, SubtitleUserFiles.LayoutName), "older layout");
+            File.WriteAllText(SettingsLayoutStore.ActivePath, "current layout");
+            var oldLayouts = Path.Combine(oldConfig, SubtitleUserFiles.LayoutsName);
+            Directory.CreateDirectory(oldLayouts);
+            File.WriteAllText(Path.Combine(oldLayouts, "Shared.json"), "layout template");
+            Check(SubtitleUserFiles.Migrate(newConfig) && File.ReadAllText(newConfig) == "previous settings" &&
+                File.Exists(SubtitleUserFiles.DialoguePath("ru")) &&
+                File.Exists(Path.Combine(SubtitleUserFiles.DirectoryPath, SubtitleUserFiles.EffectsName)) &&
+                File.Exists(SettingsLayoutStore.TemplatePath("Shared")) && !Directory.Exists(oldLayouts),
+                "GUID migration copies old settings and moves subtitle JSON to the new data directory");
+            File.WriteAllText(newConfig, "new settings");
+            Check(!SubtitleUserFiles.Migrate(newConfig) && File.ReadAllText(newConfig) == "new settings" &&
+                File.ReadAllText(SettingsLayoutStore.ActivePath) == "current layout" &&
+                File.ReadAllText(Path.Combine(SubtitleUserFiles.DirectoryPath, "legacy-config", SubtitleUserFiles.LayoutName)) == "older layout",
+                "repeated migration preserves new settings and archives old conflicting JSON");
+            BepInEx.Paths.ConfigPath = temp;
+
             Directory.CreateDirectory(Path.Combine(temp, "bad"));
             File.WriteAllText(Path.Combine(temp, "bad", "UI.jsonc"), "{\"Common\":{\"broken\":\"bad {\"}}");
             PhraseFilterManager.Root = temp;

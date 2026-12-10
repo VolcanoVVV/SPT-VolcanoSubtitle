@@ -44,6 +44,6 @@ Use the actual playback bank from `Speaker.PlayerVoice` for the filename. For Ch
 
 Use the event name as the first key and the clip's string `NetId` as the second. `General` is an optional fallback for the event. Save in UTF-8 and merge existing files by event and ID. Keep spoken names, negation, directions, and numbers grounded in the clip. Store review notes outside the captions.
 
-After installing, select the locale and use **Reload Localization Resources** in F9. Audition individual clips in F8 and use **Play as Bot** in a raid to verify matching and filters. Check the event report for `VOICE`, `VOICE GENERAL`, `DEFAULT`, or `CUSTOM`. Personal edits from the dialogue editor live in `BepInEx/config/Volcano.Subtitle.Dialogue.<lang>.json`. [Diagnostics guide](DIAGNOSTICS.en.md)
+After installing, select the locale and use **Reload Localization Resources** in F9. Audition individual clips in F8 and use **Play as Bot** in a raid to verify matching and filters. Check the event report for `VOICE`, `VOICE GENERAL`, `DEFAULT`, or `CUSTOM`. Personal edits from the dialogue editor live in `BepInEx/subtitle/Volcano.Subtitle.Dialogue.<lang>.json`. [Diagnostics guide](DIAGNOSTICS.en.md)
 
 For captions timed by your own script, see the [story cue example](../examples/ScriptedDialogue.md). To shake, garble, or blur text, see the [keyword effect example](../examples/DialogueEffects.md).

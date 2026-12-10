@@ -39,7 +39,7 @@ namespace BepInEx.Logging
 }
 namespace BepInEx
 {
-    public static class Paths { public static string ConfigPath; public static string GameRootPath; public static string PluginPath; }
+    public static class Paths { public static string ConfigPath; public static string GameRootPath; public static string PluginPath; public static string BepInExRootPath; }
 }
 namespace Subtitle.Config
 {
@@ -67,13 +67,18 @@ namespace Subtitle.Config
         public static string Root;
         public static int VoiceResolutions;
         public static string LocaleRootDir => Root;
-        public static string DefaultLocalesDir => System.IO.Path.Combine(Root, "ch");
-        public static string ResolveLocaleFile(string name) => System.IO.Path.Combine(Root, name);
-        public static string ResolveCurrentLocaleFile(string name) => System.IO.Path.Combine(Root, name);
+        private static string CurrentLocaleDir => System.IO.Path.Combine(Root, Utils.I18n.CurrentLanguage ?? Utils.I18n.DefaultLanguage);
+        public static string ResolveCurrentLocaleFile(string name) => System.IO.Path.Combine(CurrentLocaleDir, name);
+        public static string ResolveLocaleFile(string name)
+        {
+            string current = ResolveCurrentLocaleFile(name);
+            return System.IO.File.Exists(current) ? current :
+                System.IO.Path.Combine(Root, Utils.I18n.DefaultLanguage, name);
+        }
         public static string ResolveCurrentLocaleVoiceFile(string voice)
         {
             VoiceResolutions++;
-            return System.IO.Path.Combine(Root, voice + ".jsonc");
+            return System.IO.Path.Combine(CurrentLocaleDir, "voices", voice + ".jsonc");
         }
         public static System.Func<string, string, (bool Net, bool General)> Filter;
         public static void GetAllowFlags(string channel, string voice, string phrase, string id,

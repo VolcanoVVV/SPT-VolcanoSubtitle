@@ -73,7 +73,7 @@
       "I'm dehydrated."
     ],
     "0": "Damn, I need to drink.",
-    "1": "",
+    "1": "Water.",
     "2": "Water.",
     "3": "I need some water.",
     "4": "I need some water."
@@ -132,7 +132,7 @@
     "5": "Got him.",
     "6": "He's hit.",
     "7": "Target hit.",
-    "8": "",
+    "8": "DREK IT!",
     "9": "I'm sure he's hurt."
   },
   "Exhausted": {
@@ -316,7 +316,7 @@
     "1": "I'm hit!",
     "2": "Shit! I'm hurt!",
     "3": "I'm hit.",
-    "4": ""
+    "4": "Oh."
   },
   "HurtMedium": {
     "General": [
@@ -636,7 +636,7 @@
     "12": "I'm hit!",
     "13": "Shit! I'm hurt!",
     "14": "I'm hit.",
-    "15": ""
+    "15": "Oh."
   },
   "OnBreath": {
     "General": [
@@ -682,7 +682,7 @@
     "2": "This one's finished.",
     "3": "Minus one.",
     "4": "Enemy killed.",
-    "5": ""
+    "5": "Let's go down."
   },
   "OnEnemyGrenade": {
     "General": [
@@ -756,7 +756,7 @@
     "47": "Just let us pass and you will be spared.",
     "48": "What's the matter? You scared?",
     "49": "Ha ha ha ha ha!",
-    "50": "",
+    "50": "(yells)",
     "51": "I'm gonna fucking murder you, you dipshit!",
     "52": "SON OF A BITCH!",
     "53": "YOU MOTHERFUCKER!",
@@ -1051,7 +1051,7 @@
       "Scav down."
     ],
     "0": "Scav down.",
-    "1": ""
+    "1": "Let's go down."
   },
   "Silence": {
     "General": [
@@ -1106,5 +1106,18 @@
     ],
     "0": "What's broken?",
     "1": "Damn it! My weapon's gone!"
+  },
+  "OnCough": {
+    "0": "(Coughing)",
+    "1": "(Coughing)",
+    "2": "(Coughing)",
+    "3": "(Coughing)",
+    "4": "(Coughing)",
+    "5": "(Coughing)"
+  },
+  "OnTearGasCough": {
+    "0": "(Coughing from tear gas)",
+    "1": "(Coughing from tear gas)",
+    "2": "(Coughing from tear gas)"
   }
 }

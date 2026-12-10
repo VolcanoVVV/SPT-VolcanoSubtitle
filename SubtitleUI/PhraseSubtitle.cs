@@ -13,9 +13,6 @@ namespace SubtitleSystem
         private static readonly Dictionary<string, CustomDialogueStore> DialogueStores =
             new Dictionary<string, CustomDialogueStore>(StringComparer.OrdinalIgnoreCase);
 
-        // 跨语言最终兜底的缓存键（带 @ 避免与真实声线名冲突）
-        private const string FallbackChCacheKey = "default_voice@fallback_ch";
-
         // 缓存：voiceKey -> phrase(trigger) -> (netId | General) -> List<string>
         private static Dictionary<string, Dictionary<string, Dictionary<string, List<string>>>> _cache =
             new Dictionary<string, Dictionary<string, Dictionary<string, List<string>>>>(StringComparer.OrdinalIgnoreCase);
@@ -46,7 +43,7 @@ namespace SubtitleSystem
             CharacterDialogue.Invalidate();
         }
 
-        private enum LineSource { CharacterExact, CharacterGeneral, VoiceExact, VoiceGeneral, DefaultExact, DefaultGeneral, ChineseExact, ChineseGeneral, Missing, Filtered, DefaultFiltered }
+        private enum LineSource { CharacterExact, CharacterGeneral, VoiceExact, VoiceGeneral, DefaultExact, DefaultGeneral, Missing, Filtered, DefaultFiltered }
 
         public static string GetSubtitleForChannel(string channel, string voiceKey, string phrase, string netId)
         {
@@ -106,11 +103,6 @@ namespace SubtitleSystem
             if (exact && TryGetLines(DefaultVoice, trigger, netId, out lines)) return LineSource.DefaultExact;
             if (general && TryGetLines(DefaultVoice, trigger, "General", out lines)) return LineSource.DefaultGeneral;
 
-            if (IsNonDefaultLanguage() && EnsureFallbackChLoaded())
-            {
-                if (exact && TryGetLines(FallbackChCacheKey, trigger, netId, out lines)) return LineSource.ChineseExact;
-                if (general && TryGetLines(FallbackChCacheKey, trigger, "General", out lines)) return LineSource.ChineseGeneral;
-            }
             return LineSource.Missing;
         }
 
@@ -118,7 +110,7 @@ namespace SubtitleSystem
         {
             lines = null;
             if (string.IsNullOrEmpty(key)) return false;
-            string edited = voice == FallbackChCacheKey ? null : CurrentDialogueStore?.Get(voice, trigger, key);
+            string edited = CurrentDialogueStore?.Get(voice, trigger, key);
             if (edited != null)
             {
                 lines = new List<string> { SafeCustomDialogue(edited) };
@@ -140,7 +132,7 @@ namespace SubtitleSystem
                 return I18n.Text("Phrase.MissingText", "(嘀咕声)");
             }
             bool general = source == LineSource.CharacterGeneral || source == LineSource.VoiceGeneral ||
-                source == LineSource.DefaultGeneral || source == LineSource.ChineseGeneral;
+                source == LineSource.DefaultGeneral;
             int index = general && lines.Count > 1 ? UnityEngine.Random.Range(0, lines.Count) : 0;
             return StreamerFilter.Apply(lines[index]);
         }
@@ -166,10 +158,8 @@ namespace SubtitleSystem
             {
                 case LineSource.VoiceExact: return "VOICE: " + voice + ".jsonc / " + p + " / #" + n;
                 case LineSource.VoiceGeneral: return "VOICE GENERAL: " + voice + ".jsonc / " + p;
-                case LineSource.DefaultExact: return "DEFAULT: Default_Voice.jsonc / " + p + " / #" + n;
-                case LineSource.DefaultGeneral: return "DEFAULT GENERAL: Default_Voice.jsonc / " + p;
-                case LineSource.ChineseExact: return "DEFAULT CH: ch/Default_Voice.jsonc / " + p + " / #" + n;
-                case LineSource.ChineseGeneral: return "DEFAULT CH GENERAL: ch/Default_Voice.jsonc / " + p;
+                case LineSource.DefaultExact: return "DEFAULT: " + (I18n.CurrentLanguage ?? I18n.DefaultLanguage) + "/Default_Voice.jsonc / " + p + " / #" + n;
+                case LineSource.DefaultGeneral: return "DEFAULT GENERAL: " + (I18n.CurrentLanguage ?? I18n.DefaultLanguage) + "/Default_Voice.jsonc / " + p;
                 case LineSource.Filtered: return "FILTER: PhraseFilter";
                 case LineSource.DefaultFiltered: return "FILTER: Default_Voice disabled";
                 default: return "MISSING: current locale";
@@ -206,29 +196,6 @@ namespace SubtitleSystem
             }
         }
 
-        // 跨语言最终兜底：加载 ch 目录的 Default_Voice.jsonc，目录或文件缺失时静默失败
-        private static bool EnsureFallbackChLoaded()
-        {
-            if (_cache.ContainsKey(FallbackChCacheKey)) return true;
-            if (_failedLoads.Contains(FallbackChCacheKey)) return false;
-
-            string dir = Subtitle.Config.PhraseFilterManager.DefaultLocalesDir;
-            if (string.IsNullOrEmpty(dir))
-            {
-                _failedLoads.Add(FallbackChCacheKey);
-                return false;
-            }
-            return LoadIntoCache(FallbackChCacheKey, Path.Combine(dir, DefaultVoice + ".jsonc"));
-        }
-
-        // 当前语言为空视为默认语言，此时不启用跨语言兜底
-        private static bool IsNonDefaultLanguage()
-        {
-            string lang = I18n.CurrentLanguage;
-            return !string.IsNullOrEmpty(lang)
-                && !string.Equals(lang, I18n.DefaultLanguage, StringComparison.OrdinalIgnoreCase);
-        }
-
         private static CustomDialogueStore CurrentDialogueStore =>
             GetDialogueStore(I18n.CurrentLanguage ?? I18n.DefaultLanguage);
 
@@ -248,7 +215,7 @@ namespace SubtitleSystem
             if (code == null) return null;
             if (!DialogueStores.TryGetValue(code, out var store))
             {
-                store = new CustomDialogueStore(Path.Combine(BepInEx.Paths.ConfigPath, "Volcano.Subtitle.Dialogue." + code + ".json"));
+                store = new CustomDialogueStore(SubtitleUserFiles.DialoguePath(code));
                 DialogueStores.Add(code, store);
             }
             return store;

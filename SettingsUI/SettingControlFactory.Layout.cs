@@ -34,6 +34,7 @@ namespace Subtitle.SettingsUI
         private static LayoutAppearance s_LayoutAppearance;
         private const string VoiceRangeGroup = "group:voice-range";
         private const string BilingualGroup = "group:bilingual-subtitles";
+        private const string AiRoleVisibilityGroup = "group:ai-role-visibility:";
 
         internal static string OptionId(ConfigEntryBase entry) =>
             "setting:" + entry.Definition.Section + "/" + entry.Definition.Key;
@@ -80,6 +81,11 @@ namespace Subtitle.SettingsUI
             {
                 var entry = entries[i];
                 if (IsVoiceRangeEntry(entry)) continue;
+                if (IsAiRoleVisibilityOption(entry))
+                {
+                    rows.Add(AddAiRoleVisibilityGroup(entries, ref i, catalog));
+                    continue;
+                }
                 if (entry.SettingType == typeof(BilingualMode))
                 {
                     if (!addedBilingualGroup) rows.Add(AddBilingualGroup(entries, catalog));
@@ -96,6 +102,21 @@ namespace Subtitle.SettingsUI
                 if (ReferenceEquals(entry, Settings.DynamicHearingRangeEnabled))
                     rows.Add(AddVoiceRange(catalog));
             }
+        }
+
+        private static bool IsAiRoleVisibilityOption(ConfigEntryBase entry) =>
+            entry.Definition.Key.StartsWith(Settings.AiRoleVisibilityKeyPrefix, StringComparison.Ordinal);
+
+        private static LayoutRow AddAiRoleVisibilityGroup(IList<ConfigEntryBase> entries, ref int index,
+            Dictionary<string, LayoutOption> catalog)
+        {
+            string section = entries[index].Definition.Section;
+            var group = new LayoutRow { Id = AiRoleVisibilityGroup + section };
+            group.GetChildren().Add(AddOption(entries[index], catalog));
+            while (index + 1 < entries.Count && entries[index + 1].Definition.Section == section &&
+                IsAiRoleVisibilityOption(entries[index + 1]))
+                group.GetChildren().Add(AddOption(entries[++index], catalog));
+            return group;
         }
 
         private static LayoutRow AddBilingualGroup(IEnumerable<ConfigEntryBase> entries, Dictionary<string, LayoutOption> catalog)
@@ -206,10 +227,12 @@ namespace Subtitle.SettingsUI
         {
             if (row.Name != null) return row.Name;
             if (option?.Title != null) return option.Title;
+            if (row.Id.StartsWith(AiRoleVisibilityGroup, StringComparison.Ordinal))
+                return I18n.Text("AiRoleVisibility.Group", "AI 角色显示");
             switch (row.Id)
             {
                 case VoiceRangeGroup: return I18n.Text("VoiceRange.Group", "最大语音接收距离");
-                case BilingualGroup: return I18n.Text("Bilingual.Group", "双语字幕（WIP）");
+                case BilingualGroup: return I18n.Text("Bilingual.Group", "双语字幕");
                 default: return row.IsGroup ? I18n.Text("Layout.UntitledGroup", "新分组") : row.Id;
             }
         }
@@ -249,9 +272,11 @@ namespace Subtitle.SettingsUI
                 }
                 else if (showHeader)
                 {
-                    string tooltip = row.Id == BilingualGroup
-                        ? I18n.Text("Bilingual.CoverageHint", "角色原声台词资源暂未补齐，随包目前仅部分英语角色支持双语。")
-                        : null;
+                    string tooltip = null;
+                    if (row.Id == BilingualGroup)
+                        tooltip = I18n.Text("Bilingual.CoverageHint", "角色原声台词资源暂未补齐，随包目前仅部分英语角色支持双语。");
+                    else if (row.Id.StartsWith(AiRoleVisibilityGroup, StringComparison.Ordinal))
+                        tooltip = I18n.Text("AiRoleVisibility.Hint", "选择当前频道显示哪些 AI 的台词。真人玩家及联机队友不受影响。");
                     header = CreateRow(parent, LayoutTitle(row, null), tooltip, 30f, hint, out _, tier: (SettingTier)tier);
                 }
                 if (!hasChildren) continue;

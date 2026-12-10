@@ -30,7 +30,7 @@ namespace Subtitle.Utils
         private static List<Rule> s_Rules;
         private static readonly Random EffectRandom = new Random();
 
-        private static string EditorPath => Path.Combine(BepInEx.Paths.ConfigPath, "Volcano.Subtitle.Effects.Editor.json");
+        private static string EditorPath => Path.Combine(SubtitleUserFiles.DirectoryPath, SubtitleUserFiles.EditorEffectsName);
 
         internal static DialogueEffect GetEditable(string voice, string trigger, string netId)
         {
@@ -66,6 +66,7 @@ namespace Subtitle.Utils
                         ["occurrence"] = effect.Occurrence
                     });
                 }
+                Directory.CreateDirectory(SubtitleUserFiles.DirectoryPath);
                 File.WriteAllText(temp, rules.ToString());
                 if (File.Exists(EditorPath)) File.Replace(temp, EditorPath, null);
                 else File.Move(temp, EditorPath);
@@ -148,7 +149,7 @@ namespace Subtitle.Utils
         private static List<Rule> Load()
         {
             var result = new List<Rule>();
-            ReadRules(Path.Combine(BepInEx.Paths.ConfigPath, "Volcano.Subtitle.Effects.jsonc"), result);
+            ReadRules(Path.Combine(SubtitleUserFiles.DirectoryPath, SubtitleUserFiles.EffectsName), result);
             ReadRules(EditorPath, result);
             return result;
         }

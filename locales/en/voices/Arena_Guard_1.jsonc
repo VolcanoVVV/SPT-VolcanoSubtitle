@@ -1,0 +1,154 @@
+{
+  "HurtHeavy": {
+    "0": "(screams of pain)",
+    "1": "(screams of pain)",
+    "2": "(screams of pain)"
+  },
+  "HurtLight": {
+    "0": "(screams of pain)",
+    "1": "(screams of pain)",
+    "2": "(screams of pain)"
+  },
+  "HurtMedium": {
+    "0": "(screams of pain)",
+    "1": "(screams of pain)",
+    "2": "(screams of pain)"
+  },
+  "HurtNearDeath": {
+    "0": "(screams of pain)",
+    "1": "(screams of pain)",
+    "2": "(screams of pain)"
+  },
+  "LostVisual": {
+    "0": "Hiding.",
+    "1": "Where the fuck is he?",
+    "2": "We'll find you, too."
+  },
+  "OnAgony": {
+    "0": "(Groaning in pain)",
+    "1": "(Groaning in pain)",
+    "2": "(Groaning in pain)",
+    "3": "(Groaning in pain)"
+  },
+  "OnBeingHurt": {
+    "0": "(Cries of pain)",
+    "1": "(Cries of pain)",
+    "2": "(Cries of pain)"
+  },
+  "OnBeingHurtDissapoinment": {
+    "0": "(screams of pain)",
+    "1": "(screams of pain)",
+    "2": "(screams of pain)",
+    "3": "(screams of pain)"
+  },
+  "OnBreath": {
+    "0": "(Breathing)",
+    "1": "(Breathing)",
+    "2": "(Breathing)",
+    "3": "(Breathing)"
+  },
+  "OnDeath": {
+    "0": "(death rattle)",
+    "1": "(death rattle)",
+    "2": "(death rattle)",
+    "3": "(death rattle)"
+  },
+  "OnEnemyConversation": {
+    "0": "No, you're fucking with me!",
+    "1": "Fuck him!",
+    "2": "That's rotten!",
+    "3": "Shit, kid!",
+    "4": "Fire!",
+    "5": "Come on, come on!",
+    "6": "Let's shoot!",
+    "7": "Let's get the snot together!",
+    "8": "What, are you gonna help the ginger?",
+    "9": "You shouldn't have come in here, boy!",
+    "10": "What are you doing?",
+    "11": "You're fucked!",
+    "12": "We'll pick you up!",
+    "13": "BAM!",
+    "14": "He's in there!",
+    "15": "Contact!"
+  },
+  "OnEnemyDown": {
+    "0": "Bang-bum!",
+    "1": "No, no, no, no, no, no, no.",
+    "2": "You're fucked!"
+  },
+  "OnEnemyGrenade": {
+    "0": "The granite!",
+    "1": "Fall back!",
+    "2": "Shit, Grena!",
+    "3": "There's a grenade!"
+  },
+  "OnEnemyShot": {
+    "0": "Bang-bum!",
+    "1": "You're fucked!",
+    "2": "Fire!",
+    "3": "Let's shoot, out!",
+    "4": "No, no, no, no, no, no, no.",
+    "5": "Fuck him, fuck him!",
+    "6": "Fuck him!",
+    "7": "Come on, let's go!",
+    "8": "Hey, we're gonna get you!"
+  },
+  "OnFight": {
+    "0": "Fire!",
+    "1": "Let's shoot, out!",
+    "2": "You're fucked!",
+    "3": "Bang-bum!",
+    "4": "No, no, no, no, no, no, no.",
+    "5": "Fuck him, fuck him!",
+    "6": "Fuck him!",
+    "7": "Come on, let's go!",
+    "8": "Hey, we're gonna get you!"
+  },
+  "OnFirstContact": {
+    "0": "Fire!",
+    "1": "Let's shoot, out!",
+    "2": "You're fucked!",
+    "3": "Contact!"
+  },
+  "OnLostVisual": {
+    "0": "Where is he?",
+    "1": "Looking for him!",
+    "2": "Tea, we'll find you."
+  },
+  "OnMutter": {
+    "0": "Where's the fucking savage?",
+    "1": "Where the fuck is that redhead?",
+    "2": "Not bad, of course, the Kilych and Tagilich have been ripped off by these pilots.",
+    "3": "What kind of doctor was there in the basement?",
+    "4": "Hey, have you seen a redhead like that in Balaclava?",
+    "5": "Hey, have you seen the man who was injured?",
+    "6": "One, two, three, find a redhead!",
+    "7": "Shit, it's been a long time since I've ever seen one.",
+    "8": "Heh, did you see the bat in town?",
+    "9": "And we don't dream of rock from the launch site, and screams in the arena of three fighters.",
+    "10": "Hey, did you see that duck in the face?",
+    "11": "Stepan, Yula, where are you?",
+    "12": "It's not my fault who didn't hide."
+  },
+  "OnRepeatedContact": {
+    "0": "Let's shoot, out!",
+    "1": "You're fucked!",
+    "2": "Come on, let's go!",
+    "3": "Fuck him, fuck him!",
+    "4": "Fuck him!"
+  },
+  "OnWeaponReload": {
+    "0": "Get out of here, guys, I'll be right back!",
+    "1": "I'm fucking empty!",
+    "2": "Change the agas!",
+    "3": "Recharge!",
+    "4": "PATRONS!"
+  },
+  "StartHeal": {
+    "0": "Fuck, you're hurt!",
+    "1": "I'm coming!",
+    "3": "I'm shutting up!",
+    "4": "Ah, fucking wound, cover it!",
+    "2": "I'm bandaging up!"
+  }
+}

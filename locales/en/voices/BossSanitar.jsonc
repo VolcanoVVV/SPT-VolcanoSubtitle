@@ -1,0 +1,322 @@
+{
+  "FollowMe": {
+    "0": "Follow me, colleagues!",
+    "1": "Follow me, colleagues!",
+    "2": "Follow me, quick!",
+    "3": "Follow me, quick!",
+    "4": "Follow me, quick!",
+    "5": "Okay, everybody, come on!",
+    "6": "Okay, everybody, come on!",
+    "7": "Okay, everybody, come on!",
+    "8": "All right, follow me, colleagues, to the O.R., quick!"
+  },
+  "FriendlyFire": {
+    "0": "You don't have to go to the Ocalist, you idiot!",
+    "1": "I'm gonna get you some treatment, bitch!",
+    "2": "I'll give you a statement.",
+    "3": "Pascud rat's here!",
+    "4": "You piece of shit! Boys, we've got a rat here!"
+  },
+  "GetInCover": {
+    "0": "Okay, I'm going straight, and you guys go ahead and grab me.",
+    "1": "I went ahead for a look.",
+    "2": "Okay, I'm gonna take a look, and you're gonna help.",
+    "3": "Okay, I'm gonna need you to cover this.",
+    "4": "Get the fuck out!",
+    "5": "How do you hide, decide?"
+  },
+  "HandBroken": {
+    "0": "Okay, I've got my arm cut, I've got to go to trauma!"
+  },
+  "HurtHeavy": {
+    "0": "Rrrrrrraaawwwwww!",
+    "1": "Boo!",
+    "2": "HOO!",
+    "3": "Yeah!"
+  },
+  "HurtNearDeath": {
+    "0": "Okay, you're not gonna help.",
+    "1": "Gentlemen, I'm inconvenient with my life."
+  },
+  "LegBroken": {
+    "0": "Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "1": "Looks like I've broken my shin in two places."
+  },
+  "LootBody": {
+    "0": "We've got a rester.",
+    "1": "The gloves are on for an examination.",
+    "2": "Look what's wrong with him."
+  },
+  "LootContainer": {
+    "0": "Let's take a look around.",
+    "1": "Colleagues, let's go!"
+  },
+  "NeedAmmo": {
+    "0": "SHUT UP!",
+    "1": "PATRONS ON THE NUMBER!",
+    "2": "There's nothing to cure, there's no bullets!",
+    "3": "There's nothing to cure, there's no bullets!",
+    "4": "Colleagues, who's gonna give me a pill?",
+    "5": "I'm out of bods, and I've got a lot more!",
+    "6": "Reloading!",
+    "7": "Reloading!",
+    "8": "Recharge!",
+    "9": "Recharge!",
+    "10": "I'm out of pills, reload!"
+  },
+  "Negative": {
+    "0": "That's an extremely bad idea.",
+    "1": "No, definitely not!",
+    "2": "No, definitely not!"
+  },
+  "OnAgony": {
+    "0": "I'm out.",
+    "1": "Huuuuh!",
+    "3": "Hup!",
+    "4": "uh",
+    "5": "uh",
+    "6": "you",
+    "7": "oh",
+    "8": "you",
+    "2": "(death rattle)"
+  },
+  "OnBeingHurt": {
+    "0": "you",
+    "1": "I don't know.",
+    "2": "(Cries of pain)",
+    "3": "(Cries of pain)",
+    "4": "(Cries of pain)"
+  },
+  "OnBeingHurtDissapoinment": {
+    "0": "Yeah.",
+    "1": "you",
+    "2": "I don't know."
+  },
+  "OnDeath": {
+    "0": "Ah!",
+    "1": "(death rattle)",
+    "2": "(death rattle)",
+    "3": "(death rattle)",
+    "4": "(death rattle)",
+    "5": "Oh."
+  },
+  "OnEnemyDown": {
+    "0": "Well done, gentlemen!",
+    "1": "Colleagues, you got five points for the operation!",
+    "2": "Let's wash our hands.",
+    "3": "But I think we've calmed those psychos down.",
+    "4": "But I think we've calmed those psychos down.",
+    "5": "Well, I guess we've calmed those psychos down.",
+    "6": "The room is quiet, colleagues.",
+    "7": "The room is quiet, colleagues.",
+    "8": "All right, he jumped off!",
+    "9": "He's been treated, all right, pack him up!",
+    "10": "It's over, it's not gonna help.",
+    "11": "Ready!",
+    "12": "Ha, ha, ha!"
+  },
+  "OnEnemyGrenade": {
+    "0": "That's it!",
+    "1": "To the side of the mountain!"
+  },
+  "OnEnemyShot": {
+    "0": "Got him!",
+    "1": "I gave him a shot!",
+    "2": "Yeah, that's it, Ring!"
+  },
+  "OnFight": {
+    "0": "All right, let's get the patients.",
+    "1": "Okay, okay, okay, here we go.",
+    "2": "Hey, are you in trouble?",
+    "3": "Hey, you got a problem!",
+    "4": "Do you have a pussy or something?",
+    "5": "We have a patient here!",
+    "6": "I'll show you the reception.",
+    "7": "WILL YOU GET IN THE RACE?",
+    "8": "Fako, fako, etc.",
+    "9": "Office features, valick!",
+    "10": "PTHYS!",
+    "11": "I-I-I-I'm on my way!",
+    "12": "He's a real driver.",
+    "13": "The bag is ready for you!",
+    "14": "It's watering!",
+    "15": "They're driving!",
+    "16": "What's going on?",
+    "17": "THERE'S A RADICAL PLAN OF FACILITATION.",
+    "18": "Breathe, don't be nervous!",
+    "20": "Chicken, chick, chick, chick, chick!",
+    "21": "What the hell is going on?",
+    "22": "- Hey! - Hey!",
+    "23": "Are you sick or what?",
+    "24": "Bitch!",
+    "25": "Gasim, Gasim!",
+    "26": "Gasim, Gasim!",
+    "27": "Let's get him!",
+    "28": "Let's get him!"
+  },
+  "OnFirstContact": {
+    "0": "SALARY, SALARY!",
+    "1": "Colleagues, colleagues, retreat!",
+    "2": "SAGEA!",
+    "3": "The boot on the gurney and the top!",
+    "4": "The servant's here!",
+    "5": "Spek Russian, you bitch, Swakov, okay!",
+    "6": "Hello my friends!",
+    "7": "Excuse me, but we don't talk like that around here!",
+    "8": "Cantor, Valik!",
+    "9": "Office, I'm gonna diagnose them, they have one diagnosis, death!",
+    "10": "It's definitely not ours!"
+  },
+  "OnFriendlyDown": {
+    "0": "Okay, we're on our way to the morgue.",
+    "1": "These lunatics are killing us, I guess.",
+    "2": "Okay, we're on our way to the morgue.",
+    "3": "All right, colleagues, we got a negative.",
+    "4": "Okay, colleagues, we've got casualties!",
+    "5": "Who the fuck is that?",
+    "6": "They're gonna cut us out, you freaks!"
+  },
+  "OnGrenade": {
+    "0": "I'm writing a grenade!",
+    "1": "Keep your head down, bitch!",
+    "2": "That's how I write you a can."
+  },
+  "OnLostVisual": {
+    "0": "Okay, okay, okay, okay, look, look.",
+    "1": "Well, well, well, well.",
+    "2": "Let's see, they're going somewhere.",
+    "3": "We're looking at where they hang out.",
+    "4": "Colleagues, I'm gonna have to keep it down.",
+    "5": "Hey, come on out.",
+    "6": "What are you doing here?",
+    "7": "I've got a recipe for you!",
+    "8": "Okay, okay, okay, okay, look, look!",
+    "9": "Okay, okay, okay, okay, okay, look, look, look.",
+    "10": "There you go, there you go!",
+    "11": "The poison, the angiditis, I think they're somewhere!",
+    "12": "WOULD YOU WANT HIM, GADA?",
+    "13": "Come out, man, just a few shots and that's it!",
+    "14": "Come out, man, just a few shots and that's it!",
+    "15": "We're hiding them.",
+    "16": "Easy, fellows!",
+    "17": "We're not going anywhere!"
+  },
+  "OnMutter": {
+    "0": "We've got a round or something?",
+    "1": "Okay, there's nothing else to do, let's go.",
+    "2": "Well, we'll start the rounds, and if there's a riot, we'll remember the shots.",
+    "3": "Like a morgue, there's no living.",
+    "4": "It's like a morgue.",
+    "5": "Quiet, no sound!",
+    "6": "Shut up!",
+    "7": "We're gonna have to stop by the register.",
+    "8": "We're gonna have to stop by the register.",
+    "9": "Oh, it's an accident, of course.",
+    "10": "Elvira's gotta stop by later.",
+    "11": "Tell the proctologist he's got more patients.",
+    "12": "Disinfection is the best thing that medicine has ever done.",
+    "13": "Don't press the locals. There's a lot of good guys out there.",
+    "14": "My colleagues, you know what to do, always cover me, I'm the nicest and nicest.",
+    "15": "I started coughing, punk.",
+    "16": "Remember how the office guys took us to the field, huh?",
+    "17": "Sure, it's a mess, and I'm the one who's gonna clean it up.",
+    "18": "Colleagues, let's save the world.",
+    "19": "The noises don't work.",
+    "20": "I'm the woods sanitation worker!",
+    "21": "Oh, yeah, there's no need for a surgeon.",
+    "22": "Come on, come on!",
+    "23": "(mutters)",
+    "24": "Come on, come on!",
+    "25": "Straight ahead, come on!",
+    "26": "Okay, I dropped the red stim off the fence, like I've got the white stim with me.",
+    "27": "You told me, Misha, you shouldn't be the nurse in the bypass jacket.",
+    "28": "The cardiologist gave it away last week, so I had to get the lead out of it.",
+    "29": "And then it's, uh, 200, so-so.",
+    "30": "And then it's, uh, 210.",
+    "31": "It doesn't hurt at all.",
+    "32": "The cat doesn't hurt, the dog doesn't.",
+    "33": "The sanatorium is good in the summer, of course.",
+    "34": "Don't throw it away, I'll need it.",
+    "35": "He needs a stretcher, and I tell him he doesn't have a stretcher, and he says, \"Give it to me, you fool.\"",
+    "36": "And then he told them that the virulence would be different.",
+    "37": "And when the third phase of the lab started, they threw me a TJ-6T, and then they started the office or not.",
+    "38": "Remember how the office guys took us to the field, huh?"
+  },
+  "OnRepeatedContact": {
+    "0": "Okay, here's our patients.",
+    "1": "Okay, here's our patients.",
+    "2": "Straight!",
+    "3": "Straight!",
+    "4": "We have a patient right here!",
+    "5": "We've got a patient right here!",
+    "6": "Colleagues, fire straight, cure him!",
+    "7": "All right, let's go!",
+    "8": "I see him!",
+    "9": "That one on that gun!"
+  },
+  "OnSix": {
+    "0": "Okay, someone's coming from behind us!",
+    "1": "Okay, someone's showing up behind us.",
+    "2": "There's somebody in the back!",
+    "3": "There's somebody in the back!",
+    "4": "There's someone in the back!"
+  },
+  "OnWeaponReload": {
+    "0": "Reloading!",
+    "1": "Reloading!",
+    "2": "Reloading!",
+    "3": "Reloading!",
+    "4": "I'm out of pills, reload!"
+  },
+  "Roger": {
+    "0": "It's all clear and clear!"
+  },
+  "Scav": {
+    "0": "Stop shooting!",
+    "1": "Stop, stop!",
+    "2": "Don't shoot!",
+    "3": "Damn it!",
+    "4": "Hey, hey, hey, hey, hey, hey, hey!"
+  },
+  "SniperPhrase": {
+    "0": "Snyper!",
+    "1": "Who's shooting?",
+    "2": "Okay, colleagues, there's a sniper out here feeding me pills!"
+  },
+  "StartHeal": {
+    "0": "Okay, okay, we gotta hit it right now.",
+    "1": "Okay, okay, we're gonna have to hit him now!",
+    "2": "Colleagues, I'm on the procedure.",
+    "3": "Colleagues, I'm in procedure!",
+    "4": "Hey, hey, hey, they want to pack me up, where are you?",
+    "5": "I'm being prescribed here.",
+    "6": "Uh, I'm being impregnated!"
+  },
+  "Stop": {
+    "0": "Stop shooting!",
+    "1": "Stop, stop!",
+    "2": "Don't shoot!",
+    "3": "Damn it!",
+    "4": "Hey, hey, hey, hey, hey, hey, hey!"
+  },
+  "UnderFire": {
+    "0": "You bastard!",
+    "1": "You bastard!",
+    "2": "It's a horse!",
+    "3": "STECH!",
+    "4": "You bastard!",
+    "5": "You bastard!",
+    "6": "There's something.",
+    "7": "ZUH!"
+  },
+  "WeaponBroken": {
+    "0": "I don't have a stick!",
+    "1": "Okay, I've got a situation here.",
+    "2": "Okay, I've got a gun situation!",
+    "3": "I've got a broken instrument, guys, help!",
+    "4": "I don't have a stick!",
+    "5": "There's nothing to treat, nothing to shoot!",
+    "6": "Don't shoot!",
+    "7": "Colleagues, I've got a gun problem!"
+  }
+}

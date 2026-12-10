@@ -1,0 +1,229 @@
+{
+  "HandBroken": {
+    "0": "(Cries of pain)",
+    "1": "(screams of pain)"
+  },
+  "HurtHeavy": {
+    "0": "(Cries of pain)",
+    "1": "(Cries of pain)",
+    "2": "(Cries of pain)",
+    "3": "(Cries of pain)",
+    "4": "(Cries of pain)"
+  },
+  "HurtNearDeath": {
+    "0": "(Cries of pain)",
+    "1": "(Cries of pain)",
+    "2": "(Cries of pain)",
+    "3": "(Cries of pain)"
+  },
+  "KnifeKill": {
+    "0": "(Growling and screaming zombies...)",
+    "1": "you",
+    "2": "you",
+    "3": "(Growling and screaming zombies...)",
+    "4": "(Growling and screaming zombies...)",
+    "5": "(Growling and screaming zombies...)",
+    "6": "Mwahahahaha!",
+    "7": "(Growling and screaming zombies...)",
+    "8": "(Growling and screaming zombies...)",
+    "9": "(Growling and screaming zombies...)",
+    "10": "(Growling and screaming zombies...)",
+    "11": "(Growling and screaming zombies...)",
+    "12": "(Growling and screaming zombies...)",
+    "13": "(Growling and screaming zombies...)",
+    "14": "(Growling and screaming zombies...)",
+    "15": "I'm gonna take it!",
+    "16": "(Growling and screaming zombies...)",
+    "17": "(Growling and screaming zombies...)",
+    "18": "(Growling and screaming zombies...)",
+    "19": "Stop!",
+    "20": "(Growling and screaming zombies...)",
+    "21": "(Growling and screaming zombies...)",
+    "22": "(Growling and screaming zombies...)",
+    "23": "(Growling and screaming zombies...)",
+    "24": "(Growling and screaming zombies...)",
+    "25": "(Growling and screaming zombies...)",
+    "26": "(Growling and screaming zombies...)",
+    "27": "(Growling and screaming zombies...)",
+    "28": "(Growling and screaming zombies...)",
+    "29": "(Growling and screaming zombies...)",
+    "30": "(Growling and screaming zombies...)",
+    "31": "(Growling and screaming zombies...)"
+  },
+  "LegBroken": {
+    "0": "(screams of pain)",
+    "1": "(screams of pain)"
+  },
+  "NeedAmmo": {
+    "0": "(Growling and screaming zombies...)",
+    "1": "you",
+    "2": "you"
+  },
+  "OnAgony": {
+    "0": "(Groaning in pain)",
+    "1": "(Groaning in pain)",
+    "2": "(Groaning in pain)",
+    "3": "(Groaning in pain)"
+  },
+  "OnBeingHurt": {
+    "0": "(Cries of pain)",
+    "1": "(Cries of pain)",
+    "2": "(Cries of pain)",
+    "3": "(Cries of pain)",
+    "4": "(Cries of pain)",
+    "5": "(Cries of pain)",
+    "6": "(Cries of pain)",
+    "7": "(Cries of pain)",
+    "8": "(Cries of pain)",
+    "9": "(Cries of pain)",
+    "10": "(Cries of pain)",
+    "11": "(Cries of pain)",
+    "12": "(Cries of pain)",
+    "13": "(Cries of pain)",
+    "14": "(Cries of pain)"
+  },
+  "OnBeingHurtDissapoinment": {
+    "0": "(Cries of pain)",
+    "1": "(Cries of pain)",
+    "2": "(Cries of pain)",
+    "3": "(Cries of pain)",
+    "4": "(Cries of pain)",
+    "5": "(Cries of pain)",
+    "6": "(Cries of pain)"
+  },
+  "OnBreath": {
+    "0": "(Breathing)",
+    "1": "(Breathing)",
+    "2": "(Breathing)",
+    "3": "(Breathing)"
+  },
+  "OnDeath": {
+    "0": "(Groaning in pain)",
+    "1": "(Groaning in pain)",
+    "2": "(Groaning in pain)",
+    "3": "(Groaning in pain)",
+    "4": "(Groaning in pain)",
+    "5": "(Groaning in pain)",
+    "6": "(Groaning in pain)",
+    "7": "(Groaning in pain)"
+  },
+  "OnEnemyConversation": {
+    "0": "(Growling and screaming zombies...)",
+    "1": "you",
+    "2": "you",
+    "3": "(Growling and screaming zombies...)",
+    "4": "(Growling and screaming zombies...)",
+    "5": "(Growling and screaming zombies...)",
+    "6": "(Growling and screaming zombies...)"
+  },
+  "OnEnemyDown": {
+    "0": "Mwahahahaha!",
+    "1": "(Growling and screaming zombies...)",
+    "2": "(Growling and screaming zombies...)",
+    "3": "(Growling and screaming zombies...)",
+    "4": "(Growling and screaming zombies...)"
+  },
+  "OnEnemyGrenade": {
+    "0": "(Growling and screaming zombies...)",
+    "1": "(Growling and screaming zombies...)"
+  },
+  "OnEnemyShot": {
+    "0": "(Growling and screaming zombies...)",
+    "1": "(Growling and screaming zombies...)",
+    "2": "(Growling and screaming zombies...)",
+    "3": "(Growling and screaming zombies...)",
+    "4": "(Growling and screaming zombies...)",
+    "5": "(Growling and screaming zombies...)",
+    "6": "(Growling and screaming zombies...)",
+    "7": "(Growling and screaming zombies...)",
+    "8": "(Growling and screaming zombies...)",
+    "9": "(Growling and screaming zombies...)",
+    "10": "(Growling and screaming zombies...)",
+    "11": "(Growling and screaming zombies...)",
+    "12": "(Growling and screaming zombies...)",
+    "13": "(Growling and screaming zombies...)",
+    "14": "(Growling and screaming zombies...)",
+    "15": "(Growling and screaming zombies...)"
+  },
+  "OnFight": {
+    "0": "(Growling and screaming zombies...)",
+    "1": "you",
+    "2": "you",
+    "3": "(Growling and screaming zombies...)",
+    "4": "(Growling and screaming zombies...)",
+    "5": "(Growling and screaming zombies...)",
+    "6": "Mwahahahaha!",
+    "7": "(Growling and screaming zombies...)",
+    "8": "(Growling and screaming zombies...)",
+    "9": "(Growling and screaming zombies...)",
+    "10": "(Growling and screaming zombies...)",
+    "11": "(Growling and screaming zombies...)",
+    "12": "(Growling and screaming zombies...)",
+    "13": "(Growling and screaming zombies...)",
+    "14": "(Growling and screaming zombies...)",
+    "15": "I'm gonna take it!",
+    "16": "(Growling and screaming zombies...)",
+    "17": "(Growling and screaming zombies...)",
+    "18": "(Growling and screaming zombies...)",
+    "19": "Stop!"
+  },
+  "OnFirstContact": {
+    "0": "(indistinct roaring...)",
+    "1": "(indistinct roaring...)",
+    "2": "(indistinct roaring...)",
+    "3": "(indistinct roaring...)",
+    "4": "Stop!",
+    "5": "(indistinct roaring...)"
+  },
+  "OnGoodWork": {
+    "0": "(Growling and screaming zombies...)",
+    "1": "you",
+    "2": "you",
+    "3": "(Growling and screaming zombies...)"
+  },
+  "OnGrenade": {
+    "0": "(Growling and screaming zombies...)",
+    "1": "(Growling and screaming zombies...)",
+    "2": "(Growling and screaming zombies...)"
+  },
+  "OnLostVisual": {
+    "0": "(indistinct roaring...)",
+    "1": "you",
+    "2": "you"
+  },
+  "OnMutter": {
+    "0": "Mwahahahaha!",
+    "1": "(Cries of pain)",
+    "2": "(Zombie mutters)",
+    "3": "you",
+    "4": "you"
+  },
+  "OnRepeatedContact": {
+    "0": "(Growling and screaming zombies...)",
+    "1": "(Growling and screaming zombies...)",
+    "2": "(Growling and screaming zombies...)",
+    "3": "(Growling and screaming zombies...)",
+    "4": "(Growling and screaming zombies...)",
+    "5": "(Growling and screaming zombies...)",
+    "6": "Stop!"
+  },
+  "OnWeaponReload": {
+    "0": "(Growling and screaming zombies...)",
+    "1": "you",
+    "2": "you"
+  },
+  "UnderFire": {
+    "0": "(Growling and screaming zombies...)",
+    "1": "you",
+    "2": "you",
+    "3": "(Growling and screaming zombies...)",
+    "4": "(Growling and screaming zombies...)",
+    "5": "(Growling and screaming zombies...)"
+  },
+  "WeaponBroken": {
+    "0": "(Growling and screaming zombies...)",
+    "1": "you",
+    "2": "you",
+    "3": "(Growling and screaming zombies...)"
+  }
+}

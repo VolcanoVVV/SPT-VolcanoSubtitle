@@ -106,6 +106,9 @@
     <PackageRoot Condition=" '$(PackageRoot)' == '' ">$(MSBuildProjectDirectory)\ReleasePackages\$(Configuration)</PackageRoot>
     <PackagePluginPath Condition=" '$(PackagePluginPath)' == '' ">$(PackageRoot)\BepInEx\plugins\subtitle</PackagePluginPath>
   </PropertyGroup>
+  <PropertyGroup Condition=" '$(SubtitleInitialLanguage)' == 'ch' ">
+    <DefineConstants>$(DefineConstants);SUBTITLE_INITIAL_CHINESE</DefineConstants>
+  </PropertyGroup>
   <PropertyGroup>
     <StartupObject />
   </PropertyGroup>
@@ -195,6 +198,7 @@
     </Reference>
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="presets\塔科夫战术.jsonc" LogicalName="Volcano.Subtitle.DefaultTextPreset.jsonc" />
     <Compile Include="Config\Setting.cs" />
     <Compile Include="Config\Settings.Methods.cs" />
     <Compile Include="Config\PhraseFilterManager.cs" />
@@ -222,14 +226,16 @@
     <Compile Include="Patch\MerchantBilingualPatch.cs" />
     <Compile Include="Patch\SpeakPatch.cs" />
     <Compile Include="SubtitleUI\PhraseSubtitle.cs" />
-    <Compile Include="SubtitleUI\CustomDialogueStore.cs" />
     <Compile Include="SubtitleUI\CharacterDialogue.cs" />
+    <Compile Include="SubtitleUI\CustomDialogueStore.cs" />
     <Compile Include="SubtitleUI\SubtitleComponent.cs" />
     <Compile Include="SubtitleUI\SubtitleCombatVisibility.cs" />
     <Compile Include="Config\ConfigurationManagerAttributes.cs" />
     <Compile Include="Plugin.cs" />
     <Compile Include="SubtitleUI\SubtitleDanmaku.cs" />
     <Compile Include="SubtitleUI\SubtitleTextStyle.cs" />
+    <Compile Include="SubtitleUI\SubtitleFontFiles.cs" />
+    <Compile Include="SubtitleUI\CustomUiFontsCompatibility.cs" />
     <Compile Include="SubtitleUI\SubtitleChannelFonts.cs" />
     <Compile Include="SubtitleUI\SubtitleMonoFont.cs" />
     <Compile Include="Utils\FriendlyUtils.cs" />
@@ -254,6 +260,7 @@
     <Compile Include="Utils\BilingualSubtitles.cs" />
     <Compile Include="Utils\CombatSubtitleVisibility.cs" />
     <Compile Include="Utils\VoiceLanguages.cs" />
+    <Compile Include="Utils\SubtitleUserFiles.cs" />
     <Compile Include="Utils\UIStateListener.cs" />
     <Compile Include="Utils\UnityCompat.cs" />
     <Compile Include="Utils\SubtitleInterfaceCursor.cs" />

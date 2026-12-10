@@ -35,8 +35,8 @@ namespace Subtitle.Config
             new Dictionary<ConfigEntryBase, int>();
         private static readonly Dictionary<ConfigEntryBase, string> s_FontBundleSelectionValue =
             new Dictionary<ConfigEntryBase, string>();
-        private const string DefaultTextPresetName = "default";
-        private const string DefaultTextPresetBaseName = "塔科夫战术";
+        private const string DefaultTextPresetName = "塔科夫战术";
+        private const string LegacyDefaultTextPresetName = "default";
 
         // —— 批量应用预设时的刷新抑制：批量期间只记录受影响子系统，结束后每个子系统只刷新一次 ——
         private static bool s_BatchApplying;
@@ -65,154 +65,85 @@ namespace Subtitle.Config
             return tok;
         }
 
-        // ③ 解析 bool
-        private static bool ToBool(JToken t)
+        private static bool TryReadPresetValue<T>(JToken token, bool csv, out T value)
         {
+            value = default(T);
+            if (token == null || token.Type == JTokenType.Null) return false;
+
             try
             {
-                if (t == null) return false;
-                if (t.Type == JTokenType.Boolean) return t.Value<bool>();
-                if (t.Type == JTokenType.Integer) return t.Value<int>() != 0;
-                return string.Equals(t.Value<string>(), "true", StringComparison.OrdinalIgnoreCase);
+                if (typeof(T) == typeof(Color))
+                {
+                    Color color;
+                    if (token is JArray components && (components.Count == 3 || components.Count == 4))
+                    {
+                        float r = components[0].Value<float>();
+                        float g = components[1].Value<float>();
+                        float b = components[2].Value<float>();
+                        bool hasAlpha = components.Count == 4;
+                        float a = hasAlpha ? components[3].Value<float>() : 1f;
+                        if (r > 1f || g > 1f || b > 1f || a > 1f)
+                        {
+                            r /= 255f;
+                            g /= 255f;
+                            b /= 255f;
+                            if (hasAlpha) a /= 255f;
+                        }
+                        color = new Color(r, g, b, a);
+                    }
+                    else if (token.Type != JTokenType.String ||
+                        !SubtitleSystem.ColorUtil.TryParseColor(token.Value<string>(), out color))
+                    {
+                        return false;
+                    }
+                    value = (T)(object)color;
+                }
+                else if (csv && token is JArray items)
+                {
+                    value = (T)(object)string.Join(", ", items.Select(item => item.Value<string>())
+                        .Where(item => !string.IsNullOrEmpty(item)));
+                }
+                else if (csv && token.Type != JTokenType.String)
+                {
+                    return false;
+                }
+                else if (typeof(T) == typeof(bool) && token.Type == JTokenType.Integer)
+                {
+                    value = (T)(object)(token.Value<int>() != 0);
+                }
+                else if (typeof(T).IsEnum)
+                {
+                    value = (T)Enum.Parse(typeof(T), token.Value<string>(), true);
+                }
+                else
+                {
+                    value = token.Value<T>();
+                }
+                return true;
             }
             catch { return false; }
         }
 
-        // ④ 注册器（按类型）
-        private static void RegBool(string key, BepInEx.Configuration.ConfigEntry<bool> e)
+        private static void RegSnapshot<T>(string key, ConfigEntry<T> entry, bool csv)
         {
-            if (e == null) return;
-            s_SnapshotWriters.Add(S => { S[key] = e.Value; });
-            s_SnapshotReaders.Add(S => { var t = PickKey(S, key); if (t != null) e.Value = ToBool(t); });
-        }
-        private static void RegInt(string key, BepInEx.Configuration.ConfigEntry<int> e)
-        {
-            if (e == null) return;
-            s_SnapshotWriters.Add(S => { S[key] = e.Value; });
-            s_SnapshotReaders.Add(S => { var t = PickKey(S, key); if (t != null) try { e.Value = t.Value<int>(); } catch { } });
-        }
-        private static void RegFloat(string key, BepInEx.Configuration.ConfigEntry<float> e)
-        {
-            if (e == null) return;
-            s_SnapshotWriters.Add(S => { S[key] = (double)e.Value; });
-            s_SnapshotReaders.Add(S => { var t = PickKey(S, key); if (t != null) try { e.Value = (float)t.Value<double>(); } catch { } });
-        }
-        private static void RegStr(string key, BepInEx.Configuration.ConfigEntry<string> e)
-        {
-            if (e == null) return;
-            s_SnapshotWriters.Add(S => { S[key] = e.Value ?? ""; });
-            s_SnapshotReaders.Add(S => { var t = PickKey(S, key); if (t != null) try { e.Value = t.Value<string>(); } catch { } });
-        }
-        private static void RegCsv(string key, BepInEx.Configuration.ConfigEntry<string> e)
-        {
-            if (e == null) return;
-            s_SnapshotWriters.Add(S =>
+            s_SnapshotWriters.Add(settings =>
             {
-                var csv = e.Value ?? "";
-                var arr = new JArray();
-                if (!string.IsNullOrEmpty(csv))
-                {
-                    var parts = csv.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries);
-                    for (int i = 0; i < parts.Length; i++)
-                    {
-                        var s = parts[i].Trim();
-                        if (!string.IsNullOrEmpty(s)) arr.Add(s);
-                    }
-                }
-                S[key] = arr;
+                var value = entry.Value;
+                if (value is Color color)
+                    settings[key] = new JArray((double)color.r, (double)color.g, (double)color.b, (double)color.a);
+                else if (csv)
+                    settings[key] = new JArray((value as string ?? "").Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries)
+                        .Select(part => part.Trim()).Where(part => part.Length > 0));
+                else if (typeof(T).IsEnum)
+                    settings[key] = value.ToString();
+                else
+                    settings[key] = JToken.FromObject((object)value ?? "");
             });
-            s_SnapshotReaders.Add(S =>
+            s_SnapshotReaders.Add(settings =>
             {
-                var t = PickKey(S, key);
-                if (t == null) return;
-                try
-                {
-                    if (t.Type == JTokenType.Array)
-                    {
-                        var sb = new StringBuilder();
-                        foreach (var it in (JArray)t)
-                        {
-                            var s = it != null ? it.ToString() : null;
-                            if (string.IsNullOrEmpty(s)) continue;
-                            if (sb.Length > 0) sb.Append(", ");
-                            sb.Append(s);
-                        }
-                        e.Value = sb.ToString();
-                    }
-                    else if (t.Type == JTokenType.String)
-                    {
-                        e.Value = t.Value<string>();
-                    }
-                }
-                catch { }
+                if (TryReadPresetValue(PickKey(settings, key), csv, out T value))
+                    entry.Value = value;
             });
-        }
-        private static void RegColor(string key, BepInEx.Configuration.ConfigEntry<Color> e)
-        {
-            if (e == null) return;
-            s_SnapshotWriters.Add(S =>
-            {
-                var c = e.Value;
-                S[key] = new JArray((double)c.r, (double)c.g, (double)c.b, (double)c.a);
-            });
-            s_SnapshotReaders.Add(S =>
-            {
-                var t = PickKey(S, key);
-                if (t == null) return;
-                try
-                {
-                    // 支持 "#RRGGBB[AA]" 或 [r,g,b,a]
-                    if (t.Type == JTokenType.String)
-                    {
-                        Color c;
-                        if (SubtitleSystem.ColorUtil.TryParseColor(t.Value<string>(), out c)) { e.Value = c; return; }
-                    }
-                    else if (t is JArray arr && (arr.Count == 3 || arr.Count == 4))
-                    {
-                        float r = (float)arr[0].Value<double>();
-                        float g = (float)arr[1].Value<double>();
-                        float b = (float)arr[2].Value<double>();
-                        float a = arr.Count == 4 ? (float)arr[3].Value<double>() : 1f;
-                        if (r > 1 || g > 1 || b > 1 || a > 1) { r /= 255f; g /= 255f; b /= 255f; a /= 255f; }
-                        e.Value = new Color(r, g, b, a);
-                    }
-                }
-                catch { }
-            });
-        }
-
-        // ⑤ 统一快照注册入口：由 Setting.cs 的 Reg 在 Bind 时调用，按 T 的实际类型分发到上面的注册器
-        // enum 类型在这里内联处理（存枚举名，读取时忽略大小写 TryParse，行为与原 RegEnum 一致）
-        private static void RegSnapshot<T>(string key, BepInEx.Configuration.ConfigEntry<T> e, bool csv)
-        {
-            if (e == null || string.IsNullOrEmpty(key)) return;
-            var t = typeof(T);
-            if (t == typeof(bool)) { RegBool(key, (BepInEx.Configuration.ConfigEntry<bool>)(object)e); return; }
-            if (t == typeof(int)) { RegInt(key, (BepInEx.Configuration.ConfigEntry<int>)(object)e); return; }
-            if (t == typeof(float)) { RegFloat(key, (BepInEx.Configuration.ConfigEntry<float>)(object)e); return; }
-            if (t == typeof(string))
-            {
-                if (csv) RegCsv(key, (BepInEx.Configuration.ConfigEntry<string>)(object)e);
-                else RegStr(key, (BepInEx.Configuration.ConfigEntry<string>)(object)e);
-                return;
-            }
-            if (t == typeof(Color)) { RegColor(key, (BepInEx.Configuration.ConfigEntry<Color>)(object)e); return; }
-            if (t.IsEnum)
-            {
-                s_SnapshotWriters.Add(S => { S[key] = e.Value.ToString(); });
-                s_SnapshotReaders.Add(S =>
-                {
-                    var tok = PickKey(S, key);
-                    if (tok == null) return;
-                    try
-                    {
-                        var s = tok.Value<string>();
-                        // net471 没有忽略大小写的 Enum.TryParse(Type,…) 重载，用 Parse + try/catch 等价实现
-                        if (!string.IsNullOrEmpty(s)) e.Value = (T)Enum.Parse(t, s, true);
-                    }
-                    catch { }
-                });
-            }
         }
 
         private static void PushClientToast(string text)
@@ -312,17 +243,16 @@ namespace Subtitle.Config
                 if (string.IsNullOrEmpty(s_PresetsDir))
                     s_PresetsDir = Path.Combine(Application.dataPath, "..", "BepInEx", "plugins", "subtitle", "presets");
 
-                var fallbackPreset = DefaultTextPresetName;
-                var pick = string.IsNullOrWhiteSpace(name) ? fallbackPreset : name.Trim();
+                var pick = NormalizeTextPresetName(name);
                 var path = GetTextPresetPath(pick);
-                if (!File.Exists(path))
+                var preset = File.Exists(path) ? SubtitleSystem.SubtitleTextPreset.LoadFromFile(path) : null;
+                if (preset?.Setting == null)
                 {
-                    s_Log.LogWarning("[Settings] Preset file not found: " + path + ", fallback to " + fallbackPreset + ".");
-                    pick = fallbackPreset;
-                    path = GetTextPresetPath(fallbackPreset);
+                    s_Log.LogWarning("[Settings] Preset unavailable: " + path + ", using built-in " + DefaultTextPresetName + ".");
+                    pick = DefaultTextPresetName;
+                    preset = SubtitleSystem.SubtitleTextPreset.LoadBuiltInDefault(pick);
                 }
-
-                var preset = SubtitleSystem.SubtitleTextPreset.LoadFromFile(path);
+                if (preset?.Setting == null) return;
 
                 // 从预设 Setting 写回 cfg
                 ApplySettingsOverrideFromPreset(preset);
@@ -361,7 +291,9 @@ namespace Subtitle.Config
                     for (int i = 0; i < files.Length; i++)
                     {
                         var n = Path.GetFileNameWithoutExtension(files[i]);
-                        if (!string.IsNullOrEmpty(n) && !list.Contains(n, StringComparer.OrdinalIgnoreCase))
+                        if (!string.IsNullOrEmpty(n) &&
+                            !string.Equals(n, LegacyDefaultTextPresetName, StringComparison.OrdinalIgnoreCase) &&
+                            !list.Contains(n, StringComparer.OrdinalIgnoreCase))
                             list.Add(n);
                     }
                 }
@@ -374,7 +306,7 @@ namespace Subtitle.Config
 
                 if (resetSelectionToCurrent)
                 {
-                    var cur = TextPresetName != null ? (TextPresetName.Value ?? DefaultTextPresetName) : DefaultTextPresetName;
+                    var cur = NormalizeTextPresetName(TextPresetName?.Value);
                     int idx = s_PresetNames.FindIndex(n => string.Equals(n, cur, StringComparison.OrdinalIgnoreCase));
                     s_SelectedPresetIndex = idx >= 0 ? idx : 0;
                 }
@@ -434,21 +366,23 @@ namespace Subtitle.Config
             TryRefreshConfigurationManager();
         }
 
+        private static bool UseChineseConfigurationManagerText =>
+            string.Equals(I18n.CurrentLanguage, "ch", StringComparison.OrdinalIgnoreCase);
+
         private static void ApplySlimConfigurationManagerLocalization()
         {
-            string pluginTitle = string.Equals(I18n.CurrentLanguage, "ch", StringComparison.OrdinalIgnoreCase)
-                ? "Volcano-Subtitle 火山家的实时字幕"
-                : "Volcano-subtitle";
-            string category = I18n.Category(GeneralSection, "通用");
+            bool chinese = UseChineseConfigurationManagerText;
+            string pluginTitle = chinese
+                ? "火山家的实时字幕"
+                : "Volcano-Subtitle";
+            string category = chinese ? I18n.Category(GeneralSection, "通用") : "General";
 
             // ConfigurationManager 的插件标题读取 BepInEx 运行时元数据，而不是配置项 DispName。
             // 在语言切换后更新 Metadata.Name 并重建列表，F12 标题即可同步变化。
             try
             {
-                if (LoadedPlugins != null &&
-                    LoadedPlugins.ContainsKey("Volcano.Subtitle"))
+                if (LoadedPlugins?.TryGetValue(Subtitle.Plugin.PluginGuid, out var info) == true)
                 {
-                    var info = LoadedPlugins["Volcano.Subtitle"];
                     if (info != null && info.Metadata != null)
                     {
                         var nameProperty = info.Metadata.GetType().GetProperty("Name",
@@ -467,14 +401,20 @@ namespace Subtitle.Config
             catch { }
 
             var buttonAttrs = GetCmAttributes(SettingsWindowButton);
-            if (buttonAttrs != null) buttonAttrs.Category = category;
+            if (buttonAttrs != null)
+            {
+                buttonAttrs.Category = category;
+                buttonAttrs.Description = chinese ? "打开图形化设置界面。" : "Open the graphical settings window.";
+            }
             var hotkeyAttrs = GetCmAttributes(SettingsWindowHotkey);
             if (hotkeyAttrs != null)
             {
                 hotkeyAttrs.Category = category;
-                hotkeyAttrs.DispName = I18n.Text("F12.SettingsHotkey.Name", "设置界面 打开热键");
-                hotkeyAttrs.Description = I18n.Text("F12.SettingsHotkey.Desc",
-                    "打开/关闭 图形化设置界面 的热键（默认 F9）。也可点界面右上角“关闭”退出。");
+                hotkeyAttrs.DispName = chinese ? I18n.Text("F12.SettingsHotkey.Name", "设置界面 打开热键")
+                    : "Settings window hotkey";
+                hotkeyAttrs.Description = chinese ? I18n.Text("F12.SettingsHotkey.Desc",
+                    "打开/关闭 图形化设置界面 的热键（默认 F9）。也可点界面右上角“关闭”退出。")
+                    : "Open or close the graphical settings window. The default hotkey is F9.";
             }
             TryRefreshConfigurationManager();
         }
@@ -671,6 +611,7 @@ namespace Subtitle.Config
 
         internal static string FormatPresetLabel(string name)
         {
+            name = NormalizeTextPresetName(name);
             return I18n.Text("Preset." + name, name);
         }
 
@@ -695,19 +636,24 @@ namespace Subtitle.Config
         internal static void SyncPresetSelectionToCurrent()
         {
             if (!s_PresetListLoaded) { ScanPresets(true); return; }
-            var cur = TextPresetName != null ? (TextPresetName.Value ?? DefaultTextPresetName) : DefaultTextPresetName;
+            var cur = NormalizeTextPresetName(TextPresetName?.Value);
             int idx = s_PresetNames.FindIndex(n => string.Equals(n, cur, StringComparison.OrdinalIgnoreCase));
             s_SelectedPresetIndex = idx >= 0 ? idx : 0;
+        }
+
+        private static string NormalizeTextPresetName(string name)
+        {
+            name = name?.Trim();
+            return string.IsNullOrEmpty(name) || string.Equals(name, LegacyDefaultTextPresetName, StringComparison.OrdinalIgnoreCase)
+                ? DefaultTextPresetName
+                : name;
         }
 
         private static string GetTextPresetPath(string name)
         {
             if (string.IsNullOrEmpty(s_PresetsDir))
                 s_PresetsDir = Path.Combine(Application.dataPath, "..", "BepInEx", "plugins", "subtitle", "presets");
-            string fileName = string.Equals(name, DefaultTextPresetName, StringComparison.OrdinalIgnoreCase)
-                ? DefaultTextPresetBaseName
-                : name;
-            return Path.Combine(s_PresetsDir, fileName + ".jsonc");
+            return Path.Combine(s_PresetsDir, NormalizeTextPresetName(name) + ".jsonc");
         }
 
         internal static int RefreshPresetList()
@@ -797,7 +743,7 @@ namespace Subtitle.Config
 
                 if (mgr == null)
                 {
-                    s_Log.LogWarning("[Subtitle] SubtitleManager 未就绪，无法发送测试字幕。");
+                    s_Log.LogWarning("[Subtitle] Subtitle manager is unavailable for subtitle preview.");
                 }
                 else
                 {
@@ -834,7 +780,7 @@ namespace Subtitle.Config
                 }
                 else
                 {
-                    s_Log.LogWarning("[Subtitle] SubtitleManager 未就绪，无法发送测试弹幕。");
+                    s_Log.LogWarning("[Subtitle] Subtitle manager is unavailable for scrolling comment preview.");
                 }
             }
             catch (Exception e)
@@ -1092,7 +1038,9 @@ namespace Subtitle.Config
         {
             GUILayout.BeginHorizontal();
             GUILayout.FlexibleSpace();
-            if (GUILayout.Button(I18n.Text("F12.SettingsWindow.Open", "打开图形化设置界面"), GUILayout.Height(24), GUILayout.Width(260)))
+            string label = UseChineseConfigurationManagerText
+                ? I18n.Text("F12.SettingsWindow.Open", "打开图形化设置界面") : "Open graphical settings";
+            if (GUILayout.Button(label, GUILayout.Height(24), GUILayout.Width(260)))
             {
                 try { Subtitle.SettingsUI.SettingsWindow.ToggleVisible(); } catch { }
             }
@@ -1524,7 +1472,7 @@ namespace Subtitle.Config
                     RoleKind configuredKind;
                     bool hasKind = TryParseRoleKind(kindText, out configuredKind);
                     if (!string.IsNullOrEmpty(kindText) && !hasKind)
-                        s_Log.LogWarning("[Settings] RoleType.jsonc 未知 Kind：" + kindText + "（" + key + "）");
+                        s_Log.LogWarning("[Settings] Unknown Kind in RoleType.jsonc: " + kindText + " (" + key + ")");
 
                     if (key.EndsWith("*", StringComparison.Ordinal))
                     {

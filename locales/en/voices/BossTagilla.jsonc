@@ -1,0 +1,180 @@
+{
+  "HandBroken": {
+    "0": "Hmm. Hmm. Hmm. Hmm.",
+    "1": "UGHHHHHHHHHH"
+  },
+  "HurtHeavy": {
+    "0": "Grrr. Grrr. Grrr.",
+    "1": "Thank you.",
+    "2": "you",
+    "3": "Cough. Cough.",
+    "4": "Ahem. Ahem. Ahem.",
+    "5": "you",
+    "6": "Pfft.",
+    "7": "Fuck!",
+    "8": "PFFFT",
+    "9": "Ah!"
+  },
+  "HurtNearDeath": {
+    "0": "F***",
+    "1": "you",
+    "2": "you",
+    "3": "Thank you.",
+    "4": "Bitch, I'm coming back!",
+    "5": "You think I'm done?"
+  },
+  "NeedAmmo": {
+    "0": "I don't give a shit!",
+    "1": "There's no bullets, and fuck him!"
+  },
+  "OnAgony": {
+    "0": "(death rattle)",
+    "1": "(death rattle)",
+    "2": "(death rattle)",
+    "3": "(death rattle)"
+  },
+  "OnBeingHurt": {
+    "0": "(breathing heavily)",
+    "1": "(breathing heavily)",
+    "2": "(breathing heavily)",
+    "3": "(vocalization)",
+    "4": "(coughs)",
+    "5": "(coughs)"
+  },
+  "OnBeingHurtDissapoinment": {
+    "0": "Hmm. Hmm. Hmm. Hmm.",
+    "1": "Grrr. Grrr. Grrr.",
+    "2": "Thank you.",
+    "3": "you",
+    "4": "Cough. Cough.",
+    "5": "Ahem. Ahem. Ahem.",
+    "6": "Kill him! Kill him! Kill him! Kill him!"
+  },
+  "OnBreath": {
+    "0": "(breathing heavily)",
+    "1": "(Breathing)",
+    "2": "(breathing heavily)",
+    "3": "(Breathing)"
+  },
+  "OnDeath": {
+    "0": "(death rattle)",
+    "1": "(death rattle)",
+    "2": "(death rattle)",
+    "3": "(death rattle)",
+    "4": "(death rattle)",
+    "5": "(death rattle)",
+    "6": "(death rattle)",
+    "7": "(death rattle)"
+  },
+  "OnEnemyConversation": {
+    "1": "Oh, you!",
+    "2": "The meat's here!",
+    "3": "Death, Idiot!",
+    "4": "TOGETHER!",
+    "5": "Oh, great!",
+    "6": "Welcome to my estate!",
+    "7": "If you're going to meet me, you're going to die!"
+  },
+  "OnEnemyDown": {
+    "0": "I thought it would be a fight.",
+    "1": "It would be a shame to get a sledgehammer.",
+    "2": "SHUT UP!",
+    "3": "That's it!",
+    "4": "He's dead. Good riddance!"
+  },
+  "OnEnemyGrenade": {
+    "0": "What a bastard!",
+    "1": "Shit!"
+  },
+  "OnEnemyShot": {
+    "0": "I can see how much it hurts!",
+    "1": "What, catch a bullet? You haven't got long!"
+  },
+  "OnFight": {
+    "0": "Ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha ha",
+    "1": "I see you!",
+    "2": "RUN!",
+    "6": "RUN!",
+    "7": "Fuck you!",
+    "8": "That's it!",
+    "10": "Look, don't fuck up!",
+    "11": "Go away, bitch!",
+    "12": "Come on, shoot!",
+    "13": "Come on, Padar!",
+    "14": "Do you know who I am?",
+    "15": "You're gonna get your head!",
+    "16": "I'm ready to die!",
+    "18": "BAM BAM!",
+    "19": "It's so hot!",
+    "20": "Better run!",
+    "21": "Run, bitch, run!",
+    "22": "Stop!",
+    "23": "Who's that?",
+    "3": "(yells)",
+    "4": "(yells)",
+    "5": "(yells)",
+    "9": "Kill him! Kill him! Kill him! Kill him!",
+    "17": "Die, you fuck!"
+  },
+  "OnFirstContact": {
+    "0": "Oh, great!",
+    "1": "Oh, great, great!",
+    "2": "Ah, here I come!",
+    "4": "I'm ready to die!",
+    "5": "The boots don't belong here!",
+    "6": "I'm gonna take the bass off!",
+    "7": "Come on, Mishanya!",
+    "8": "PREPARE TO DIE!",
+    "9": "Like you did! Alright!",
+    "10": "I'm gonna change everything.",
+    "3": "Kill him! Kill him! Kill him! Kill him!"
+  },
+  "OnGoodWork": {
+    "0": "I thought it would be a fight.",
+    "1": "It would be a shame to get a sledgehammer."
+  },
+  "OnGrenade": {
+    "0": "Here!",
+    "1": "It's time to smoke you out!",
+    "2": "It's gone!"
+  },
+  "OnLostVisual": {
+    "0": "I'll find you!",
+    "1": "Get out of here!",
+    "2": "Come here and fight!"
+  },
+  "OnMutter": {
+    "0": "(mutters)",
+    "1": "(mutters)"
+  },
+  "OnRepeatedContact": {
+    "0": "I see you!",
+    "2": "Oh, you!",
+    "3": "The meat's here!",
+    "4": "Death, Idiot!",
+    "5": "TOGETHER!",
+    "6": "Oh, great!",
+    "7": "Oh, great, great!",
+    "8": "Ah, here I come!"
+  },
+  "OnWeaponReload": {
+    "0": "I don't give a shit!",
+    "1": "There's no bullets, and fuck him!"
+  },
+  "UnderFire": {
+    "0": "That's it!",
+    "2": "Come on, shoot!",
+    "3": "You're fucking with me!",
+    "4": "Wow, you're strong, but I'm stronger!",
+    "1": "Kill him! Kill him! Kill him! Kill him!"
+  },
+  "WeaponBroken": {
+    "0": "Shit, it's not working!",
+    "1": "Where's my fashion?",
+    "2": "DRAW!",
+    "3": "Come on, bitch!"
+  },
+  "LegBroken": {
+    "0": "(vocalization)"
+  }
+}

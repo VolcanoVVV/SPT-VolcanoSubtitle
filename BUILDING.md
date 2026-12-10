@@ -60,6 +60,8 @@ dotnet msbuild Subtitle.csproj -t:Package -p:Configuration=Release-4.1 -p:Deploy
 dotnet build IL2CPP/Subtitle.IL2CPP.csproj -c Release -t:Package
 ```
 
+需要中文默认版时，在打包命令追加 `-p:SubtitleInitialLanguage=ch`。默认构建使用英文，已有安装继续读取玩家选定的语言。
+
 Mono 输出到 `ReleasePackages/<配置>/`，IL2CPP 输出到 `ReleasePackages/Release-5.0-IL2CPP/`。各自的插件树始于 `BepInEx/plugins/subtitle/`。打包只生成目录。`build-all.bat` 打包六种 Mono 配置，再按 FontReplace 自己的工程配置构建该项目。
 
 1. 同步插件版本声明、首页、更新记录和 Git 标签。运行回归并分别构建目标版本。

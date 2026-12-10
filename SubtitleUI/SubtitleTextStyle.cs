@@ -39,7 +39,21 @@ namespace SubtitleSystem
                 return null;
             }
 
-            string jsonc = File.ReadAllText(presetPath);
+            return ParsePreset(File.ReadAllText(presetPath), Path.GetFileNameWithoutExtension(presetPath));
+        }
+
+        internal static SubtitleTextPreset LoadBuiltInDefault(string name)
+        {
+            using (var stream = typeof(SubtitleTextPreset).Assembly.GetManifestResourceStream("Volcano.Subtitle.DefaultTextPreset.jsonc"))
+            {
+                if (stream == null) return null;
+                using (var reader = new StreamReader(stream))
+                    return ParsePreset(reader.ReadToEnd(), name);
+            }
+        }
+
+        private static SubtitleTextPreset ParsePreset(string jsonc, string name)
+        {
             string json = Subtitle.Utils.JsoncUtils.StripJsonComments(jsonc);
 
             // 只解析一次：先拿 JObject，再映射到预设对象
@@ -60,15 +74,11 @@ namespace SubtitleSystem
             if (preset == null)
             {
                 if (Subtitle.Utils.LogThrottle.Allow("SubtitleUI.SubtitleTextStyle.cs.55", 10))
-                    Debug.LogWarning("[SubtitleStyle] Empty preset: " + presetPath);
+                    Debug.LogWarning("[SubtitleStyle] Empty preset: " + name);
                 return null;
             }
 
-            try
-            {
-                preset.Name = Path.GetFileNameWithoutExtension(presetPath);
-            }
-            catch { preset.Name = "preset"; }
+            preset.Name = name;
 
             // 规范化字典 key
             if (preset.Styles != null)
@@ -299,57 +309,43 @@ public sealed class BackgroundSpec
         private static HashSet<string> _bundleTmpFontMissCache;
         private const int DynamicFontBaseSize = 32;
 
-        private static IEnumerable<string> GetFontDirectories()
-        {
-            yield return Path.Combine(PluginPaths.PluginPath, "subtitle", "Fonts");
-            yield return Path.Combine(PluginPaths.PluginPath, "FontReplace", "Font");
-        }
+        private static string CustomUiFontsDirectory =>
+#if GAME_IL2CPP
+            null;
+#else
+            CustomUiFontsCompatibility.FontsDirectory;
+#endif
 
-        internal static bool SupportsRawFontFiles(bool useTmp)
-        {
-            return useTmp;
-        }
+        private const string SystemSimHei = "simhei.ttf";
 
-        private static bool IsRawFontFile(string path)
+        private static string FindSystemSimHei()
         {
-            string extension = Path.GetExtension(path);
-            return string.Equals(extension, ".ttf", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(extension, ".otf", StringComparison.OrdinalIgnoreCase);
+            var directory = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+            if (string.IsNullOrEmpty(directory)) return null;
+            var path = Path.Combine(directory, SystemSimHei);
+            return File.Exists(path) ? path : null;
         }
 
         internal static IEnumerable<string> ListFontFiles(bool useTmp)
         {
-            foreach (string dir in GetFontDirectories())
-            {
-                if (!Directory.Exists(dir)) continue;
-                foreach (string file in Directory.EnumerateFiles(dir))
-                {
-                    string ext = Path.GetExtension(file);
-                    if (string.Equals(ext, ".manifest", StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(ext, ".meta", StringComparison.OrdinalIgnoreCase) ||
-                        (!SupportsRawFontFiles(useTmp) && IsRawFontFile(file))) continue;
-                    yield return Path.GetFileName(file);
-                }
-            }
+            foreach (string name in SubtitleFontFiles.List(PluginPaths.PluginPath, CustomUiFontsDirectory, useTmp))
+                yield return name;
+            if (useTmp && FindSystemSimHei() != null)
+                yield return SystemSimHei;
         }
 
-        private static string FindFontFile(string name, bool useTmp)
+        private static string FindFontFile(string name, bool useTmp, out bool custom)
         {
-            if (name == "." || name == ".." || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return null;
-            foreach (string dir in GetFontDirectories())
-            {
-                if (!Directory.Exists(dir)) continue;
-                string exact = Path.Combine(dir, name);
-                if (File.Exists(exact) && (SupportsRawFontFiles(useTmp) || !IsRawFontFile(exact))) return exact;
-                foreach (string file in Directory.EnumerateFiles(dir, name + ".*"))
-                {
-                    if (string.Equals(Path.GetFileNameWithoutExtension(file), name, StringComparison.OrdinalIgnoreCase) &&
-                        (SupportsRawFontFiles(useTmp) || !IsRawFontFile(file)) &&
-                        !string.Equals(Path.GetExtension(file), ".manifest", StringComparison.OrdinalIgnoreCase) &&
-                        !string.Equals(Path.GetExtension(file), ".meta", StringComparison.OrdinalIgnoreCase))
-                        return file;
-                }
-            }
+            var path = SubtitleFontFiles.Find(PluginPaths.PluginPath, CustomUiFontsDirectory, name, useTmp, out custom);
+            return path ?? (useTmp && string.Equals(name, SystemSimHei, StringComparison.OrdinalIgnoreCase)
+                ? FindSystemSimHei() : null);
+        }
+
+        private static TMP_FontAsset LoadCustomUiFont(string path, bool custom)
+        {
+#if !GAME_IL2CPP
+            if (custom) return CustomUiFontsCompatibility.LoadFont(path);
+#endif
             return null;
         }
 
@@ -424,14 +420,14 @@ public sealed class BackgroundSpec
             // 3) 其他/为空：先游戏字体（若给了）、再系统字体
 
             Font f = null;
-            // 先试 FontReplace 资源包，再试游戏字体，再试系统 family
+            // 先试 字体资源包，再试游戏字体，再试系统 family
             f = TryLoadBundleFont(bundleNames, Math.Max(12, spec.size));
             if (f == null) f = TryLoadGameFont(gameNames, Math.Max(12, spec.size));
             if (f == null) f = TryLoadOSFont(osFamilies, Math.Max(12, spec.size));
             return f != null ? f : TryBuiltinArial();
         }
 
-        // —— 收集候选：FontReplace 资源包名 —— //
+        // —— 收集候选：字体资源包名 —— //
         private static List<string> CollectBundleFontCandidates(FontSpec spec)
         {
             var list = new List<string>();
@@ -509,7 +505,7 @@ public sealed class BackgroundSpec
             return null;
         }
 
-        // —— 尝试加载：FontReplace 资源包字体 —— //
+        // —— 尝试加载：字体资源包字体 —— //
         private static Font TryLoadBundleFont(List<string> names, int size)
         {
             if (names == null || names.Count == 0) return null;
@@ -531,12 +527,25 @@ public sealed class BackgroundSpec
                 AssetBundle ab = null;
                 try
                 {
-                    string path = FindFontFile(key, useTmp: false);
+                    string path = FindFontFile(key, useTmp: false, out bool custom);
                     if (string.IsNullOrEmpty(path))
                     {
                         _bundleFontMissCache.Add(key);
                         continue;
                     }
+                    var customFont = LoadCustomUiFont(path, custom);
+                    if (customFont != null)
+                    {
+                        var sourceFont = customFont.sourceFontFile;
+                        if (sourceFont == null)
+                        {
+                            _bundleFontMissCache.Add(key);
+                            continue;
+                        }
+                        _bundleFontCache[key] = sourceFont;
+                        return sourceFont;
+                    }
+
                     ab = AssetBundle.LoadFromFile(path);
                     if (ab == null)
                     {
@@ -579,7 +588,7 @@ public sealed class BackgroundSpec
                 {
                     _bundleFontMissCache.Add(key);
                     if (Subtitle.Utils.LogThrottle.Allow("SubtitleUI.SubtitleTextStyle.cs.506", 10))
-                        Debug.LogWarning("[SubtitleStyle] Load FontReplace bundle failed: " + e.Message);
+                        Debug.LogWarning("[SubtitleStyle] Load font bundle failed: " + e.Message);
                 }
                 finally
                 {
@@ -615,13 +624,13 @@ public sealed class BackgroundSpec
                 AssetBundle bundle = null;
                 try
                 {
-                    string path = FindFontFile(key, useTmp: true);
+                    string path = FindFontFile(key, useTmp: true, out bool custom);
                     if (string.IsNullOrEmpty(path))
                     {
                         _bundleTmpFontMissCache.Add(key);
                         continue;
                     }
-                    if (IsRawFontFile(path))
+                    if (SubtitleFontFiles.IsRaw(path))
                     {
                         var rawFont = LoadTmpFontFile(path);
                         if (rawFont != null)
@@ -632,6 +641,13 @@ public sealed class BackgroundSpec
                         _bundleTmpFontMissCache.Add(key);
                         continue;
                     }
+                    var customFont = LoadCustomUiFont(path, custom);
+                    if (customFont != null)
+                    {
+                        _bundleTmpFontCache[key] = customFont;
+                        return customFont;
+                    }
+
                     bundle = AssetBundle.LoadFromFile(path);
                     if (bundle == null)
                     {

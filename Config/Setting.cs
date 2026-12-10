@@ -18,6 +18,18 @@ namespace Subtitle.Config
 {
     internal partial class Settings
     {
+        internal const string AiRoleVisibilityKeyPrefix = "AI 角色显示 ";
+        private static readonly Dictionary<(Channel, RoleKind), ConfigEntry<bool>> s_AiRoleVisibility =
+            new Dictionary<(Channel, RoleKind), ConfigEntry<bool>>();
+        private static readonly RoleKind[] s_AiDisplayRoles =
+        {
+            RoleKind.Scav, RoleKind.BossFollower, RoleKind.Bosses, RoleKind.Goons,
+            RoleKind.Raider, RoleKind.Rogue, RoleKind.Cultist, RoleKind.Zombie, RoleKind.PmcBear, RoleKind.PmcUsec
+        };
+
+        internal static bool IsAiRoleVisible(Channel channel, RoleKind role) =>
+            !s_AiRoleVisibility.TryGetValue((channel, role), out var entry) || entry.Value;
+
         public enum TextAnchorOption
         {
             None = -1,
@@ -451,10 +463,12 @@ namespace Subtitle.Config
             Config = config;
 
             var entries = new List<ConfigEntryBase>();
+            var presetDefaults = SubtitleSystem.SubtitleTextPreset.LoadBuiltInDefault(DefaultTextPresetName)?.Setting;
 
             // 防御：统一注册表在下方 Bind 时顺带填充，先清空以防重复初始化时累积
             s_SnapshotWriters.Clear();
             s_SnapshotReaders.Clear();
+            s_AiRoleVisibility.Clear();
 
             // —— 运行期刷新动作：作为 Reg 的 refresh 参数传入（原 HookChanged 区块的五个分组） —— //
             Action refreshSubtitleLayout = TryApplySubtitleLayoutRuntime;
@@ -490,11 +504,20 @@ namespace Subtitle.Config
             ConfigEntry<T> Reg<T>(string section, string key, T def, ConfigDescription desc,
                 string presetKey = null, Action refresh = null, bool csv = false)
             {
+                if (TryReadPresetValue(PickKey(presetDefaults, presetKey), csv, out T presetDefault))
+                    def = presetDefault;
                 var e = Config.Bind(section, key, def, desc);
                 entries.Add(e);
                 if (presetKey != null) RegSnapshot(presetKey, e, csv);
                 if (refresh != null) HookChanged(e, refresh);
                 return e;
+            }
+
+            void RegisterAiRoleVisibility(string section, Channel channel)
+            {
+                foreach (var role in s_AiDisplayRoles)
+                    s_AiRoleVisibility.Add((channel, role), Reg(section, AiRoleVisibilityKeyPrefix + role, true,
+                        new ConfigDescription("在此频道显示该类 AI 的台词。", null, new ConfigurationManagerAttributes())));
             }
 
             // —— 1) General —— //
@@ -537,9 +560,9 @@ namespace Subtitle.Config
             UiLanguage = Reg(
                 GeneralSection,
                 "界面 语言",
-                I18n.DefaultLanguage,
+                I18n.InitialLanguage,
                 new ConfigDescription(
-                    "界面与字幕资源使用的语言（locales 下的语言目录名，如 ch）。\n切换后立即重载界面、台词、角色名、广播与主播词表；角色台词缺失时使用当前语言的 Default_Voice，其他本地化资源缺失时可回退 ch。",
+                    "界面与字幕资源使用的语言（locales 下的语言目录名，如 en）。\n切换后立即重载界面、台词、角色名、广播与主播词表；角色台词缺失时只使用当前语言的 Default_Voice。",
                     null,
                     new ConfigurationManagerAttributes { }),
                 null, delegate
@@ -578,7 +601,7 @@ namespace Subtitle.Config
             CombatSubtitleDanmaku = Reg(SubtitleGeneralSection, "瞄准简化 弹幕", CombatSubtitleMode.Hide,
                 new ConfigDescription("为弹幕选择关闭简化、淡出隐藏或降低透明度。", null,
                     new ConfigurationManagerAttributes { Indent = 1 }));
-            CombatSubtitleWorld3D = Reg(SubtitleGeneralSection, "瞄准简化 3D 气泡", CombatSubtitleMode.Hide,
+            CombatSubtitleWorld3D = Reg(SubtitleGeneralSection, "瞄准简化 3D 气泡", CombatSubtitleMode.Dim,
                 new ConfigDescription("为 3D 气泡选择关闭简化、淡出隐藏或降低透明度。", null,
                     new ConfigurationManagerAttributes { Indent = 1 }));
             CombatSubtitleFadeOut = Reg(SubtitleGeneralSection, "瞄准简化 淡出时长（秒）", 0.25f,
@@ -623,7 +646,7 @@ namespace Subtitle.Config
             DynamicHearingRangeEnabled = Reg(
                 GeneralSection,
                 "开启动态听力范围",
-                false,
+                true,
                 new ConfigDescription(
                     "根据台词基础距离、玩家听力、当前耳机和状态效果计算字幕、弹幕及 3D 气泡的接收范围。各频道默认跟随动态听力，可在「最大语音接收距离」中单独改用固定距离。观察模式下沿用各频道的固定距离。",
                     null,
@@ -735,7 +758,7 @@ namespace Subtitle.Config
                 "主播模式启用",
                 false,
                 new ConfigDescription(
-                    "启用后，字幕/弹幕/3D气泡与地图广播中的脏话会被打码。\n词表文件：locales/<界面语言>/StreamerWords.jsonc，缺失时回退 ch，可自由增删。",
+                    "启用后，字幕/弹幕/3D气泡与地图广播中的脏话会被打码。\n词表文件：locales/<界面语言>/StreamerWords.jsonc，缺失时回退 en，可自由增删。",
                     null,
                     new ConfigurationManagerAttributes { }), refresh: refreshSubtitleStyle);
 
@@ -819,6 +842,7 @@ namespace Subtitle.Config
 
             SubtitleShowPmcName = Reg(SubtitleGeneralSection, "字幕 显示PMC名字", false, new ConfigDescription("是否显示PMC游戏内的ID", null, new ConfigurationManagerAttributes { }), "SubtitleShowPmcName");
             SubtitleShowScavName = Reg(SubtitleGeneralSection, "字幕 显示Scav名字", false, new ConfigDescription("是否显示Scav游戏内的ID\n不推荐，因为Scav游戏名字太长可能会导致台词观感很差。", null, new ConfigurationManagerAttributes { }), "SubtitleShowScavName");
+            RegisterAiRoleVisibility(SubtitleGeneralSection, Channel.Subtitle);
 
             SubtitlePlayerSelfPronoun = Reg(
                 SubtitleGeneralSection,
@@ -855,7 +879,7 @@ namespace Subtitle.Config
             SubtitleShowDistance = Reg(
                 SubtitleGeneralSection,
                 "字幕 显示距离",
-                true,
+                false,
                 new ConfigDescription(
                     "是否显示距离。开启后，会在语音后面添加一个类似“ ·10m”的字样",
                     null,
@@ -1069,7 +1093,7 @@ namespace Subtitle.Config
             SubtitleFontBundleName = Reg(
                 SubtitleAdvancedSection, "字幕 字体资源包", "",
                 new ConfigDescription(
-                    "从 BepInEx\\plugins\\FontReplace\\Font 选择字体资源包（不覆盖则留空）。",
+                    "字幕本地：BepInEx\\plugins\\subtitle\\Fonts\nVolcano Font Replacer：BepInEx\\plugins\\FontReplace\\Font\nCustom UI Fonts：其 DLL 同级的 Fonts（通常为 BepInEx\\plugins\\CustomUIFonts\\Fonts），读取 .bundle。\n前两个目录也支持 TTF、OTF。留空使用默认字体。",
                     null,
                     new ConfigurationManagerAttributes
                     {
@@ -1391,6 +1415,7 @@ namespace Subtitle.Config
 
             DanmakuShowPmcName = Reg(DanmakuGeneralSection, "弹幕 显示PMC名字", false, new ConfigDescription("是否显示PMC游戏内的ID", null, new ConfigurationManagerAttributes { }), "DanmakuShowPmcName");
             DanmakuShowScavName = Reg(DanmakuGeneralSection, "弹幕 显示Scav名字", false, new ConfigDescription("是否显示Scav游戏内的ID\n不推荐，因为Scav游戏名字太长可能会导致台词观感很差。", null, new ConfigurationManagerAttributes { }), "DanmakuShowScavName");
+            RegisterAiRoleVisibility(DanmakuGeneralSection, Channel.Danmaku);
 
             DanmakuPlayerSelfPronoun = Reg(
                 DanmakuGeneralSection,
@@ -1427,7 +1452,7 @@ namespace Subtitle.Config
             DanmakuShowDistance = Reg(
                 DanmakuGeneralSection,
                 "弹幕 显示距离",
-                true,
+                false,
                 new ConfigDescription(
                     "是否显示距离。开启后，会在语音后面添加一个类似“ ·10m”的字样",
                     null,
@@ -1479,7 +1504,7 @@ namespace Subtitle.Config
             DanmakuFontBundleName = Reg(
                 DanmakuAdvancedSection, "弹幕 字体资源包", "",
                 new ConfigDescription(
-                    "从 BepInEx\\plugins\\FontReplace\\Font 选择字体资源包（不覆盖则留空）。",
+                    "字幕本地：BepInEx\\plugins\\subtitle\\Fonts\nVolcano Font Replacer：BepInEx\\plugins\\FontReplace\\Font\nCustom UI Fonts：其 DLL 同级的 Fonts（通常为 BepInEx\\plugins\\CustomUIFonts\\Fonts），读取 .bundle。\n前两个目录也支持 TTF、OTF。留空使用默认字体。",
                     null,
                     new ConfigurationManagerAttributes
                     {
@@ -1757,6 +1782,7 @@ namespace Subtitle.Config
                 false,
                 new ConfigDescription("是否显示Scav游戏内的ID\n不推荐，因为Scav游戏名字太长可能会导致台词观感很差。", null, new ConfigurationManagerAttributes { }),
                 "World3DShowScavName");
+            RegisterAiRoleVisibility(World3DGeneralSection, Channel.World3D);
 
             World3DPlayerSelfPronoun = Reg(
                 World3DGeneralSection,
@@ -1814,7 +1840,7 @@ namespace Subtitle.Config
             World3DShowDistance = Reg(
                 World3DGeneralSection,
                 "3D气泡 显示距离",
-                true,
+                false,
                 new ConfigDescription(
                     "是否显示距离。开启后，会在语音后面添加一个类似“ ·10m”的字样",
                     null,
@@ -1915,7 +1941,7 @@ namespace Subtitle.Config
             World3DFontBundleName = Reg(
                 World3DAdvancedSection, "3D气泡 字体资源包", "",
                 new ConfigDescription(
-                    "从 BepInEx\\plugins\\FontReplace\\Font 选择字体资源包（不覆盖则留空）。",
+                    "字幕本地：BepInEx\\plugins\\subtitle\\Fonts\nVolcano Font Replacer：BepInEx\\plugins\\FontReplace\\Font\nCustom UI Fonts：其 DLL 同级的 Fonts（通常为 BepInEx\\plugins\\CustomUIFonts\\Fonts），读取 .bundle。\n前两个目录也支持 TTF、OTF。留空使用默认字体。",
                     null,
                     new ConfigurationManagerAttributes
                     {

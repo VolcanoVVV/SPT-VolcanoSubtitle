@@ -1,0 +1,526 @@
+{
+  "BadWork": {
+    "0": "What a cock!",
+    "1": "Here's the lamb.",
+    "2": "Oh, asshole.",
+    "3": "Where's the thing?",
+    "4": "Fuck you!",
+    "5": "And the bitch's an asshole.",
+    "6": "Fuck you.",
+    "7": "You're a bad fucking man!",
+    "8": "The fucking look.",
+    "9": "Did you forget who's throwing a bath in your booth?",
+    "10": "What a cock!",
+    "11": "Oh, my God!",
+    "12": "You bastard!",
+    "13": "Where's the fucker?",
+    "14": "Oh, my God!",
+    "15": "Bitch, you bastard!",
+    "16": "FUCK YOU!",
+    "17": "You're a bad fucking man!",
+    "18": "Fucking disgraceful!",
+    "19": "Put the lights on, waffles!"
+  },
+  "Clear": {
+    "0": "There's no one.",
+    "1": "No one.",
+    "2": "No one's fucking here!"
+  },
+  "CoverMe": {
+    "0": "Guys, I'm getting pinched!",
+    "1": "This one's poking me!",
+    "2": "Uh, they're putting me on!",
+    "3": "Get the fuck up!"
+  },
+  "Covering": {
+    "0": "It's like a beret!",
+    "1": "What do you got there, the imports?",
+    "2": "Hey, man, we don't want to shoot, we're just watching!",
+    "3": "What the fuck are you guys doing?",
+    "4": "Pepper chemistry!",
+    "5": "Shit, bear!",
+    "6": "Fuck you!"
+  },
+  "DontKnow": {
+    "0": "Oh, and ze!",
+    "1": "It was a miracle!",
+    "2": "I don't know.",
+    "3": "Oh, my God!",
+    "4": "Get him in the hole!",
+    "5": "I don't know.",
+    "6": "What the fuck were you doing?",
+    "7": "What the fuck are you doing?"
+  },
+  "Down": {
+    "0": "We're getting hit here!",
+    "1": "We're fucked!",
+    "2": "Hey, kid!",
+    "3": "We're fucking out here!",
+    "4": "Bitch, we're fucked!"
+  },
+  "EnemyDown": {
+    "0": "What are you gonna do?",
+    "1": "I killed him!",
+    "2": "I think he did it.",
+    "3": "Oh, and there's no fucking kid.",
+    "4": "I dropped him!",
+    "5": "Waffle ready!",
+    "6": "All right, I'm going!",
+    "7": "Bang!",
+    "8": "I hit him!",
+    "9": "I got you!",
+    "10": "You fucking got him!",
+    "11": "Ha-ha-ha!",
+    "12": "Fuck you, man!",
+    "13": "Fuck you!",
+    "14": "Ready, bitch!",
+    "15": "I kicked him!",
+    "16": "He fucked up!",
+    "18": "Yeah, I fucking got it!",
+    "19": "I fucking did it!",
+    "17": "He's already fucking dead!"
+  },
+  "ExitLocated": {
+    "0": "Fuck you, come on in.",
+    "1": "All right, fuck off, fuck off, let's go.",
+    "2": "There's a way.",
+    "3": "All right, time to get out.",
+    "4": "All right, guys, let's get out of here!",
+    "5": "All right, guys, let's go.",
+    "6": "All right, all right, all right, all right.",
+    "7": "Right, let's get the fuck out of here!"
+  },
+  "Fire": {
+    "0": "We can go.",
+    "1": "It's okay.",
+    "2": "Anything you want, it's okay.",
+    "3": "Everything's fucked up!",
+    "4": "Come on, it's fucking time!"
+  },
+  "FollowMe": {
+    "0": "Follow me!",
+    "1": "Come on, everybody!",
+    "2": "Uh, follow me!",
+    "3": "Move your ass, motherfucker!"
+  },
+  "FriendlyFire": {
+    "0": "Get the Zenky out, huh?",
+    "1": "Where do you pray?",
+    "2": "What the hell are you doing?",
+    "3": "Where are you hitting?",
+    "4": "Where are you hitting?",
+    "5": "You asshole!",
+    "6": "You can't fuck with guys, you fucker!",
+    "7": "You're wearing glasses, you don't notice.",
+    "8": "Bitch, rats, bastards!",
+    "9": "Where the fuck are you shooting, dipshit?!",
+    "10": "Where the fuck are you going?"
+  },
+  "Going": {
+    "0": "I'm out!",
+    "1": "Anyway, I'm fucking going."
+  },
+  "GoodWork": {
+    "0": "It's fine, it's beautiful.",
+    "1": "That's clear!",
+    "2": "You can, kid!",
+    "3": "The hammer!",
+    "4": "Fuck you, Auntie!",
+    "5": "It's a real fucking class.",
+    "6": "Hey, fucking cool!",
+    "7": "Wow, that's great."
+  },
+  "HandBroken": {
+    "0": "The hand's gone."
+  },
+  "HurtHeavy": {
+    "0": "We're done.",
+    "1": "We're fucked!",
+    "2": "Goodbye!",
+    "3": "We're running away!",
+    "4": "What the hell, guys?",
+    "5": "That's it!",
+    "6": "We're all fucked.",
+    "7": "All right, fuck off!",
+    "8": "That's fucked up, folks.",
+    "9": "We're all fucked."
+  },
+  "HurtLight": {
+    "0": "Aah! I'm hit!",
+    "1": "I got the oil, I think.",
+    "2": "The pants are over.",
+    "3": "Ah, the assholes have me!",
+    "4": "Sookie, you fucking fucking bitch!",
+    "5": "Ah, fuck it, as if you didn't move."
+  },
+  "HurtMedium": {
+    "0": "Aah! I'm hit!",
+    "1": "I got the oil, I think.",
+    "2": "The pants are over.",
+    "3": "Ah, the assholes have me!",
+    "4": "Sookie, you fucking fucking bitch!",
+    "5": "Ah, fuck it, as if you didn't move."
+  },
+  "HurtNearDeath": {
+    "0": "I'm done.",
+    "1": "I'm fucked.",
+    "2": "That's it, guys.",
+    "3": "We're here, guys.",
+    "4": "Ah, I'm fucked.",
+    "5": "Oh, fuck, I'm here.",
+    "6": "I fucking saved up on the fucking porch.",
+    "7": "I'm fucking there."
+  },
+  "InTheFront": {
+    "0": "Look right there!",
+    "1": "There, the rooster!",
+    "2": "That's right, that's right!"
+  },
+  "KnifeKill": {
+    "0": "I cut a horse.",
+    "1": "I've been riding one, uh, horse.",
+    "2": "Chick and fuck."
+  },
+  "KnifesOnly": {
+    "0": "The feathers are cooked, don't stab, you better chick."
+  },
+  "LegBroken": {
+    "0": "I broke my leg!",
+    "1": "I broke my leg!",
+    "2": "Fuck, my fucking leg!"
+  },
+  "Look": {
+    "0": "The balls are open, we don't click!",
+    "1": "Hey, pidarmo, you're fucking kidding me?",
+    "2": "Did the fucking balls open?"
+  },
+  "LootBody": {
+    "0": "Todge Moore!",
+    "1": "That's the body!",
+    "2": "You should have seen it.",
+    "3": "There's a corpse."
+  },
+  "LootContainer": {
+    "0": "Uh, we need to look around.",
+    "1": "Okay, we gotta be kidding.",
+    "2": "We should search it."
+  },
+  "LootNothing": {
+    "0": "What the fuck are we doing here?",
+    "1": "It's empty.",
+    "2": "Nothing.",
+    "3": "Shit, it's okay, gal.",
+    "4": "No fucking way."
+  },
+  "LostVisual": {
+    "0": "Where'd he go?",
+    "1": "Hey, where'd he go hide?",
+    "2": "Uh, where'd it go?",
+    "3": "Where the fuck is he?",
+    "4": "Fucking black cloak, bitch!",
+    "5": "Where are you, bitch?",
+    "6": "Come out! Get the fuck out here!",
+    "7": "Where the fuck are you?"
+  },
+  "NeedAmmo": {
+    "0": "Bitch, fuck off!",
+    "1": "There's no bullets!",
+    "2": "No bullets!",
+    "3": "Guys, I'm fucking on!"
+  },
+  "NeedHelp": {
+    "0": "Help!",
+    "1": "Guys are fucking with me!"
+  },
+  "Negative": {
+    "0": "Nope.",
+    "1": "Fuck it!",
+    "2": "No, no, no.",
+    "3": "Don't fucking do it!",
+    "4": "No fucking way!",
+    "5": "Fuck you!"
+  },
+  "NoisePhrase": {
+    "0": "Do you hear me?",
+    "1": "Did you hear anything?",
+    "2": "What's that noise?",
+    "3": "Sounds like someone's hiding."
+  },
+  "OnAgony": {
+    "0": "(Groaning in pain)"
+  },
+  "OnBeingHurt": {
+    "0": "(groans in pain)",
+    "1": "(groans in pain)",
+    "2": "(groans in pain)",
+    "3": "(groans in pain)",
+    "4": "(groans in pain)",
+    "5": "(groans in pain)",
+    "6": "(groans in pain)",
+    "7": "(groans in pain)",
+    "8": "(groans in pain)"
+  },
+  "OnBeingHurtDissapoinment": {
+    "0": "We're here, guys.",
+    "1": "I'm fucked.",
+    "2": "That's it, guys.",
+    "3": "Aah! I'm hit!",
+    "4": "I got the oil, I think.",
+    "5": "The pants are over.",
+    "6": "Oh, fuck, I'm here.",
+    "7": "I fucking saved up on the fucking porch.",
+    "8": "Ah, I'm fucked.",
+    "9": "Ah, the assholes have me!",
+    "10": "Sookie, you fucking fucking bitch!",
+    "11": "Ah, fuck it, as if you didn't move."
+  },
+  "OnBreath": {
+    "0": "(Breathing)",
+    "1": "(Breathing)",
+    "2": "(Breathing)",
+    "3": "(Breathing)"
+  },
+  "OnCough": {
+    "0": "(Coughing)",
+    "1": "(Coughing)",
+    "2": "(Coughing)"
+  },
+  "OnDeath": {
+    "0": "(death rattle)",
+    "1": "(death rattle)",
+    "2": "(death rattle)"
+  },
+  "OnEnemyConversation": {
+    "0": "Hey, man, we don't want to shoot, we're just watching!",
+    "1": "Uh, servants, that's our point!",
+    "2": "Uh, who'd you say you'd fall for?",
+    "3": "What are you doing here?",
+    "4": "What, you shut the fuck up?",
+    "5": "Hey, flyers, fuck, okay?",
+    "6": "Oh, fuck the imports!",
+    "7": "Guys, what neighborhood are you from?",
+    "8": "What the fuck are you doing?",
+    "9": "We don't give a shit who you are!",
+    "10": "Do you want some stockings?",
+    "11": "Boys, they're sweet, don't suck!",
+    "12": "Guys, get around him!"
+  },
+  "OnEnemyDown": {
+    "0": "I killed him!",
+    "1": "I think he did it.",
+    "2": "Oh, and there's no fucking kid.",
+    "3": "Waffle ready!",
+    "4": "Ha-ha-ha!",
+    "5": "All right, I'm going!",
+    "6": "I dropped him!",
+    "7": "Bang!",
+    "8": "I kicked him!",
+    "10": "Fuck you!",
+    "11": "Fuck you, man!",
+    "12": "Ready, bitch!",
+    "13": "He fucked up!",
+    "9": "He's already fucking dead!"
+  },
+  "OnEnemyGrenade": {
+    "0": "The granite is here!",
+    "1": "Whoa, whoa, whoa, whoa!",
+    "2": "Oh, fuck, chimis!"
+  },
+  "OnEnemyShot": {
+    "0": "You fucking got him!",
+    "1": "Bang!",
+    "2": "I hit him!",
+    "3": "I got you!",
+    "4": "I fucking did it!",
+    "5": "Fuck you, man!",
+    "6": "Yeah, I fucking got it!"
+  },
+  "OnFight": {
+    "0": "I'm sorry.",
+    "1": "Come on, come on!",
+    "2": "Come on, piss them off!",
+    "3": "Fuck, you're done!",
+    "4": "Quick!",
+    "5": "Fuck off, you cocksucker!",
+    "6": "What the fuck are you yelling about?",
+    "7": "Come on, come on, come on!",
+    "8": "Come on, you!",
+    "9": "Come on, let's go!",
+    "10": "Fuck you, fuckin' shells!"
+  },
+  "OnFirstContact": {
+    "0": "Fuck you!",
+    "1": "Drop the gun, quick!",
+    "2": "Shit, bear!",
+    "3": "Pick a hat!",
+    "4": "That's it, pussy!",
+    "5": "The hat!",
+    "6": "Get out of here!",
+    "7": "Guys, get around him!",
+    "8": "Hey, hey, hey, fuck him!",
+    "9": "Fuck you, man!",
+    "10": "Uh, servants, that's our point!"
+  },
+  "OnFriendlyDown": {
+    "0": "Hey, kid!",
+    "1": "We're fucked!",
+    "2": "We're getting hit here!",
+    "3": "We're fucking out here!"
+  },
+  "OnGoodWork": {
+    "0": "It's fine, it's beautiful.",
+    "1": "You can, kid!",
+    "2": "The hammer!",
+    "3": "That's clear!",
+    "4": "It's a real fucking class.",
+    "5": "Fuck you, Auntie!",
+    "6": "Hey, fucking cool!",
+    "7": "Wow, that's great."
+  },
+  "OnGrenade": {
+    "0": "Here, fucking eat it, bitch!",
+    "1": "Throw the lemon!"
+  },
+  "OnLostVisual": {
+    "0": "Where'd he go?",
+    "1": "Uh, where'd it go?",
+    "2": "Hey, where'd he go hide?",
+    "3": "Fucking black cloak, bitch!",
+    "4": "Where the fuck is he?",
+    "5": "Where the fuck are you?",
+    "6": "Come out! Get the fuck out here!",
+    "7": "Where are you, bitch?"
+  },
+  "OnMutter": {
+    "0": "And here, my friend, I've been.",
+    "1": "Ah, the fucking ribs got kicked off.",
+    "2": "What the hell is this?",
+    "3": "I wonder how long the fence's been working today.",
+    "4": "Hey, hey, hey.",
+    "5": "What the fuck?",
+    "6": "Ops!",
+    "7": "Chickie-bricks and ladies.",
+    "8": "I've been drinking all day.",
+    "9": "Who's there?",
+    "11": "All right, all right, all right, guys.",
+    "12": "Of course, it would be nice to eat.",
+    "13": "We're getting high tonight, guys.",
+    "14": "Ops!",
+    "15": "Ops!",
+    "16": "(mutters)",
+    "17": "Ah, my head hurts.",
+    "18": "Who's on what, what's that?",
+    "19": "Well, good day, gentlemen.",
+    "20": "Nothing, I'll sell it to the fence, we'll heal.",
+    "21": "But the skin's good.",
+    "22": "I'm gonna hit the grocery store.",
+    "23": "(mutters)",
+    "24": "Bitch, fuck all my pants!",
+    "25": "They're all good, fuckers!",
+    "26": "Uh, the point's not gonna crack?",
+    "10": "Hit the dealers first, then go chase some skirts."
+  },
+  "OnRepeatedContact": {
+    "0": "There he is!",
+    "1": "Oh, I see them!",
+    "2": "That's it, pussy!",
+    "3": "Hey, where are you going?",
+    "4": "Hey, where are you going?",
+    "5": "There, there, there, there, bitch!",
+    "6": "There he is, bitch!",
+    "7": "Hey, hey, hey, fuck him!",
+    "8": "Hey, hey, hey, fuck him!"
+  },
+  "OnSix": {
+    "0": "He's in the back!",
+    "1": "Behind us!",
+    "2": "Oops, behind you.",
+    "3": "Oops, sunrise!",
+    "4": "Shut the fuck up!",
+    "5": "SHUT UP!"
+  },
+  "OnTearGasCough": {
+    "0": "(Coughing from tear gas)",
+    "1": "(Coughing from tear gas)",
+    "2": "(Coughing from tear gas)"
+  },
+  "OnWeaponJammed": {
+    "0": "It's jammed!",
+    "1": "My ass is sick!",
+    "2": "Bitch, fuck you!",
+    "3": "Come on, fucking go!"
+  },
+  "OnWeaponReload": {
+    "0": "Recharge.",
+    "1": "Fuck, I'm charging!",
+    "2": "Reloading!",
+    "3": "Charging, guys!",
+    "4": "Guys, I'm charging."
+  },
+  "Repeat": {
+    "0": "What?",
+    "1": "What did you say?",
+    "2": "Again!",
+    "3": "What are you talking about?",
+    "4": "What the fuck?",
+    "5": "What the fuck are you doing?"
+  },
+  "Roger": {
+    "0": "Yeah.",
+    "1": "I'll figure it out.",
+    "2": "I see.",
+    "3": "Wow.",
+    "4": "What the fuck?",
+    "5": "You fucking got it?",
+    "6": "Fuck it, I got it!"
+  },
+  "Silence": {
+    "0": "Quiet!",
+    "1": "Shut the fuck up, okay?",
+    "2": "All right, let's get the fuck out of here!",
+    "3": "Don't fucking shoot.",
+    "4": "Quiet, what the fuck?"
+  },
+  "SniperPhrase": {
+    "0": "Damn it, somebody's babbling.",
+    "1": "Someone with a racket.",
+    "2": "Bitch, the sniper's fucking shit!",
+    "3": "It's a sniper!",
+    "4": "What are you talking about?",
+    "5": "Guys, he's fucking dead!"
+  },
+  "Spreadout": {
+    "0": "Into the crumbs!",
+    "1": "Get out of here!",
+    "2": "Guys, they're gonna cover us!",
+    "3": "Oh, they're gonna fuck us up!",
+    "4": "Get the fuck out of here!"
+  },
+  "Stop": {
+    "0": "Stop!",
+    "1": "PLAYING!"
+  },
+  "Toxic": {
+    "0": "Hey, hey, hey.",
+    "1": "Oh, my God!",
+    "2": "Where's the fucker?",
+    "3": "Get out of here!",
+    "4": "Pick a hat!",
+    "5": "The fucking hat, the fucking wig!",
+    "6": "Bang!",
+    "7": "Ha-ha-ha!",
+    "8": "Come on, you!",
+    "9": "Come on, come on, come on!"
+  },
+  "WeaponBroken": {
+    "0": "What the fuck do you want to do?",
+    "1": "All right, no fucking shots.",
+    "2": "The gun's down!",
+    "3": "What the hell?",
+    "4": "The fucking gun!",
+    "5": "It's not fucking working!"
+  },
+  "GetInCover": {
+    "0": "Take cover!"
+  }
+}

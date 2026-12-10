@@ -1,6 +1,8 @@
 {
   // Global fallback voice lines.
   // If a character has no text for a voice line, one of the entries below is played at random.
+  "OnCough": { "General": ["(coughing)"] },
+  "OnTearGasCough": { "General": ["(coughing)"] },
   "OnDeath": {
     "General": ["(dying sounds)"]
   },

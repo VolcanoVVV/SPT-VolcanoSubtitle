@@ -1016,5 +1016,19 @@
     ],
     "0": "Weapon's broken.",
     "1": "Damn it! My weapon's gone!"
+  },
+  "OnCough": {
+    "0": "(Coughing)",
+    "1": "(Coughing)",
+    "2": "(Coughing)",
+    "3": "(Coughing)",
+    "4": "(Coughing)",
+    "5": "(Coughing)",
+    "6": "(Coughing)"
+  },
+  "OnTearGasCough": {
+    "0": "(Coughing from tear gas)",
+    "1": "(Coughing from tear gas)",
+    "2": "(Coughing from tear gas)"
   }
 }

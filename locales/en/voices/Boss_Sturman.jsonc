@@ -1,0 +1,289 @@
+{
+  "BadWork": {
+    "0": "Shit, this one's good.",
+    "1": "Shit, this one's good.",
+    "2": "I'm gonna make sure we don't miss it next time.",
+    "3": "Aim better!",
+    "4": "Suck it, puppy!"
+  },
+  "EnemyDown": {
+    "0": "The enemy is minus!",
+    "1": "The enemy is minus!",
+    "2": "I'm gonna keep my head down!",
+    "3": "I'm gonna keep my head down!"
+  },
+  "Gogogo": {
+    "0": "Let's go!"
+  },
+  "HandBroken": {
+    "0": "I got my shoulder!",
+    "1": "Damn it!",
+    "2": "I don't have a hand!"
+  },
+  "HurtHeavy": {
+    "0": "Ugh!",
+    "1": "a",
+    "2": "Mmm!",
+    "5": "Ah!",
+    "3": "(cries out in pain)",
+    "4": "(cries out in pain)"
+  },
+  "HurtMedium": {
+    "0": "Oh, shit.",
+    "1": "Huh.",
+    "2": "Thank you.",
+    "3": "Ugh!"
+  },
+  "HurtNearDeath": {
+    "0": "Nice bite, puppy!"
+  },
+  "LegBroken": {
+    "0": "You fooled my leg, bitch!",
+    "1": "I got him in the leg."
+  },
+  "Look": {
+    "0": "The enemy can sit in the bush.",
+    "1": "We check every bush.",
+    "2": "Keep your eyes open."
+  },
+  "LostVisual": {
+    "0": "I just want to talk to you!",
+    "1": "Where'd he go?",
+    "2": "COMMUNICATION!",
+    "3": "I don't see him in sight!",
+    "4": "He's out of range!",
+    "5": "We need to reconnoitrate!",
+    "6": "The enemy is retreating!"
+  },
+  "NeedAmmo": {
+    "0": "Get the first aid kit now!"
+  },
+  "NeedMedkit": {
+    "0": "I don't want to go to the clinic.",
+    "1": "I don't feel good!",
+    "2": "Ibolite!",
+    "3": "I'd be cured.",
+    "4": "Need a med kit.",
+    "5": "Oh, fuck me!",
+    "6": "I need a doctor!"
+  },
+  "OnAgony": {
+    "0": "(death rattle)",
+    "1": "(death rattle)",
+    "2": "Ugh!",
+    "3": "(death rattle)",
+    "4": "(death rattle)",
+    "5": "(death rattle)"
+  },
+  "OnBeingHurt": {
+    "0": "Damn, he's a good shot!",
+    "1": "(groans in pain)",
+    "2": "Ah, fuck!",
+    "3": "(groans in pain)",
+    "4": "(groans in pain)",
+    "5": "(groans in pain)",
+    "6": "(groans in pain)",
+    "7": "(groans in pain)",
+    "8": "(groans in pain)",
+    "9": "(groans in pain)",
+    "10": "(groans in pain)",
+    "11": "(groans in pain)",
+    "12": "(groans in pain)",
+    "13": "Nearly got me in the chest. Gotta be more careful.",
+    "14": "(groans in pain)",
+    "15": "(groans in pain)",
+    "16": "(groans in pain)",
+    "17": "(groans in pain)",
+    "18": "He got me!",
+    "19": "I'm wounded!",
+    "20": "I've been wounded!"
+  },
+  "OnBreath": {
+    "0": "(breathing)",
+    "1": "(breathing)",
+    "2": "(breathing)",
+    "3": "(breathing)",
+    "4": "(breathing)",
+    "5": "(breathing)"
+  },
+  "OnDeath": {
+    "0": "So this is what it feels like. Interesting.",
+    "1": "(death rattle)",
+    "2": "What an awful feeling.",
+    "3": "Would you look at that. He finished me off after all."
+  },
+  "OnEnemyDown": {
+    "0": "The enemy is minus!",
+    "1": "The enemy is minus!",
+    "2": "I'm gonna keep my head down!",
+    "3": "I'm gonna keep my head down!"
+  },
+  "OnEnemyGrenade": {
+    "0": "Take cover!",
+    "1": "GRONAGE!",
+    "2": "Step aside, you sons of bitches!",
+    "3": "We're leaving!"
+  },
+  "OnEnemyShot": {
+    "0": "Bullshit!",
+    "1": "BAM!",
+    "2": "Have you missed the light yet?",
+    "3": "You can't hide from a bullet!",
+    "4": "Come on, die!",
+    "5": "How do you do, Falloy?",
+    "6": "I wish you hadn't been out of the state.",
+    "7": "You're gonna get your head off the wall, Burtz!",
+    "8": "Bullshit!",
+    "9": "Don't you want to beg for mercy?",
+    "10": "You're gonna die!",
+    "11": "Come on!"
+  },
+  "OnFight": {
+    "0": "I want to hear you scream!",
+    "1": "Stop playing!",
+    "2": "Hold the watch!",
+    "3": "Seryoga, shoot at the legs!",
+    "4": "Check the wind wave!",
+    "5": "Show me everything you got!",
+    "6": "Shoot your legs, Serega!",
+    "7": "You don't think I'm gonna make it better?",
+    "8": "Don't be afraid of me, puppy!",
+    "9": "Sing for me!",
+    "10": "Hold the watch!"
+  },
+  "OnFirstContact": {
+    "0": "The target is moving in our direction!",
+    "1": "Target's here!",
+    "2": "Let's shoot like stray dogs!",
+    "3": "Environment!",
+    "4": "Well, let's see what you got.",
+    "5": "Well, let's see what you got.",
+    "6": "Target's here!",
+    "7": "I'm gonna punch you in the face!"
+  },
+  "OnGoodWork": {
+    "0": "Just don't bite the laisha, puppy!",
+    "1": "It's all very weak."
+  },
+  "OnGrenade": {
+    "0": "Here you go!",
+    "1": "Catch your mouth!",
+    "2": "Airport!",
+    "3": "We're playing hot potatoes!"
+  },
+  "OnLostVisual": {
+    "0": "I just want to talk to you!",
+    "1": "Where'd he go?",
+    "2": "COMMUNICATION!",
+    "3": "I don't see him in sight!",
+    "4": "He's out of range!",
+    "5": "We need to reconnoitrate!",
+    "6": "The enemy is retreating!"
+  },
+  "OnMutter": {
+    "0": "Remember what happened to Sana'a.",
+    "1": "Let's go get a drink.",
+    "2": "Eugene, stop fucking around.",
+    "3": "Serega, is everything clear?",
+    "4": "I'd go fishing.",
+    "5": "It's hot now.",
+    "6": "\"Seroga!\" \"Was it in the bushes?\"",
+    "7": "We need to hold that point.",
+    "8": "I'd know that work at the mill would change so much.",
+    "9": "I wonder if I could send a letter from Stark.",
+    "10": "Eugene, report.",
+    "11": "Gene, report.",
+    "12": "I'm gonna have to finish the gamer.",
+    "13": "Serega, how's the situation?",
+    "14": "Serega, report.",
+    "15": "Um, we're gonna have to get the couch over here.",
+    "16": "Watch the territory!",
+    "17": "There's so much log that we could build a bath.",
+    "18": "I had to fucking lay it off again.",
+    "19": "What's autumn?",
+    "20": "Guys have to practice, 'cause they're relaxing.",
+    "21": "I remember working here.",
+    "22": "Don't get distracted.",
+    "23": "We're gonna go drink some water.",
+    "24": "Serega, don't sleep, the wolf will bite by the side.",
+    "25": "I used to love Tatiana once.",
+    "26": "How many assholes are gonna try to kill me today?",
+    "27": "We need to find a new cigarette block.",
+    "28": "It's such a good day to want to kill someone.",
+    "29": "We need to show everyone that we're better off.",
+    "30": "The enemy can sit in the bush.",
+    "31": "We check every bush.",
+    "32": "We're gonna have to go back to lunch.",
+    "33": "We need to remind Seryoge not to throw the bodies in the water.",
+    "34": "(mutters)",
+    "35": "Okay, and if I... no, that's not the idea.",
+    "36": "It's deaf today.",
+    "37": "We need to hold that point.",
+    "38": "How many times do I have to tell you?",
+    "39": "Better here than on the ship.",
+    "40": "It's deaf today.",
+    "41": "(mutters)",
+    "42": "You can't be sick.",
+    "43": "(mutters)",
+    "44": "(mutters)",
+    "45": "In Tarkov, things change too fast.",
+    "46": "Good quiet, calm.",
+    "47": "It's been a bit of a kill.",
+    "48": "Don't sleep.",
+    "49": "I'm gonna sleep in that light.",
+    "50": "(mutters)",
+    "51": "I could've been ambushed for a few days.",
+    "52": "It's a good thing he's dead.",
+    "53": "It's a bit quiet here now.",
+    "54": "Do you want a dog?",
+    "55": "That Jaeger's turned up again. When's he gonna get off my back?",
+    "56": "I wonder if the doctor's gonna kick me out again.",
+    "57": "We need to get some bullets.",
+    "58": "I'm gonna have to recruit a new guy again.",
+    "59": "We need to show everyone that we're better off.",
+    "60": "Serög, how many times do I have to tell you?",
+    "61": "Don't lose your guard!",
+    "62": "Don't get distracted!"
+  },
+  "OnRepeatedContact": {
+    "0": "Shoot, don't piss!",
+    "1": "Fire at will!",
+    "2": "I got him!",
+    "3": "That's where I ran!"
+  },
+  "OnSix": {
+    "0": "Behind us!",
+    "1": "The rats are coming from behind!",
+    "2": "It's coming from behind!",
+    "3": "Behind us!"
+  },
+  "OnWeaponJammed": {
+    "0": "CLIN!",
+    "1": "I'm jammed!",
+    "2": "I've got a wedge!",
+    "3": "KRIN!",
+    "4": "I'm jammed!",
+    "5": "I've got a wedge!"
+  },
+  "OnWeaponReload": {
+    "0": "Reloading!",
+    "1": "Recharge.",
+    "2": "I'm gonna put the bullets on, cover it!",
+    "3": "Reloading!",
+    "4": "Recharge!",
+    "5": "I'm gonna put the bullets on!"
+  },
+  "WeaponBroken": {
+    "0": "And why is everything breaking down at the wrong time?",
+    "1": "Sniper SHALETE!",
+    "2": "There's something wrong with the gun!",
+    "3": "The weapon's broken!",
+    "4": "I've got a breakdown!",
+    "5": "And why is everything breaking down at the wrong time?",
+    "6": "Sniper's freaking out!",
+    "7": "The weapon's broken!",
+    "8": "I've got a breakdown!",
+    "9": "And why is everything breaking down at the wrong time?",
+    "10": "There's something wrong with the gun!"
+  }
+}

@@ -237,7 +237,7 @@
     "3": "Man, I need a fix",
     "4": "My arm is fucked.",
     "5": "Oh, my arm! It's fucked!",
-    "6": ""
+    "6": "legs fucked"
   },
   "Hit": {
     "General": [
@@ -280,7 +280,7 @@
     "General": [
       "I'm wounded."
     ],
-    "0": "",
+    "0": "UGH!",
     "1": "Un-fucking-hit!",
     "2": "Aw, shit!",
     "3": "Oh shit, I'm fucking hit."
@@ -540,14 +540,14 @@
     "0": "Un-fucking-hit!",
     "1": "Aw, shit!",
     "2": "Oh shit, I'm fucking hit.",
-    "3": "",
+    "3": "UGH!",
     "4": "Un-fucking-hit!",
     "5": "Aw, shit!",
     "6": "Ugh! Damn! Those motherfuckers got me real bad!",
     "7": "Damn, I'm fucked.",
     "8": "Oh, shit!",
     "9": "Oh, fuck! Oh, fuck, they got me!",
-    "10": "",
+    "10": "UGH!",
     "11": "Un-fucking-hit!",
     "12": "Aw, shit!",
     "13": "Oh shit, I'm fucking hit.",
@@ -946,5 +946,18 @@
     ],
     "0": "Campfire! My whip's fucking dead!",
     "1": "Ah, it's broken! Fucking shit."
+  },
+  "OnCough": {
+    "0": "(Coughing)",
+    "1": "(Coughing)",
+    "2": "(Coughing)",
+    "3": "(Coughing)",
+    "4": "(Coughing)",
+    "5": "(Coughing)"
+  },
+  "OnTearGasCough": {
+    "0": "(Coughing from tear gas)",
+    "1": "(Coughing from tear gas)",
+    "2": "(Coughing from tear gas)"
   }
 }

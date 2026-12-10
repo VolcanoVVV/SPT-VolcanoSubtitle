@@ -12,6 +12,12 @@ namespace Subtitle.Utils
         private const string LegacyFileName = "Volcano.Subtitle.VoiceLanguages.jsonc";
         private static readonly string[] NewRussianVoices =
             { "Arena_Guard_1", "Arena_Guard_2", "NikitaBear", "SectantWarrior" };
+        private static readonly HashSet<string> AdditionalRussianVoices = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "Bear_05_Nikita", "Bear_06_Anton", "Bear_07_Den",
+            "Civilian_01", "Civilian_02", "Civilian_03", "Civilian_04",
+            "VSRF_01", "VSRF_02"
+        };
         internal const string Unknown = "unknown";
         private static JObject s_Overrides;
         private static readonly JObject Defaults = JObject.Parse(@"{
@@ -74,7 +80,7 @@ namespace Subtitle.Utils
         internal static string VoiceOverride(string key) => Language(Load(), "Voices", key);
         internal static string DefaultLanguage => ReadLanguage(Load()["Default"]) ?? "en";
         internal static string ForVoice(string key) => IsVoice(key)
-            ? VoiceOverride(key) ?? DefaultLanguage : Unknown;
+            ? VoiceOverride(key) ?? (AdditionalRussianVoices.Contains(key) ? "ru" : DefaultLanguage) : Unknown;
         internal static string ForTrader(string id) => string.IsNullOrWhiteSpace(id) ||
             id == "6864e812f9fe664cb8b8e152" ? Unknown
             : Language(Load(), "Traders", id) ?? Language(Defaults, "Traders", id) ?? DefaultLanguage;

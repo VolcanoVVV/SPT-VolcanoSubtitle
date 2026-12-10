@@ -22,7 +22,10 @@ using static UnityEngine.Object;
 
 namespace Subtitle
 {
-    [BepInPlugin("Volcano.Subtitle", "Volcano-Subtitle 火山家的实时字幕", "2.2.1")]
+    [BepInPlugin(Plugin.PluginGuid, "Volcano-Subtitle", Plugin.PluginVersion)]
+#if !GAME_IL2CPP
+    [BepInDependency(CustomUiFontsCompatibility.PluginGuid, BepInDependency.DependencyFlags.SoftDependency)]
+#endif
 #if GAME_4_1 && !GAME_IL2CPP
     [BepInDependency(MonoCompatibility.VisitApiSubtitles.PluginGuid, BepInDependency.DependencyFlags.SoftDependency)]
 #endif
@@ -32,6 +35,8 @@ namespace Subtitle
     public partial class Plugin : BaseUnityPlugin
 #endif
     {
+        public const string PluginGuid = "com.volcano.subtitle";
+        internal const string PluginVersion = "2.3.0";
         public static Plugin Instance { get; private set; }
 #if GAME_IL2CPP
         public new static ManualLogSource Log => ((BasePlugin)Instance)?.Log;
@@ -56,6 +61,13 @@ namespace Subtitle
         {
 #if GAME_IL2CPP
             Il2CppConfigConverters.Register();
+#endif
+            if (SubtitleUserFiles.Migrate(Config.ConfigFilePath))
+                Config.Reload();
+
+            var harmony = new HarmonyLib.Harmony(PluginGuid);
+#if !GAME_IL2CPP
+            CustomUiFontsCompatibility.Install(harmony, Logger);
 #endif
             Settings.Init(Config);
             VoiceLanguages.Initialize();
@@ -85,7 +97,7 @@ namespace Subtitle
                 mgr.InitializeDanmakuLayer();
             }
 
-            // 2) 预设不在这里自动加载；仅在“应用预设”时读取并覆盖当前设置
+            // 预设默认值已在 Settings.Init 时绑定，启动时保留 cfg 中保存的值。
 
             if (Subtitle.Config.Settings.EnableDebugTools != null)
             {
@@ -101,13 +113,11 @@ namespace Subtitle
                 };
             }
 
-            EnablePatches();
+            EnablePatches(harmony);
         }
 
-        private void EnablePatches()
+        private void EnablePatches(HarmonyLib.Harmony harmony)
         {
-            var harmony = new HarmonyLib.Harmony("Volcano.Subtitle");
-
 #if GAME_IL2CPP
             EnableIl2CppHarmonyPatches(harmony);
 #else
@@ -251,7 +261,7 @@ namespace Subtitle
             if (Subtitle.Config.Settings.SettingsWindowHotkey != null &&
                 Subtitle.Config.Settings.SettingsWindowHotkey.Value.IsDown())
             {
-                Log?.LogInfo("[SettingsUI] 设置界面热键触发，切换窗口显隐。");
+                Log?.LogInfo("[SettingsUI] Settings hotkey pressed.");
                 SettingsUI.SettingsWindow.ToggleVisible();
             }
 
@@ -339,4 +349,18 @@ namespace Subtitle
             return mgr;
         }
     }
+
+    // Existing extensions such as GalgameDialogue depend on the previous plugin ID.
+    // This entry provides dependency ordering and leaves all work to the main plugin.
+    [BepInPlugin(SubtitleUserFiles.LegacyGuid, "Volcano Subtitle Legacy Dependency", Plugin.PluginVersion)]
+    [BepInDependency(Plugin.PluginGuid)]
+#if GAME_IL2CPP
+    public sealed class LegacySubtitleDependency : BasePlugin
+    {
+        public override void Load() { }
+    }
+#else
+    public sealed class LegacySubtitleDependency : BaseUnityPlugin { }
+#endif
+
 }

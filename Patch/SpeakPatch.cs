@@ -284,21 +284,14 @@ public static class SubtitlePatch
         if (speakerPlayer == null) speakerPlayer = SpeakerResolver.TryResolveStrong(__instance);
         if (speakerPlayer == null) speakerPlayer = SpeakerResolver.TryResolveFallback(__instance);
 
-        // 4) 三键：voiceKey / trigger / netId（trigger.ToString() 只算一次）
+        // 4) 三键：voiceKey / trigger / netId
         trigger = __result.Trigger;
         string netIdStr = clip.NetId.ToString();
-        string trigStr = trigger.ToString();
-
         string voiceKey = ResolveVoiceKey(speakerPlayer, __instance);
         string aiTypeRaw = GetAITypeOrPlayer(speakerPlayer);
         var character = ResolveCharacter(speakerPlayer, aiTypeRaw);
 
-        // 5) 三键查字幕
-        var (textSub, textDm, textW3d) = PhraseSubtitle.GetEventSubtitles(voiceKey, trigStr, netIdStr,
-            Settings.EnableSubtitle?.Value == true, Settings.EnableDanmaku?.Value == true,
-            Settings.EnableWorld3D?.Value != false, character);
-
-        // 6) 次信息与过滤：距离 & 友军判定（每事件各算一次）
+        // 5) 本地玩家与友军判定（每事件各算一次）
         IPlayer mainPlayer = gw != null ? gw.MainPlayer as IPlayer : null;
         bool isLocalSpeaker = (speakerPlayer != null && speakerPlayer.IsYourPlayer);
         bool isFriendly = (!isLocalSpeaker) && (speakerPlayer != null && speakerPlayer.IsFriendlyToMain());
@@ -332,7 +325,6 @@ public static class SubtitlePatch
 
         // 9) 统一输出管线（Play 路径在投递前去重，丧尸规则由本机统一应用）
         EmitPhrase(__instance, speakerPlayer, voiceKey, netIdStr, trigger,
-            textSub, textDm, textW3d,
             isLocalSpeaker, isFriendly, aiTypeRaw, nameForShow, mainPlayer,
             clip, true, character);
     }
@@ -352,7 +344,6 @@ public static class SubtitlePatch
         string voiceKey,
         string netIdStr,
         EPhraseTrigger trigger,
-        string textSub, string textDm, string textW3d,
         bool isLocalSpeaker, bool isFriendly,
         string aiTypeRaw, string nameForShow,
         IPlayer mainPlayer,
@@ -360,6 +351,19 @@ public static class SubtitlePatch
         bool localPlayPath,
         CharacterDialogue character)
     {
+        string triggerText = trigger.ToString();
+        var aiKind = Settings.GuessRoleKindFromAiType(aiTypeRaw);
+        bool isAi = !isLocalSpeaker && speakerPlayer?.IsAI == true;
+        bool hideSubtitle = isAi && !Settings.IsAiRoleVisible(Settings.Channel.Subtitle, aiKind);
+        bool hideDanmaku = isAi && !Settings.IsAiRoleVisible(Settings.Channel.Danmaku, aiKind);
+        bool hideWorld3D = isAi && !Settings.IsAiRoleVisible(Settings.Channel.World3D, aiKind);
+
+        // A hidden channel must not pick the shared dialogue source for the others.
+        var (textSub, textDm, textW3d) = PhraseSubtitle.GetEventSubtitles(voiceKey, triggerText, netIdStr,
+            !hideSubtitle && Settings.EnableSubtitle?.Value == true,
+            !hideDanmaku && Settings.EnableDanmaku?.Value == true,
+            !hideWorld3D && Settings.EnableWorld3D?.Value != false, character);
+
         float clipLength = -1f;
         try { if (clip != null) clipLength = clip.Length; } catch { }
 
@@ -381,7 +385,7 @@ public static class SubtitlePatch
 
         // === 四分法：按说话者类别 × 频道 ===
         // 统一入口：仅用 Settings 的分类器判 AI
-        var kind = Settings.GuessRoleKindFromAiType(aiTypeRaw);
+        var kind = aiKind;
 
         // 玩家/队友覆盖（保证自己/友军永远归到 Player/Teammate）
         if (isLocalSpeaker) kind = Settings.RoleKind.Player;
@@ -440,12 +444,12 @@ public static class SubtitlePatch
         bool allowSubtitle = !string.IsNullOrEmpty(textSub);
         bool allowDanmaku = !string.IsNullOrEmpty(textDm);
         bool allowWorld3d = !string.IsNullOrEmpty(textW3d);
-        string reasonSub = allowSubtitle || Settings.EnableSubtitle?.Value != true ? null
-            : PhraseSubtitle.DescribeRejectedSource("Subtitle", voiceKey, trigger.ToString(), netIdStr, character);
-        string reasonDm = allowDanmaku || Settings.EnableDanmaku?.Value != true ? null
-            : PhraseSubtitle.DescribeRejectedSource("Danmaku", voiceKey, trigger.ToString(), netIdStr, character);
-        string reasonW3d = allowWorld3d || Settings.EnableWorld3D?.Value == false ? null
-            : PhraseSubtitle.DescribeRejectedSource("World3D", voiceKey, trigger.ToString(), netIdStr, character);
+        string reasonSub = allowSubtitle || hideSubtitle || Settings.EnableSubtitle?.Value != true ? null
+            : PhraseSubtitle.DescribeRejectedSource("Subtitle", voiceKey, triggerText, netIdStr, character);
+        string reasonDm = allowDanmaku || hideDanmaku || Settings.EnableDanmaku?.Value != true ? null
+            : PhraseSubtitle.DescribeRejectedSource("Danmaku", voiceKey, triggerText, netIdStr, character);
+        string reasonW3d = allowWorld3d || hideWorld3D || Settings.EnableWorld3D?.Value == false ? null
+            : PhraseSubtitle.DescribeRejectedSource("World3D", voiceKey, triggerText, netIdStr, character);
         if (Settings.EnableWorld3D != null && !Settings.EnableWorld3D.Value)
         {
             allowWorld3d = false;
@@ -553,14 +557,17 @@ public static class SubtitlePatch
         bool duplicateSuppressed = localPlayPath && SuppressDuplicate(speakerInstance, netIdStr, trigger);
         bool diagnosticsOn = (Settings.EnableDebugTools != null && Settings.EnableDebugTools.Value) ||
             (Settings.VoiceEventDebugLog != null && Settings.VoiceEventDebugLog.Value);
-        string triggerText = trigger.ToString();
+        const string roleHidden = "FILTER: AI role disabled";
         string subStatus = !Settings.EnableSubtitle.Value ? "FILTER: channel disabled"
             : duplicateSuppressed ? "FILTER: duplicate voice event"
+            : hideSubtitle ? roleHidden
             : allowSubtitle ? "PENDING" : (reasonSub ?? "FILTER");
         string dmStatus = !Settings.EnableDanmaku.Value ? "FILTER: channel disabled"
             : duplicateSuppressed ? "FILTER: duplicate voice event"
+            : hideDanmaku ? roleHidden
             : allowDanmaku ? "PENDING" : (reasonDm ?? "FILTER");
         string w3dStatus = duplicateSuppressed ? "FILTER: duplicate voice event"
+            : hideWorld3D && Settings.EnableWorld3D?.Value != false ? roleHidden
             : allowWorld3d ? "PENDING" : (reasonW3d ?? "FILTER");
         if (duplicateSuppressed)
         {
@@ -1408,13 +1415,8 @@ public static class SubtitlePatch
                             duplicate, duplicate, duplicate);
                     return;
                 }
-                string trigStr = trigger.ToString();
                 string aiTypeRaw = GetAITypeOrPlayer(speaker);
                 var character = ResolveCharacter(speaker, aiTypeRaw);
-                var (textSub, textDm, textW3d) = PhraseSubtitle.GetEventSubtitles(voiceKey, trigStr, netIdStr,
-                    Settings.EnableSubtitle?.Value == true, Settings.EnableDanmaku?.Value == true,
-                    Settings.EnableWorld3D?.Value != false, character);
-
                 // 4) 友军判定（每事件一次）
                 bool isFriendly = false;
                 try { isFriendly = speaker != null && speaker.IsFriendlyToMain(); } catch { }
@@ -1440,7 +1442,6 @@ public static class SubtitlePatch
 
                 // 8) 统一输出管线（PlayDirect 路径已提前去重，丧尸规则由本机统一应用）
                 EmitPhrase(__instance, speaker, voiceKey, netIdStr, trigger,
-                    textSub, textDm, textW3d,
                     false, isFriendly, aiTypeRaw, nameForShow, mainPlayer,
                     clip, false, character);
             }

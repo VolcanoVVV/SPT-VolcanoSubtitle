@@ -249,8 +249,8 @@ namespace Subtitle.SettingsUI
     {
         internal const string DefaultFileName = "SettingsLayout.default.json";
         internal static string DefaultPath => Path.Combine(BepInEx.Paths.PluginPath, "subtitle", DefaultFileName);
-        internal static string ActivePath => Path.Combine(BepInEx.Paths.ConfigPath, "Volcano.Subtitle.Layout.json");
-        internal static string TemplateDirectory => Path.Combine(BepInEx.Paths.ConfigPath, "Volcano.Subtitle.Layouts");
+        internal static string ActivePath => Path.Combine(Subtitle.Utils.SubtitleUserFiles.DirectoryPath, Subtitle.Utils.SubtitleUserFiles.LayoutName);
+        internal static string TemplateDirectory => Path.Combine(Subtitle.Utils.SubtitleUserFiles.DirectoryPath, Subtitle.Utils.SubtitleUserFiles.LayoutsName);
 
         internal static string TemplatePath(string name)
         {

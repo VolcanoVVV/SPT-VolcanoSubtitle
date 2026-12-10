@@ -118,7 +118,7 @@ namespace Subtitle.Config
                 if (loadedLegacyPath)
                 {
                     SavePreset(name, GetOrCreateCurrent(DefaultChannel));
-                    Debug.Log("[PhraseFilter] 已迁移过滤状态到全语言共享路径：" + GetPresetPath(name));
+                    Debug.Log("[PhraseFilter] Migrated phrase filters to the shared path: " + GetPresetPath(name));
                 }
                 return true;
             }
@@ -675,7 +675,7 @@ namespace Subtitle.Config
         }
 
         // 游戏内字幕只能读取当前语言的角色台词。若当前语言没有该角色文件，调用方应回退到
-        // 当前语言的 Default_Voice，而不能继续读取 ch/voices，否则会在英文等语言下混入中文字幕。
+        // 当前语言的 Default_Voice，以免混入其他语言的正文。
         internal static string ResolveCurrentLocaleVoiceFile(string voiceKey)
         {
             if (string.IsNullOrWhiteSpace(voiceKey)) return null;
@@ -1047,14 +1047,10 @@ namespace Subtitle.Config
         {
             string language = GetCurrentLanguage();
             if (!string.IsNullOrEmpty(s_cachedLocalesDir) &&
-                string.Equals(s_cachedLocaleLanguage, language, StringComparison.OrdinalIgnoreCase) &&
-                Directory.Exists(s_cachedLocalesDir))
+                string.Equals(s_cachedLocaleLanguage, language, StringComparison.OrdinalIgnoreCase))
                 return s_cachedLocalesDir;
 
-            string root = GetLocalesRootDir();
-            string requested = Path.Combine(root, language);
-            string fallback = Path.Combine(root, I18n.DefaultLanguage);
-            s_cachedLocalesDir = Directory.Exists(requested) ? requested : fallback;
+            s_cachedLocalesDir = Path.Combine(GetLocalesRootDir(), language);
             s_cachedLocaleLanguage = language;
             s_cachedVoicesDir = null;
             s_cachedVoicesDirBase = null;

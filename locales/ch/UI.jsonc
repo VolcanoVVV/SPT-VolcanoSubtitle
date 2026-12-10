@@ -18,6 +18,9 @@
 {
   // —— 界面通用文本（窗口标题/按钮/特殊行/预览面板） ——
   "Common": {
+    "AiRoleVisibility.Group": "AI 角色显示",
+    "AiRoleVisibility.Hint": "选择当前频道显示哪些 AI 的台词。真人玩家及联机队友不受影响。",
+    "Diagnostic.FILTER: AI role disabled": "已过滤：关闭了此类 AI 的台词",
     "Layout.Edit": "编辑选项布局",
     "Layout.TemplateName": "模板文件名",
     "Layout.Import": "导入",
@@ -148,9 +151,9 @@
     "TestDanmaku.Label": "随机测试弹幕",
     "TestDanmaku.Button": "▶ 发送 3 条",
     "TestDanmaku.Tooltip": "随机发送 3 条测试弹幕（任意场景可用）。",
-    "FontBundle.Tooltip": "从 BepInEx\\plugins\\FontReplace\\Font 选择字体资源包（不覆盖则留空）。",
-    "FontBundle.RawTooltip": "支持 TTF、OTF 和 Unity 字体资源包。可从字幕模组的 Fonts 目录或 FontReplace 的 Font 目录读取。",
-    "FontBundle.LegacyTooltip": "此渲染方式需要 Unity 字体资源包。可放入字幕模组的 Fonts 目录或 FontReplace 的 Font 目录。",
+    "FontBundle.Tooltip": "从以下目录读取字体。留空使用默认字体。\n字幕本地：BepInEx\\plugins\\subtitle\\Fonts\nVolcano Font Replacer：BepInEx\\plugins\\FontReplace\\Font\nCustom UI Fonts：其 DLL 同级的 Fonts（通常为 BepInEx\\plugins\\CustomUIFonts\\Fonts），读取 .bundle。\n字幕本地与 Volcano Font Replacer 支持 TTF、OTF 和 Unity 字体包。",
+    "FontBundle.RawTooltip": "从以下目录读取字体。留空使用默认字体。\n字幕本地：BepInEx\\plugins\\subtitle\\Fonts\nVolcano Font Replacer：BepInEx\\plugins\\FontReplace\\Font\nCustom UI Fonts：其 DLL 同级的 Fonts（通常为 BepInEx\\plugins\\CustomUIFonts\\Fonts），读取 .bundle。\n字幕本地与 Volcano Font Replacer 支持 TTF、OTF 和 Unity 字体包。",
+    "FontBundle.LegacyTooltip": "此渲染方式需要 Unity 字体包。\n字幕本地：BepInEx\\plugins\\subtitle\\Fonts\nVolcano Font Replacer：BepInEx\\plugins\\FontReplace\\Font\nCustom UI Fonts：其 DLL 同级的 Fonts（通常为 BepInEx\\plugins\\CustomUIFonts\\Fonts），读取 .bundle。",
     "FontBundle.NoOverride": "(不覆盖)",
     "FontBundle.Empty": "(无字体)",
     "FontList.TitleSuffix": "（优先级从高到低）",
@@ -249,9 +252,11 @@
     "Diagnostic.VoiceGeneral": "声线通用台词：",
     "Diagnostic.Default": "通用台词：",
     "Diagnostic.DefaultGeneral": "通用候选台词：",
-    "Diagnostic.DefaultCh": "中文兜底：",
-    "Diagnostic.DefaultChGeneral": "中文通用兜底：",
     "Debug.ExportReport": "声线：{0}\n已导出：{1}\n跳过：{2}\n失败：{3}\n已取消：{4}\n",
+    "Debug.ExportFailureDetails": "失败明细",
+    "Debug.Error.ExportPreparation": "准备导出失败（{0}）",
+    "Debug.Error.MissingNetId": "无法读取 NetId。",
+    "Debug.Error.ExportMethods": "直接导出={0} | 实时捕获={1}",
     "Bool.Off": "否",
     "Bool.On": "是",
     "Category.Other": "其他",
@@ -305,7 +310,7 @@
     "VoiceRange.BubbleRangeValues": "{0:0.#}–{1:0.#} 米",
     "VoiceRange.BubbleNearValue": "{0:0.#} 米",
     "VoiceRange.Group": "最大语音接收距离",
-    "Bilingual.Group": "双语字幕（WIP）",
+    "Bilingual.Group": "双语字幕",
     "Bilingual.CoverageHint": "角色原声台词资源暂未补齐，随包目前仅部分英语角色支持双语。",
     "VoiceRange.GroupHint": "分别设置字幕、弹幕和 3D 气泡的接收距离。",
     "VoiceRange.ChannelOverride": "{0} · 无视动态听力限制",
@@ -502,9 +507,19 @@
 
   // —— 设置项：键 = cfg 配置键；Name = 显示名（已剥频道前缀），Desc = 悬停说明 ——
   "Settings": {
-    "字幕 双语字幕": { "Name": "双语字幕（WIP） · 普通字幕", "Desc": "有精确原文时，在主字幕下方显示较小的英文或俄文原声。" },
-    "弹幕 双语字幕": { "Name": "双语字幕（WIP） · 弹幕", "Desc": "有精确原文时，在主弹幕下方显示较小的英文或俄文原声。" },
-    "3D气泡 双语字幕": { "Name": "双语字幕（WIP） · 3D 气泡", "Desc": "有精确原文时，在气泡台词下方显示较小的英文或俄文原声。" },
+    "AI 角色显示 Scav": {"Name": "Scav", "Desc": "在此频道显示该类 AI 的台词。"},
+    "AI 角色显示 BossFollower": {"Name": "Boss 小弟", "Desc": "在此频道显示该类 AI 的台词。"},
+    "AI 角色显示 Bosses": {"Name": "Boss", "Desc": "在此频道显示该类 AI 的台词。"},
+    "AI 角色显示 Goons": {"Name": "三狗", "Desc": "在此频道显示该类 AI 的台词。"},
+    "AI 角色显示 Raider": {"Name": "Raider", "Desc": "在此频道显示该类 AI 的台词。"},
+    "AI 角色显示 Rogue": {"Name": "Rogue", "Desc": "在此频道显示该类 AI 的台词。"},
+    "AI 角色显示 Cultist": {"Name": "邪教徒", "Desc": "在此频道显示该类 AI 的台词。"},
+    "AI 角色显示 Zombie": {"Name": "感染者", "Desc": "在此频道显示该类 AI 的台词。"},
+    "AI 角色显示 PmcBear": {"Name": "AI BEAR", "Desc": "在此频道显示该类 AI 的台词。"},
+    "AI 角色显示 PmcUsec": {"Name": "AI USEC", "Desc": "在此频道显示该类 AI 的台词。"},
+    "字幕 双语字幕": { "Name": "双语字幕 · 普通字幕", "Desc": "有精确原文时，在主字幕下方显示较小的英文或俄文原声。" },
+    "弹幕 双语字幕": { "Name": "双语字幕 · 弹幕", "Desc": "有精确原文时，在主弹幕下方显示较小的英文或俄文原声。" },
+    "3D气泡 双语字幕": { "Name": "双语字幕 · 3D 气泡", "Desc": "有精确原文时，在气泡台词下方显示较小的英文或俄文原声。" },
     "瞄准与连射简化": { "Name": "开火/开镜隐藏字幕", "Desc": "本地玩家开镜或持续开火时，按各频道设置隐藏字幕或降低不透明度。" },
     "瞄准简化 字幕": { "Name": "字幕", "Desc": "为普通字幕选择关闭、淡出隐藏或降低不透明度。" },
     "瞄准简化 弹幕": { "Name": "弹幕", "Desc": "为弹幕选择关闭简化、淡出隐藏或降低透明度。" },
@@ -543,7 +558,7 @@
 
     // —— 1. 通用 ——
     "文本样式预设": { "Name": "文本样式预设", "Desc": "从 presets 文件夹读取所有 .jsonc预设文件。点击“应用”后，会将预设中所有包含选项一次性导入本配置。" },
-    "界面 语言": { "Name": "语言", "Desc": "界面与本地化资源使用的语言（locales 下的语言目录名，如 ch）。\n切换后立即重载界面、台词、角色名、广播与主播词表。缺少角色台词时使用当前语言的 Default_Voice；界面、角色名、广播和主播词表缺失时可回退 ch。" },
+    "界面 语言": { "Name": "语言", "Desc": "界面与本地化资源使用的语言（locales 下的语言目录名，如 ch）。\n切换后立即重载界面、台词、角色名、广播与主播词表。缺少角色台词时只使用当前语言的 Default_Voice。广播正文也按所选语言读取。" },
     "字幕启用": { "Name": "字幕启用", "Desc": "是否启用字幕功能。" },
     "弹幕启动": { "Name": "弹幕启动", "Desc": "启用弹幕显示。" },
     "3D气泡启用": { "Name": "3D气泡启用", "Desc": "启用 3D 气泡显示。" },
@@ -552,7 +567,7 @@
     "动态听力 应用状态效果": { "Name": "动态听力 应用状态效果", "Desc": "让实际触发的耳鸣和丧尸感染缩短动态范围。耳机和游戏提供的听力加成始终参与动态计算。" },
     "动态听力 耳鸣最低范围（%）": { "Name": "动态听力 耳鸣最低范围（%）", "Desc": "耳鸣最强时保留的动态距离百分比，随后随耳鸣逐渐恢复。默认 35%，设为 100% 可关闭这项削弱。" },
     "动态听力 感染削弱强度（%）": { "Name": "动态听力 感染削弱强度（%）", "Desc": "缩放游戏当前配置的感染听力减益。默认 100%（游戏减益为 20% 时，累积后保留 80% 的动态距离）。0% 关闭，200% 加倍。" },
-    "主播模式启用": { "Name": "主播模式启用", "Desc": "启用后，字幕/弹幕/3D气泡与地图广播中的脏话会被打码。\n词表文件：locales/<界面语言>/StreamerWords.jsonc，缺失时回退 ch，可自由增删。" },
+    "主播模式启用": { "Name": "主播模式启用", "Desc": "启用后，字幕/弹幕/3D气泡与地图广播中的脏话会被打码。\n词表文件：locales/<界面语言>/StreamerWords.jsonc，缺失时回退 en，可自由增删。" },
     "主播模式 打码样式": { "Name": "打码样式", "Desc": "主播模式的打码样式：\n- Asterisks：等长星号（他妈的 → ***）\n- Blocks：等长方块（他妈的 → ■■■）\n- Grawlix：整词替换为 %&*￥%" },
     "图形化设置界面": { "Name": "图形化设置界面", "Desc": "打开图形化设置界面。所有设置项均在界面内调整，F12 仅保留本按钮与下方热键两个入口。" },
     "设置界面 打开热键": { "Name": "设置界面 打开热键", "Desc": "打开/关闭 图形化设置界面 的热键（默认 F9）。也可点界面右上角“关闭”退出。" },
@@ -619,7 +634,7 @@
     "字幕 丧尸台词间隔（秒）": { "Name": "丧尸台词间隔（秒）", "Desc": "丧尸类台词的最小间隔（秒）。第一条丧尸台词出现后，在此设置时间区间内其它丧尸台词会被忽略。\n0 表示不限制。推荐5-10以上，否则会导致大量的台词刷屏。" },
 
     // —— 2.1 字幕 - 进阶 ——
-    "字幕 字体资源包": { "Name": "字体资源包", "Desc": "从 BepInEx\\plugins\\FontReplace\\Font 选择字体资源包（不覆盖则留空）。" },
+    "字幕 字体资源包": { "Name": "字体资源包", "Desc": "从以下目录读取字体。留空使用默认字体。\n字幕本地：BepInEx\\plugins\\subtitle\\Fonts\nVolcano Font Replacer：BepInEx\\plugins\\FontReplace\\Font\nCustom UI Fonts：其 DLL 同级的 Fonts（通常为 BepInEx\\plugins\\CustomUIFonts\\Fonts），读取 .bundle。\n字幕本地与 Volcano Font Replacer 支持 TTF、OTF 和 Unity 字体包。" },
     "字幕 字体类型": { "Name": "字体类型", "Desc": "字体候选，分号;隔开(需要大写分号)\n支持 game:FontName 走游戏内置字体。\n游戏将优先从左往右依次检测支持的字体类型，最后退回Arial.ttf" },
     "字幕 字体尺寸（px）": { "Name": "字体尺寸（px）", "Desc": "字体尺寸大小（px）" },
     "字幕 字体加粗": { "Name": "字体加粗", "Desc": "字幕字体加粗。" },
@@ -693,7 +708,7 @@
     "弹幕 丧尸台词间隔（秒）": { "Name": "丧尸台词间隔（秒）", "Desc": "丧尸类台词的最小间隔（秒）。第一条丧尸台词出现后，在此设置时间区间内其它丧尸台词会被忽略。\n0 表示不限制。推荐5-10以上，否则会导致大量的台词刷屏。" },
 
     // —— 3.1 弹幕 - 进阶 ——
-    "弹幕 字体资源包": { "Name": "字体资源包", "Desc": "从 BepInEx\\plugins\\FontReplace\\Font 选择字体资源包（不覆盖则留空）。" },
+    "弹幕 字体资源包": { "Name": "字体资源包", "Desc": "从以下目录读取字体。留空使用默认字体。\n字幕本地：BepInEx\\plugins\\subtitle\\Fonts\nVolcano Font Replacer：BepInEx\\plugins\\FontReplace\\Font\nCustom UI Fonts：其 DLL 同级的 Fonts（通常为 BepInEx\\plugins\\CustomUIFonts\\Fonts），读取 .bundle。\n字幕本地与 Volcano Font Replacer 支持 TTF、OTF 和 Unity 字体包。" },
     "弹幕 字体类型": { "Name": "字体类型", "Desc": "字体候选，逗号或分号分隔；支持 game:FontName 走游戏内置字体。\n游戏将优先从左往右依次检测支持的字体类型，最后退回Arial.ttf" },
     "弹幕 字体尺寸": { "Name": "字体尺寸", "Desc": "弹幕字体尺寸大小（px）。" },
     "弹幕 字体加粗": { "Name": "字体加粗", "Desc": "弹幕字体加粗。" },
@@ -728,7 +743,7 @@
     "3D气泡 丧尸台词间隔（秒）": { "Name": "丧尸台词间隔（秒）", "Desc": "丧尸类台词的最小间隔（秒）。第一条丧尸台词出现后，在此设置时间区间内其它丧尸台词会被忽略。\n0 表示不限制。推荐5-10以上，否则会导致大量的台词刷屏。" },
 
     // —— 4.1 3D气泡 - 进阶 ——
-    "3D气泡 字体资源包": { "Name": "字体资源包", "Desc": "从 BepInEx\\plugins\\FontReplace\\Font 选择字体资源包（不覆盖则留空）。" },
+    "3D气泡 字体资源包": { "Name": "字体资源包", "Desc": "从以下目录读取字体。留空使用默认字体。\n字幕本地：BepInEx\\plugins\\subtitle\\Fonts\nVolcano Font Replacer：BepInEx\\plugins\\FontReplace\\Font\nCustom UI Fonts：其 DLL 同级的 Fonts（通常为 BepInEx\\plugins\\CustomUIFonts\\Fonts），读取 .bundle。\n字幕本地与 Volcano Font Replacer 支持 TTF、OTF 和 Unity 字体包。" },
     "3D气泡 字体类型": { "Name": "字体类型", "Desc": "字体候选，分号;隔开(需要大写分号)\n支持 game:FontName 走游戏内置字体。" },
     "3D气泡 字体尺寸（px）": { "Name": "字体尺寸（px）", "Desc": "字体尺寸大小（px）" },
     "3D气泡 优先使用SDF字体": { "Name": "优先使用 SDF 字体", "Desc": "优先使用所选字体资源包内的 TextMeshPro SDF 字体以提高远距离清晰度；没有兼容 SDF 字体时自动回退旧版 Text。" },

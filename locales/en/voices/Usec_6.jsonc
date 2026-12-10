@@ -85,7 +85,7 @@
       "I'm dehydrated."
     ],
     "0": "Damn, I need to drink.",
-    "1": "",
+    "1": "Water.",
     "2": "I need some water."
   },
   "DontKnow": {
@@ -839,7 +839,7 @@
     "General": [
       "Contact!"
     ],
-    "0": "",
+    "0": "Contact.",
     "1": "Contact.",
     "2": "I can see the enemy.",
     "3": "Enemy front.",
@@ -897,7 +897,7 @@
     "0": "Throwing frag!",
     "1": "Frag out.",
     "2": "Fire in the hole.",
-    "3": "",
+    "3": "Thorn Frank!",
     "4": "Frag out!",
     "5": "Grenade out!",
     "6": "Fire in the hole!",
@@ -1161,7 +1161,7 @@
     "General": [
       "Spread out."
     ],
-    "0": "",
+    "0": "Spread.",
     "1": "Spread out.",
     "2": "SPREAD!",
     "3": "Spread the fuck out!",

@@ -230,7 +230,7 @@ namespace Subtitle
         {
             get
             {
-                return Subtitle.Config.PhraseFilterManager.ResolveLocaleFile("LabBroadcast.jsonc");
+                return Subtitle.Config.PhraseFilterManager.ResolveCurrentLocaleFile("LabBroadcast.jsonc");
             }
         }
 

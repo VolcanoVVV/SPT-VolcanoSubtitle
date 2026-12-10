@@ -1,0 +1,170 @@
+{
+  "HandBroken": {
+    "0": "What's with the hand?"
+  },
+  "HurtHeavy": {
+    "0": "a",
+    "1": "uh, uh, uh...",
+    "2": "Ugh.",
+    "3": "Ahh.",
+    "4": "Huh."
+  },
+  "HurtNearDeath": {
+    "0": "Cough, cough, cough.",
+    "1": "Oh.",
+    "2": "HAH!",
+    "3": "Eugh...",
+    "4": "Cough, cough, cough, cough, cough.",
+    "5": "Beautiful fucking me."
+  },
+  "LegBroken": {
+    "0": "Bitch, it hurts!",
+    "1": "What's with the leg?"
+  },
+  "NeedAmmo": {
+    "0": "Are you fucking okay?"
+  },
+  "OnAgony": {
+    "0": "(death rattle)",
+    "1": "(death rattle)",
+    "2": "(death rattle)",
+    "3": "(death rattle)",
+    "4": "(death rattle)"
+  },
+  "OnBeingHurt": {
+    "0": "(groans in pain)",
+    "1": "(groans in pain)",
+    "2": "(groans in pain)",
+    "3": "(groans in pain)",
+    "4": "(groans in pain)",
+    "5": "(groans in pain)",
+    "6": "Fuck!"
+  },
+  "OnBeingHurtDissapoinment": {
+    "0": "Fuck!",
+    "1": "Gah!",
+    "2": "The guys are serious today.",
+    "3": "I finally got a good opponent."
+  },
+  "OnBreath": {
+    "0": "(breathing)",
+    "1": "(breathing)",
+    "2": "(breathing)",
+    "3": "(breathing)"
+  },
+  "OnDeath": {
+    "0": "(death rattle)",
+    "1": "(death rattle)",
+    "2": "(death rattle)",
+    "3": "(death rattle)",
+    "4": "(death rattle)",
+    "5": "(death rattle)"
+  },
+  "OnEnemyConversation": {
+    "0": "Well, hello!",
+    "1": "Welcome!",
+    "2": "Hey, fuck off!",
+    "3": "Oops, come on!",
+    "4": "It's a good day.",
+    "5": "The guests, dears, are here!",
+    "6": "Let's get the fuck out of here!",
+    "7": "What, you're gonna get drunk?"
+  },
+  "OnEnemyDown": {
+    "0": "When's the normal fighter coming to me?",
+    "1": "No, it's a fucking bore.",
+    "2": "Jumped!",
+    "3": "On, bitch!",
+    "4": "Goodbye!",
+    "5": "I love this job.",
+    "6": "Hello?"
+  },
+  "OnEnemyGrenade": {
+    "0": "I'm running, I'm running!",
+    "1": "Oh, shit!"
+  },
+  "OnEnemyShot": {
+    "0": "What's wrong with you?",
+    "1": "What do you think, bobo?"
+  },
+  "OnFight": {
+    "0": "Hmm. Hmm. Hmm.",
+    "1": "Hmm.",
+    "2": "Oh, bitch!",
+    "3": "Hey, last hero!",
+    "4": "I'm so glad to see you.",
+    "5": "Wait, bro, I'm out of shape.",
+    "6": "Come closer!",
+    "7": "Hrmph!",
+    "8": "Gah!",
+    "9": "AHHHHH!",
+    "10": "Huff!",
+    "11": "Oh, that's scary!",
+    "12": "Come on, get ready!",
+    "13": "You're gonna fucking hit me!",
+    "14": "I'm KILLA!",
+    "15": "You're gonna fucking kill me!",
+    "16": "Well, that was beautiful!",
+    "17": "Top top top top top top top top top!",
+    "18": "Who are you gonna lie down?",
+    "19": "It's boring!",
+    "20": "All right, I'll spare you!",
+    "21": "I don't know.",
+    "22": "You've got shit!"
+  },
+  "OnFirstContact": {
+    "0": "Well, hello!",
+    "1": "Welcome!",
+    "2": "Hey, fuck off!",
+    "3": "Oops, come on!"
+  },
+  "OnGoodWork": {
+    "0": "When's the normal fighter coming to me?",
+    "1": "No, it's a fucking bore."
+  },
+  "OnGrenade": {
+    "0": "Here's a present!",
+    "1": "Get the lemon, Banderlock!",
+    "2": "How about that?"
+  },
+  "OnLostVisual": {
+    "0": "Where are you, brother?",
+    "1": "Come on out, I'll find you.",
+    "2": "He's in power."
+  },
+  "OnMutter": {
+    "0": "I love this place.",
+    "1": "Na na na, na na na na, na na na na na, na na na na, na na na na, ba ba.",
+    "2": "What do they all want?",
+    "3": "Bitches are nasty!",
+    "4": "(mutters)",
+    "5": "Maybe we'll get lucky and talk to someone worthy today.",
+    "6": "Okay, okay.",
+    "7": "(mutters)",
+    "8": "(mutters)",
+    "9": "(mutters)"
+  },
+  "OnRepeatedContact": {
+    "0": "The guests, dears, are here!",
+    "1": "Good evening!",
+    "2": "It's a good day.",
+    "3": "Come closer!",
+    "4": "Wait, bro, I'm out of shape.",
+    "5": "Let's get the fuck out of here!",
+    "6": "What, you're gonna get drunk?",
+    "7": "Come on, get ready!"
+  },
+  "OnWeaponReload": {
+    "0": "Are you fucking okay?"
+  },
+  "UnderFire": {
+    "0": "You're gonna fucking hit me!",
+    "1": "I'm KILLA!",
+    "2": "All right, I'll spare you!"
+  },
+  "WeaponBroken": {
+    "0": "Ew, you're a bad guy.",
+    "1": "He shot himself.",
+    "3": "I'm fine!"
+  }
+}

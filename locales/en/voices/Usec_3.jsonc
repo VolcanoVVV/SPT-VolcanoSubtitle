@@ -521,7 +521,7 @@
       "I need a medkit."
     ],
     "0": "I need a med kit.",
-    "1": "",
+    "1": "Damn it!",
     "2": "I need to be patched up.",
     "3": "Do you have any meds?",
     "4": "Oh man, I need a doctor!",
@@ -1052,5 +1052,18 @@
     "0": "Damn it! My gun's gone!",
     "1": "CAN'T FIRE, MY GUN'S FUCKING BROKEN!",
     "2": "IT'S BROKEN! FUCKING SHIT!"
+  },
+  "OnCough": {
+    "0": "(Coughing)",
+    "1": "(Coughing)",
+    "2": "(Coughing)",
+    "3": "(Coughing)",
+    "4": "(Coughing)",
+    "5": "(Coughing)"
+  },
+  "OnTearGasCough": {
+    "0": "(Coughing from tear gas)",
+    "1": "(Coughing from tear gas)",
+    "2": "(Coughing from tear gas)"
   }
 }

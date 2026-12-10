@@ -16,4 +16,4 @@
 
 **安装与验证。** 两种台词表都放在客户端的 `BepInEx/plugins/subtitle/locales/<语言>/` 下（中文 `ch`、英文 `en`、俄文 `ru`）。保存后在 F9 选对应语言、重载本地化资源，再让实际角色发声。诊断里看到 `VOICE` 表示命中声线的精确录音，`CHARACTER` 表示命中角色专属表。[从 F8 导出或手写台词](VOICE_PACK_TUTORIAL.md) · [诊断与回退](DIAGNOSTICS.md)
 
-**C# 与联机。** 插件 GUID 为 `Volcano.Subtitle`，引用目标构建的 `Subtitle.dll`。语音表可以供三个频道使用。Fika 中，接收端需要安装相应资源。脚本对白须在每个需要显示的客户端调用，显式角色绑定也须在各接收端注册。
+**C# 与联机。** 插件 GUID 为 `com.volcano.subtitle`，引用目标构建的 `Subtitle.dll`。语音表可以供三个频道使用。Fika 中，接收端需要安装相应资源。脚本对白须在每个需要显示的客户端调用，显式角色绑定也须在各接收端注册。

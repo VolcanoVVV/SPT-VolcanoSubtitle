@@ -440,7 +440,7 @@
     "6": "Heads up!",
     "7": "STAY SHARP, GUYS!",
     "8": "EYES OPEN!",
-    "9": "",
+    "9": "ATTENTION!",
     "10": "Stay sharp!",
     "11": "Easy, guys."
   },
@@ -779,8 +779,8 @@
     "23": "YOU'RE GOING DOWN FOR ALL THIS SHIT!",
     "24": "WHAT'S THE MATTER, YOU SCARED?!",
     "25": "Ha ha ha ha ha! Ha ha ha ha ha ha ha ha ha!",
-    "26": "",
-    "27": "",
+    "26": "(yells)",
+    "27": "(yells)",
     "28": "Damn, Ivans!",
     "29": "ASSHOLE!",
     "30": "PIECE OF SHIT!",
@@ -1139,5 +1139,17 @@
     "0": "WHIP'S BROKEN!",
     "1": "Dammit, my weapon's gone!",
     "2": "Damn it! My web's gone."
+  },
+  "OnCough": {
+    "0": "(Coughing)",
+    "1": "(Coughing)",
+    "2": "(Coughing)",
+    "3": "(Coughing)",
+    "4": "(Coughing)"
+  },
+  "OnTearGasCough": {
+    "0": "(Coughing from tear gas)",
+    "1": "(Coughing from tear gas)",
+    "2": "(Coughing from tear gas)"
   }
 }

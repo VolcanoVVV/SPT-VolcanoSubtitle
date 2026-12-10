@@ -806,7 +806,7 @@
     "3": "Damn Ivans!",
     "4": "Son of a...",
     "5": "Piece of shit.",
-    "6": "",
+    "6": "You motherf—",
     "7": "Goddamn Ruskies!",
     "8": "Hey, Russian, just drop dead.",
     "9": "Yeah, yeah, keep saying that!",
@@ -1237,5 +1237,18 @@
     "1": "DAMMIT! MY WHIP IS GONE!",
     "2": "Can't fire! My whip is fucking dead!",
     "3": "It's broken! Fucking shit!"
+  },
+  "OnCough": {
+    "0": "(Coughing)",
+    "1": "(Coughing)",
+    "2": "(Coughing)",
+    "3": "(Coughing)",
+    "4": "(Coughing)",
+    "5": "(Coughing)"
+  },
+  "OnTearGasCough": {
+    "0": "(Coughing from tear gas)",
+    "1": "(Coughing from tear gas)",
+    "2": "(Coughing from tear gas)"
   }
 }
