@@ -2,16 +2,42 @@
 
 [简体中文](DIAGNOSTICS.md) · **English**
 
-Enable developer tools or live voice event logging to keep the last 200 events. Open the diagnostics panel in F9 to check the selected resource and the status of each channel.
+## Event report
+
+Enable developer tools or the live voice-event log to retain the latest 200 voice events in memory. Open the diagnostics panel from F9 to view or copy the report. The panel is available with detailed console logging turned off.
 
 | Status | Meaning |
 | --- | --- |
-| `ACCEPTED` | The subtitle or bubble was created. Priority and scene changes can still remove it. |
-| `QUEUED` | A scrolling comment is waiting for a lane. |
-| `FILTER` | A channel, distance check, phrase filter, cooldown, or deduplication blocked it. |
-| `DROP` | The view, speaker, anchor, queue, or capacity could not accept it. |
-| `ERROR` | The attempt threw an exception. Check the client log. |
+| `ACCEPTED` | A subtitle line or 3D bubble was created. A higher-priority line or scene cleanup may still remove it. |
+| `QUEUED` | A scrolling caption is waiting for a lane. It may not have appeared on screen yet. |
+| `FILTER` | A disabled channel, distance limit, phrase rule, infected-speaker setting or cooldown, or voice deduplication filtered the event. |
+| `DROP` | The channel could not accept the event because of manager readiness, subtitle capacity or priority, the scrolling-caption layer, speaker availability, or a 3D anchor or count limit. |
+| `ERROR` | The channel threw an exception while handling the event. Check the log. The remaining channels still try to handle it. |
 
-A character override is reported as `CHARACTER: modId/characterId / VoiceKey / Trigger / #NetId`, or ends with `General`. To verify one, enable **Play as Bot** in F8 during a raid, select the target actor, and choose its trigger and clip ID. The plain F8 audition view browses voices by bank. Use F9 to reload localization resources after editing a text file.
+The report shows the matched resource, the number of subtitle lines, queued scrolling captions and 3D speakers, and how many log messages were suppressed by rate limits. The log suppression count accumulates for the current game process and survives clearing the event list. Resource entries preserve the original voice key, trigger, NetId, and filename.
 
-Common debug logs are rate-limited. The event panel provides recent results even when detailed console output is disabled. When reporting an issue, include the SPT, subtitle, and Fika versions, the locale and host/peer role, how to reproduce the problem, the event report, and relevant lines from `BepInEx/LogOutput.log`. Review copied logs for player names and local paths before sharing.
+A third-party character override appears as `CHARACTER: modId/characterId / VoiceKey / Trigger / #NetId`, or ends in `General`. Use **Play through Bot** in a raid to test both the custom character and a stock character that uses the same voice bank. The regular F8 audition view plays clips by voice bank. [Character dialogue guide](CHARACTER_DIALOGUE.en.md)
+
+The resource checker scans when you open its tab, select **Resource check** again, or change or reload the language. Voice events use the cached resources. A successful parse confirms that the files can be read. Check coverage and accuracy against the audio separately.
+
+## Logging controls
+
+- The live voice-event log, detailed scrolling-caption log, and broadcast debug log are off by default. Each has its own setting.
+- With the live voice-event log enabled, event metadata logs at most about once every 0.2 seconds per category. Channel delivery summaries log at most once every 0.5 seconds, and distance-filter messages at most once every 2 seconds.
+- Scrolling-caption details and deduplication both log at most about once per second per category. Broadcast details log at most about once every 0.5 seconds per category.
+- Missing-line warnings appear at most once every 30 seconds. Common playback and font errors appear at most once every 10 seconds per category. Each category is rate-limited independently, and its first message is logged immediately.
+- Voice export keeps an end-of-run summary in the console and rate-limits per-clip messages. `VoiceExportReport.txt` in the export folder lists each failure with its trigger, NetId, and reason. Unknown fields appear as `?`. If the report cannot be written, the full details go to the log.
+
+Use the console log to investigate errors and the diagnostics panel to review recent event outcomes. Technical log prefixes, object names, and stack traces keep their original text. UI labels and report explanations follow the selected language.
+
+The log is usually at `BepInEx/LogOutput.log` in your game folder. When reporting a problem, include your SPT, Volcano Subtitle, and Fika versions, whether you played solo or as host or peer, the steps to reproduce it, the selected language, the diagnostics report, and log lines around the relevant error. Review the report for player names and local paths before sharing.
+
+## Play through Bot
+
+Enable **Developer mode** in F9, then turn on **Enable developer tools** under **Testing / Debug**. In a raid, open **Voice browser and export** with F8 and select **Play through Bot** at the bottom. The left pane lists loaded, living bots with voice components. It shows each bot's name, role, and distance at the last refresh. Use **Refresh** to update the list.
+
+Select a bot, expand a trigger on the right, and click a NetId. The game plays the clip from that bot's own voice bank through `PlayDirect`. **Replay last line** plays the same clip again on the same bot. The game applies its normal audio rules, and subtitles still use distance checks, channel filters, and deduplication. The bottom panel shows the result for each of the three channels and any shake, glitch, or blur rules applied to the on-screen subtitle. An accepted subtitle event can still come from a source you cannot hear from your current position.
+
+The playback window opens on the left by default. Use the opacity buttons at the top, drag the title to move the window, or drag the lower-right corner to resize it. Bot playback and the regular audition view remember their positions and sizes separately for the current session. In click mode the mouse controls the panel, and gameplay input such as movement, looking, and firing is paused. Select **Observe raid** to resume normal controls while keeping your bot and line selected. Press the debug hotkey, F8 by default, to return to click mode.
+
+With **Developer mode** enabled, **Testing / Debug** offers **Hold Alt to show the cursor**, which is off by default. It works in the voice browser, subtitle settings, phrase filter, and diagnostics window. Hold either Alt key to interact with the open window, then release it to return input to the game.
