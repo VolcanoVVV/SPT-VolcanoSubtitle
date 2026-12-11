@@ -30,7 +30,7 @@ dotnet build IL2CPP/Subtitle.IL2CPP.csproj -c Release
 
 Pass `"-p:SptGamePath=D:\Games\SPT 5.0"` to use another install. The project needs SPTushonka Reflection and managed Newtonsoft.Json 13.x. The build defaults to `BepInEx/plugins/Newtonsoft.Json.dll`, and `ManagedJsonPath` can specify another compatible DLL. The loader also needs a compatible managed assembly at runtime. The same filename under `BepInEx/interop` refers to the game interop assembly.
 
-Merge the generated package's `BepInEx` into the matching test game, preserving personal resources and settings. See the [2.2.1 release notes](docs/RELEASE_NOTES_2.2.1.md) for the tested scope.
+Merge the generated package's `BepInEx` into the matching test game, preserving personal resources and settings. See the [2.2.1 release notes](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/tag/2.2.1) for the tested scope.
 
 ## Automated regression
 

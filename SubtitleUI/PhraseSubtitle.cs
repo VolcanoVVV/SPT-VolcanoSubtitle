@@ -27,13 +27,6 @@ namespace SubtitleSystem
             EnsureLoaded(DefaultVoice);
         }
 
-        internal static string GetExactLineForEditor(string voiceKey, string trigger, string netId)
-        {
-            string voice = NormalizeVoice(voiceKey);
-            EnsureLoaded(voice);
-            return TryGetLines(voice, trigger, netId, out var lines) ? lines[0] : null;
-        }
-
         public static void InvalidateCache()
         {
             _cache.Clear();
@@ -57,6 +50,37 @@ namespace SubtitleSystem
             string voiceKey, string phrase, string netId, bool subtitleEnabled, bool danmakuEnabled, bool bubbleEnabled,
             CharacterDialogue character = null)
         {
+            return ResolveEvent(voiceKey, phrase, netId, subtitleEnabled, danmakuEnabled, bubbleEnabled, character, out _);
+        }
+
+        internal struct RecentLine
+        {
+            internal string Language, Voice, Trigger, Id, Text, Speaker;
+        }
+
+        private static readonly List<RecentLine> Recent = new List<RecentLine>();
+        internal static RecentLine[] RecentLines() => Recent.ToArray();
+
+        internal static void Remember(RecentLine line)
+        {
+            if (string.IsNullOrEmpty(line.Text) || string.IsNullOrEmpty(line.Id)) return;
+            for (int i = 0; i < Recent.Count; i++)
+            {
+                var other = Recent[i];
+                if (line.Language != other.Language || line.Voice != other.Voice || line.Trigger != other.Trigger ||
+                    line.Id != other.Id || line.Text != other.Text) continue;
+                Recent.RemoveAt(i);
+                break;
+            }
+            Recent.Insert(0, line);
+            if (Recent.Count > 120) Recent.RemoveAt(120);
+        }
+
+        internal static (string Subtitle, string Danmaku, string World3D) ResolveEvent(
+            string voiceKey, string phrase, string netId, bool subtitleEnabled, bool danmakuEnabled, bool bubbleEnabled,
+            CharacterDialogue character, out RecentLine recent)
+        {
+            recent = default;
             if (string.IsNullOrWhiteSpace(phrase))
             {
                 string unknown = I18n.Text("Phrase.UnknownVoice", "(未知语音)");
@@ -76,6 +100,14 @@ namespace SubtitleSystem
             var best = sub <= dm ? sub : dm;
             if (bubble < best) best = bubble;
             string text = RenderLine(best, best == sub ? subLines : best == dm ? dmLines : bubbleLines, voice, phrase, netId);
+            // Only the voice and default stores are writable in the line editor.
+            if (best >= LineSource.VoiceExact && best <= LineSource.DefaultGeneral)
+                recent = new RecentLine {
+                    Language = I18n.CurrentLanguage ?? I18n.DefaultLanguage, Speaker = voiceKey,
+                    Voice = best >= LineSource.DefaultExact ? DefaultVoice : voiceKey?.Trim() ?? DefaultVoice,
+                    Trigger = phrase, Id = best == LineSource.DefaultGeneral || best == LineSource.VoiceGeneral ? "General" : netId,
+                    Text = text
+                };
             return (sub == best ? text : null, dm == best ? text : null, bubble == best ? text : null);
         }
 
@@ -110,7 +142,7 @@ namespace SubtitleSystem
         {
             lines = null;
             if (string.IsNullOrEmpty(key)) return false;
-            string edited = CurrentDialogueStore?.Get(voice, trigger, key);
+            string edited = EditedText(I18n.CurrentLanguage ?? I18n.DefaultLanguage, voice, trigger, key);
             if (edited != null)
             {
                 lines = new List<string> { SafeCustomDialogue(edited) };
@@ -151,7 +183,7 @@ namespace SubtitleSystem
             {
                 string keyVoice = source <= LineSource.VoiceGeneral ? voice : DefaultVoice;
                 string keyId = source == LineSource.VoiceGeneral || source == LineSource.DefaultGeneral ? "General" : n;
-                if (CurrentDialogueStore?.Get(keyVoice, p, keyId) != null)
+                if (EditedText(I18n.CurrentLanguage ?? I18n.DefaultLanguage, keyVoice, p, keyId) != null)
                     return "CUSTOM: " + (I18n.CurrentLanguage ?? I18n.DefaultLanguage) + " / " + keyVoice + " / " + p + " / #" + keyId;
             }
             switch (source)
@@ -196,8 +228,8 @@ namespace SubtitleSystem
             }
         }
 
-        private static CustomDialogueStore CurrentDialogueStore =>
-            GetDialogueStore(I18n.CurrentLanguage ?? I18n.DefaultLanguage);
+        private static string EditedText(string language, string voice, string trigger, string id) =>
+            GetDialogueStore(language)?.Get(voice, trigger, id) ?? SubtitleEffectRules.SharedText(language, voice, trigger, id);
 
         private static string NormalizeEditorLanguage(string language)
         {
@@ -249,6 +281,7 @@ namespace SubtitleSystem
                 foreach (var file in EnumerateEditorVoiceFiles(dir)) keys.Add(Path.GetFileNameWithoutExtension(file));
             var store = GetDialogueStore(language);
             if (store != null) keys.UnionWith(store.VoiceKeys());
+            foreach (var line in SubtitleEffectRules.SharedLines(language)) keys.Add((string)line["voiceKey"]);
             return SortEditorVoices(keys);
         }
 
@@ -267,6 +300,13 @@ namespace SubtitleSystem
             foreach (var trigger in GetEditorTable(language, voice))
                 index.Add(trigger.Key, new List<string>(trigger.Value.Keys));
             GetDialogueStore(language)?.AddKeys(voice, index);
+            foreach (var line in SubtitleEffectRules.SharedLines(language))
+            {
+                if (!string.Equals((string)line["voiceKey"], voice, StringComparison.OrdinalIgnoreCase)) continue;
+                string trigger = (string)line["trigger"], id = (string)line["netId"];
+                if (!index.TryGetValue(trigger, out var ids)) index[trigger] = ids = new List<string>();
+                if (!ids.Exists(key => string.Equals(key, id, StringComparison.OrdinalIgnoreCase))) ids.Add(id);
+            }
             return index;
         }
 
@@ -275,11 +315,37 @@ namespace SubtitleSystem
             List<string> lines = null;
             if (GetEditorTable(language, voice).TryGetValue(trigger, out var ids))
                 ids.TryGetValue(netId, out lines);
-            return (lines, GetDialogueStore(language)?.Get(voice, trigger, netId));
+            return (lines, EditedText(language, voice, trigger, netId));
         }
 
-        internal static bool SaveEditorText(string language, string voice, string trigger, string netId, string text) =>
-            GetDialogueStore(language)?.TrySave(voice, trigger, netId, text) == true;
+        internal static IEnumerable<JObject> ExportEditedLines()
+        {
+            var languages = new HashSet<string>(GetEditorLanguages(), StringComparer.OrdinalIgnoreCase);
+            if (Directory.Exists(SubtitleUserFiles.DialogueDirectory))
+                foreach (var path in Directory.GetFiles(SubtitleUserFiles.DialogueDirectory, "Volcano.Subtitle.Dialogue.*.json"))
+                {
+                    string name = Path.GetFileNameWithoutExtension(path);
+                    string code = NormalizeEditorLanguage(name.Substring("Volcano.Subtitle.Dialogue.".Length));
+                    if (code != null) languages.Add(code);
+                }
+            foreach (var language in languages)
+                foreach (var line in GetDialogueStore(language).Export(language)) yield return line;
+        }
+
+        internal static bool SaveEditorText(string language, string voice, string trigger, string netId, string text)
+        {
+            try
+            {
+                if (GetDialogueStore(language)?.TrySave(voice, trigger, netId, text) != true) return false;
+                if (text == null) SubtitleEffectRules.RemoveSharedText(language, voice, trigger, netId);
+                return true;
+            }
+            catch (Exception error)
+            {
+                Subtitle.Plugin.Log?.LogWarning("[Subtitle] Could not save dialogue: " + error.Message);
+                return false;
+            }
+        }
 
         private static string GetEditorLocaleDirectory(string language)
         {

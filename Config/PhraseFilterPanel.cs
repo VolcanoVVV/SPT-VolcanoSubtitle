@@ -5,7 +5,9 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using EFT;
 using Subtitle.Utils;
+using Shell = Subtitle.SettingsUI.SettingsWindow;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -18,22 +20,25 @@ namespace Subtitle.Config
         public PhraseFilterPanel(System.IntPtr pointer) : base(pointer) { }
 #endif
         private static PhraseFilterPanel s_instance;
+        private Action _returnToDialogue;
 
         private Canvas _canvas;
         private CanvasScaler _canvasScaler;
         private GameObject _panelBg;
         private CanvasGroup _panelCanvasGroup;
         private RectTransform _root;
-        private RectTransform _windowRt;
 
         private Image _channelAccent;
         private Image _rightHeaderBg;
-        private Text _currentChannelText;
         private Text _editScopeLabel;
         private Text _voiceHeaderText;
         private Text _rightHeaderText;
         private Text _statusText;
-        private InputField _voiceSearch;
+        private InputField _voiceSearch, _eventSearch;
+        private Text _eventHint;
+        private float _filterAt = -1;
+        private string EventQuery => _eventSearch == null ? "" : _eventSearch.text.Trim();
+        private static string Ui(string key) => I18n.Text("Player." + key, key);
 
         private ScrollRect _voiceScroll;
         private RectTransform _voiceContent;
@@ -71,8 +76,6 @@ namespace Subtitle.Config
 
         // 选择状态
         private string _currentVoiceKey;
-        private readonly Dictionary<string, string> _selectedVoiceByChannel =
-            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, Vector2> _voiceScrollPositions =
             new Dictionary<string, Vector2>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, Vector2> _lineScrollPositions =
@@ -103,9 +106,9 @@ namespace Subtitle.Config
         private const float AutoRefreshInterval = 1f;
 
         // 与新版设置窗口共用的中性底色；频道只使用局部强调色，不改变整窗背景。
-        private static readonly Color WindowBg = UiWidgets.DialogueWindow;
-        private static readonly Color PanelBg = UiWidgets.DialoguePanel;
-        private static readonly Color HeaderBg = UiWidgets.DialogueHeader;
+        private static readonly Color WindowBg = Shell.ShellBase;
+        private static readonly Color PanelBg = Shell.ShellPanel;
+        private static readonly Color HeaderBg = Shell.ShellHeader;
         private static readonly Color ButtonNormal = UiWidgets.DialogueButton;
         private static readonly Color VoiceRowNormal = UiWidgets.DialogueRow;
         private static readonly Color VoiceRowDisabled = new Color(0.145f, 0.145f, 0.145f, 1f);
@@ -115,7 +118,6 @@ namespace Subtitle.Config
         private static readonly Color DanmakuAccent = new Color(0.82f, 0.59f, 0.24f, 1f);
         private static readonly Color World3DAccent = new Color(0.30f, 0.66f, 0.48f, 1f);
 
-        private static readonly Vector2 MinWindowSize = new Vector2(1000f, 600f);
         private const float ConfirmWindowSec = 3f;
         private const float TooltipMaxWidth = 420f;
         private static readonly Vector2 TooltipOffset = new Vector2(14f, -14f);
@@ -123,7 +125,9 @@ namespace Subtitle.Config
         internal static bool IsOpen =>
             s_instance != null && s_instance._panelBg != null && s_instance._panelBg.activeInHierarchy;
 
-        public static void ToggleVisible()
+        internal static bool HasPendingChanges => s_instance != null && s_instance._dirtyChannels.Count > 0;
+
+        internal static void OpenForDialogue(string voiceKey, string eventName, Action onReturn)
         {
             if (s_instance == null)
             {
@@ -131,7 +135,23 @@ namespace Subtitle.Config
                 DontDestroyOnLoad(go);
                 s_instance = go.AddComponent<PhraseFilterPanel>();
             }
-            s_instance.Toggle();
+            s_instance._currentVoiceKey = voiceKey;
+            s_instance._returnToDialogue = onReturn;
+            if (!IsOpen) s_instance.Show(eventName);
+        }
+
+        internal static void CloseForDialogue()
+        {
+            if (s_instance == null || s_instance._returnToDialogue == null) return;
+            s_instance._returnToDialogue = null;
+            s_instance.Hide();
+        }
+
+        internal static bool TryReturnToDialogue()
+        {
+            if (!IsOpen || s_instance._returnToDialogue == null) return false;
+            s_instance.ReturnToDialogue();
+            return true;
         }
 
         public static void ApplyOpacity()
@@ -161,40 +181,38 @@ namespace Subtitle.Config
             StopAutoRefresh();
         }
 
-        private void Toggle()
+        private void Show(string eventName)
         {
             if (_panelBg == null) return;
-            bool next = !_panelBg.activeSelf;
-            _panelBg.SetActive(next);
-            if (next)
-            {
-                // 进来先刷新一次；保持当前选择（如果之前选过）
-                RefreshVoiceList(true);
+            _panelBg.SetActive(true);
+            _filterAt = -1;
+            _eventSearch.SetTextWithoutNotify(eventName ?? "");
+            if (!string.IsNullOrEmpty(eventName) && !string.IsNullOrEmpty(_currentVoiceKey))
+                _triggerExpanded[PhraseFilterManager.CurrentChannel + "|" + _currentVoiceKey + "|" + eventName] = true;
+            _voiceSearch.SetTextWithoutNotify("");
+            _voiceListFilter = VoiceListFilter.All;
+            _editAllChannels = false;
+            UpdateChannelButtonsVisual(PhraseFilterManager.CurrentChannel);
+            RefreshVoiceList(true);
+            RefreshLinesForVoice(_currentVoiceKey, true);
+            StartAutoRefresh();
+        }
 
-                // 如果有已选声线，右侧也保持
-                if (!string.IsNullOrEmpty(_currentVoiceKey))
-                {
-                    SetVoiceSelectionVisual(_currentVoiceKey);
-                    RefreshLinesForVoice(_currentVoiceKey);
-                    UpdateTitle();
-                }
-                else
-                {
-                    UpdateTitle();
-                }
-
-                StartAutoRefresh();
-            }
-            else
+        private void ReturnToDialogue()
+        {
+            if (HasPendingChanges)
             {
-                CloseEffectEditor();
-                StopAutoRefresh();
+                SetTemporaryStatus(I18n.Text("DialogueManager.BatchUnsaved", "请先保存批量规则，或点击刷新以放弃修改。"), 4f);
+                return;
             }
+            var callback = _returnToDialogue;
+            _returnToDialogue = null;
+            Hide();
+            callback?.Invoke();
         }
 
         private void Hide()
         {
-            CloseEffectEditor();
             SaveCurrentScrollPositions(PhraseFilterManager.CurrentChannel, _currentVoiceKey);
             if (_panelBg != null) _panelBg.SetActive(false);
             StopAutoRefresh();
@@ -223,11 +241,8 @@ namespace Subtitle.Config
                     // 资源没加载到时反复刷
                     RefreshVoiceList(true);
                     if (!string.IsNullOrEmpty(_currentVoiceKey))
-                    {
                         SetVoiceSelectionVisual(_currentVoiceKey);
-                        RefreshLinesForVoice(_currentVoiceKey);
-                        UpdateTitle();
-                    }
+                    RefreshLinesForVoice(_currentVoiceKey);
                 }
                 else
                 {
@@ -251,7 +266,7 @@ namespace Subtitle.Config
             _canvasScaler = goCanvas.AddComponent<CanvasScaler>();
             _canvasScaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             _canvasScaler.referenceResolution = new Vector2(1920f, 1080f);
-            _canvasScaler.matchWidthOrHeight = 0.5f;
+            _canvasScaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
             goCanvas.AddComponent<GraphicRaycaster>();
 
             _panelBg = new GameObject("PanelBg");
@@ -268,88 +283,89 @@ namespace Subtitle.Config
             var panel = new GameObject("Panel");
             panel.transform.SetParent(_panelBg.transform, false);
             _root = panel.AddComponent<RectTransform>();
-            _root.anchorMin = new Vector2(0.5f, 0.5f);
-            _root.anchorMax = new Vector2(0.5f, 0.5f);
-            _root.pivot = new Vector2(0.5f, 0.5f);
-            _root.sizeDelta = new Vector2(1480f, 820f);
-            _root.anchoredPosition = Vector2.zero;
-            _windowRt = _root;
+            _root.anchorMin = Vector2.zero;
+            _root.anchorMax = Vector2.one;
+            _root.offsetMin = _root.offsetMax = Vector2.zero;
             var imgPanel = panel.AddComponent<Image>();
             imgPanel.color = WindowBg;
 
             // ---------- 标题栏 ----------
             var top = UiWidgets.CreateRect(panel.transform, "TitleBar",
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -40f), Vector2.zero);
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -88f), Vector2.zero);
             var topImg = top.gameObject.AddComponent<Image>();
-            topImg.color = HeaderBg;
+            topImg.color = PanelBg;
+            Shell.DrawIcon(top, "brand", 51, 62, Color.white);
+            Shell.Panel(top, "Rule", Vector2.zero, Vector2.right, Vector2.zero, new Vector2(0, 1), Shell.Rule);
 
-            _title = UiWidgets.CreateText(top, "Title", I18n.Text("PhraseFilter.Title", "台词过滤面板"), 18,
-                TextAnchor.MiddleLeft, new Vector2(12f, 0f), new Vector2(-300f, 0f));
+            _title = UiWidgets.CreateText(top, "Title", I18n.Text("PhraseFilter.Title", "显示规则 · 批量过滤"), 24,
+                TextAnchor.MiddleLeft, new Vector2(88, 0), new Vector2(-402, 0));
+            _title.color = Shell.Gold;
+            Shell.Fit(_title,24);
             var titleRT = _title.rectTransform;
             titleRT.anchorMin = new Vector2(0f, 0f);
             titleRT.anchorMax = new Vector2(1f, 1f);
 
-            _btnApply = CreateRightAnchoredButton(top, "Save", I18n.Text("PhraseFilter.Save", "保存"), -280f, -190f, ButtonNormal, 13);
-            _btnRefresh = CreateRightAnchoredButton(top, "Refresh", I18n.Text("PhraseFilter.Refresh", "刷新"), -184f, -92f, ButtonNormal, 13);
-            _btnClose = CreateRightAnchoredButton(top, "Close", I18n.Text("Close", "关闭"), -86f, -8f, ButtonNormal, 13);
-            _applyLabel = _btnApply.GetComponentInChildren<Text>(true);
-            _refreshLabel = _btnRefresh.GetComponentInChildren<Text>(true);
+            _btnApply = Shell.ActionButton(top, "Apply", I18n.Text("PhraseFilter.Save", "保存"), -382, -253, out _applyLabel);
+            _btnRefresh = Shell.ActionButton(top, "Refresh", I18n.Text("PhraseFilter.Refresh", "刷新"), -243, -132, out _refreshLabel);
+            _btnClose = Shell.ActionButton(top, "Close", I18n.Text("DialogueManager.Back", "返回"), -122, -18, out _);
 
             _btnApply.onClick.AddManagedListener(ApplyAndSave);
             _btnRefresh.onClick.AddManagedListener(OnClickRefresh);
-            _btnClose.onClick.AddManagedListener(Hide);
-            AttachWindowDrag(top.gameObject);
+            _btnClose.onClick.AddManagedListener(ReturnToDialogue);
 
-            var accentRt = UiWidgets.CreateRect(panel.transform, "ChannelAccent",
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -43f), new Vector2(0f, -40f));
-            _channelAccent = accentRt.gameObject.AddComponent<Image>();
-
-            // ---------- 频道工具栏 ----------
-            var toolbar = UiWidgets.CreateRect(panel.transform, "ChannelToolbar",
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(8f, -89f), new Vector2(-8f, -47f));
-            var toolbarImg = toolbar.gameObject.AddComponent<Image>();
-            toolbarImg.color = PanelBg;
-
-            _currentChannelText = UiWidgets.CreateText(toolbar, "CurrentChannel", "", 14, TextAnchor.MiddleLeft,
-                new Vector2(12f, 0f), new Vector2(-900f, 0f));
-            var currentChannelRt = _currentChannelText.rectTransform;
-            currentChannelRt.anchorMin = new Vector2(0f, 0f);
-            currentChannelRt.anchorMax = new Vector2(0f, 1f);
-            currentChannelRt.offsetMin = new Vector2(12f, 0f);
-            currentChannelRt.offsetMax = new Vector2(160f, 0f);
-
-            _btnChSubtitle = CreateFixedButton(toolbar, "ChSubtitle", GetChannelDisplayName("Subtitle"), 170f, 294f, ButtonNormal, 13);
-            _btnChDanmaku = CreateFixedButton(toolbar, "ChDanmaku", GetChannelDisplayName("Danmaku"), 298f, 422f, ButtonNormal, 13);
-            _btnChWorld3D = CreateFixedButton(toolbar, "ChWorld3D", GetChannelDisplayName("World3D"), 426f, 566f, ButtonNormal, 13);
+            var toolbar = Shell.Panel(panel.transform, "Subnav", Vector2.up, Vector2.one,
+                new Vector2(0, -159), new Vector2(0, -88), PanelBg);
+            var tabs = UiWidgets.CreateRect(toolbar, "ChannelTabs", Vector2.zero, Vector2.one,
+                new Vector2(22, 9), new Vector2(-565, -9));
+            Button ChannelTab(string id, string icon, int index)
+            {
+                var button = UiWidgets.CreateButton(tabs, id, GetChannelDisplayName(id), new Vector2(index / 3f, 0),
+                    new Vector2((index + 1) / 3f, 1), PanelBg, 20, false);
+                var rect = (RectTransform)button.transform;
+                rect.offsetMin = new Vector2(2, 0);
+                rect.offsetMax = new Vector2(-2, 0);
+                Shell.DecorateTab(button, icon);
+                return button;
+            }
+            _btnChSubtitle = ChannelTab("Subtitle", "font", 0);
+            _btnChDanmaku = ChannelTab("Danmaku", "format", 1);
+            _btnChWorld3D = ChannelTab("World3D", "bubble-", 2);
+            _channelAccent = Shell.Panel(toolbar, "Rule", Vector2.zero, Vector2.right, Vector2.zero, new Vector2(0,1), Shell.Rule)
+                .GetComponent<Image>();
 
             _btnChSubtitle.onClick.AddManagedListener(delegate { OnClickChannel("Subtitle"); });
             _btnChDanmaku.onClick.AddManagedListener(delegate { OnClickChannel("Danmaku"); });
             _btnChWorld3D.onClick.AddManagedListener(delegate { OnClickChannel("World3D"); });
 
-            _editScopeLabel = UiWidgets.CreateText(toolbar, "EditScopeLabel", I18n.Text("PhraseFilter.EditScope", "编辑范围："), 13, TextAnchor.MiddleLeft,
+            var scopeTools = UiWidgets.CreateRect(toolbar, "Scope", Vector2.right, Vector2.one,
+                new Vector2(-533, 12), new Vector2(-18,-12));
+            _editScopeLabel = UiWidgets.CreateText(scopeTools, "EditScopeLabel", I18n.Text("PhraseFilter.EditScope", "编辑范围："), 13, TextAnchor.MiddleLeft,
                 Vector2.zero, Vector2.zero);
             var scopeLabelRt = _editScopeLabel.rectTransform;
             scopeLabelRt.anchorMin = new Vector2(0f, 0f);
             scopeLabelRt.anchorMax = new Vector2(0f, 1f);
-            scopeLabelRt.offsetMin = new Vector2(602f, 0f);
-            scopeLabelRt.offsetMax = new Vector2(680f, 0f);
-            _btnScopeCurrent = CreateFixedButton(toolbar, "ScopeCurrent", I18n.Text("PhraseFilter.ScopeCurrent", "当前类型"), 684f, 800f, ButtonNormal, 12);
-            _btnScopeAll = CreateFixedButton(toolbar, "ScopeAll", I18n.Text("PhraseFilter.ScopeAll", "三种类型"), 804f, 924f, ButtonNormal, 12);
+            scopeLabelRt.offsetMin = new Vector2(4, 0);
+            scopeLabelRt.offsetMax = new Vector2(150, 0);
+            _btnScopeCurrent = CreateFixedButton(scopeTools, "ScopeCurrent", I18n.Text("PhraseFilter.ScopeCurrent", "当前类型"), 154f, 315f, ButtonNormal, 12);
+            _btnScopeAll = CreateFixedButton(scopeTools, "ScopeAll", I18n.Text("PhraseFilter.ScopeAll", "三种类型"), 325f, 509f, ButtonNormal, 12);
             _btnScopeCurrent.onClick.AddManagedListener(delegate { SetEditScope(false); });
             _btnScopeAll.onClick.AddManagedListener(delegate { SetEditScope(true); });
 
             // ---------- 状态栏 ----------
             var bottom = UiWidgets.CreateRect(panel.transform, "StatusBar",
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(8f, 8f), new Vector2(-8f, 40f));
+                new Vector2(0f, 0f), new Vector2(1f, 0f), Vector2.zero, new Vector2(0,59));
             var bottomImg = bottom.gameObject.AddComponent<Image>();
-            bottomImg.color = HeaderBg;
-            _statusText = UiWidgets.CreateText(bottom, "Status", "", 12, TextAnchor.MiddleLeft,
-                new Vector2(10f, 0f), new Vector2(-10f, 0f));
+            bottomImg.color = PanelBg;
+            Shell.DrawIcon(bottom,"alert",35,26,Shell.Muted);
+            _statusText = UiWidgets.CreateText(bottom, "Status", "", 16, TextAnchor.MiddleLeft,
+                new Vector2(60, 4), new Vector2(-20, -4));
+            _statusText.color = Shell.Muted;
+            Shell.Fit(_statusText, 16);
             _hint = _statusText;
 
             // ---------- 左栏：角色与声线 ----------
             var left = UiWidgets.CreateRect(panel.transform, "Left",
-                new Vector2(0f, 0f), new Vector2(0.31f, 1f), new Vector2(8f, 44f), new Vector2(-4f, -93f));
+                new Vector2(0f, 0f), new Vector2(.415f, 1), new Vector2(20, 71), new Vector2(-7, -170));
             var leftImg = left.gameObject.AddComponent<Image>();
             leftImg.color = PanelBg;
 
@@ -357,8 +373,9 @@ namespace Subtitle.Config
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(2f, -74f), new Vector2(-2f, -2f));
             var leftHeadImg = leftHead.gameObject.AddComponent<Image>();
             leftHeadImg.color = HeaderBg;
-            _voiceHeaderText = UiWidgets.CreateText(leftHead, "Title", I18n.Text("PhraseFilter.Voices", "角色与声线"), 14, TextAnchor.MiddleLeft,
-                new Vector2(8f, 38f), new Vector2(-8f, 0f));
+            Shell.DrawIcon(leftHead,"user",24,24,Shell.Gold);
+            _voiceHeaderText = UiWidgets.CreateText(leftHead, "Title", I18n.Text("PhraseFilter.Voices", "角色与声线"), 18, TextAnchor.MiddleLeft,
+                new Vector2(47, 38), new Vector2(-8f, 0f));
 
             _voiceSearch = CreateSearchInput(leftHead, new Vector2(8f, 6f), new Vector2(-184f, 34f));
             _voiceSearch.onValueChanged.AddManagedListener(delegate { RefreshVoiceList(true, true); });
@@ -377,27 +394,38 @@ namespace Subtitle.Config
 
             // ---------- 右栏：事件与台词 ID ----------
             var right = UiWidgets.CreateRect(panel.transform, "Right",
-                new Vector2(0.31f, 0f), new Vector2(1f, 1f), new Vector2(4f, 44f), new Vector2(-8f, -93f));
+                new Vector2(.415f, 0), Vector2.one, new Vector2(7,71), new Vector2(-20,-170));
             var rightImg = right.gameObject.AddComponent<Image>();
             rightImg.color = PanelBg;
 
             var rightHead = UiWidgets.CreateRect(right, "RightHeader",
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(2f, -36f), new Vector2(-2f, -2f));
             _rightHeaderBg = rightHead.gameObject.AddComponent<Image>();
+            Shell.DrawIcon(rightHead,"key-value",24,22,Shell.Gold);
             _rightHeaderText = UiWidgets.CreateText(rightHead, "Context", "", 14, TextAnchor.MiddleLeft,
-                new Vector2(10f, 0f), new Vector2(-220f, 0f));
+                new Vector2(47, 0), new Vector2(-220f, 0f));
             _btnExpandAll = CreateRightAnchoredButton(rightHead, "ExpandAll", I18n.Text("PhraseFilter.ExpandAll", "全部展开"), -208f, -108f, ButtonNormal, 12);
             _btnCollapseAll = CreateRightAnchoredButton(rightHead, "CollapseAll", I18n.Text("PhraseFilter.CollapseAll", "全部收起"), -104f, -4f, ButtonNormal, 12);
             _btnExpandAll.onClick.AddManagedListener(delegate { SetAllTriggersExpanded(true); });
             _btnCollapseAll.onClick.AddManagedListener(delegate { SetAllTriggersExpanded(false); });
 
+            var tools = UiWidgets.CreateRect(right, "EventTools", Vector2.up, Vector2.one,
+                new Vector2(6,-77), new Vector2(-6,-38));
+            var search = UiWidgets.CreateRect(tools, "EventFilter", Vector2.zero, new Vector2(.43f,1), Vector2.zero, Vector2.zero);
+            _eventSearch = CreateSearchInput(search, new Vector2(0,4), new Vector2(-36,35), Ui("FindEvent"));
+            _eventSearch.onValueChanged.AddManagedListener(delegate { _filterAt = Time.unscaledTime + .16f; });
+            var clear = CreateRightAnchoredButton(search, "Clear", "", -32, 0, ButtonNormal, 15);
+            Shell.UseButtonIcon(clear, "close", iconOnly: true, size: 16);
+            clear.onClick.AddManagedListener(() => _eventSearch.text = "");
+            _eventHint = UiWidgets.CreateText(tools, "EventHint", "", 12, TextAnchor.MiddleLeft,
+                new Vector2(12,0), new Vector2(-2,0));
+            _eventHint.rectTransform.anchorMin = new Vector2(.43f,0);
             var lineScrollWrap = UiWidgets.CreateRect(right, "LineScrollWrap", Vector2.zero, Vector2.one,
-                new Vector2(2f, 2f), new Vector2(-2f, -40f));
+                new Vector2(2f, 2f), new Vector2(-2f, -78f));
             UiWidgets.MakeScrollWithContent(lineScrollWrap, out _lineScroll, out _lineContent, true);
             _lineBtnTpl = UiWidgets.CreateFlatButtonTemplate(panel.transform, "LineBtnTpl", 28f, VoiceRowNormal, false,
                 new Color(0.38f, 0.38f, 0.38f, 1f), new Color(0.20f, 0.20f, 0.20f, 1f), 13, "", new Vector2(6f, 0f), new Vector2(-6f, 0f), true);
 
-            BuildResizeHandle(panel.transform);
             CreateTooltip(goCanvas.transform);
             ApplyOpacityInstance();
             ApplyScaleInstance();
@@ -420,14 +448,13 @@ namespace Subtitle.Config
             float scale = Settings.InterfaceScale == null ? 1f : Mathf.Clamp(Settings.InterfaceScale.Value, 0.75f, 1.30f);
             _canvasScaler.referenceResolution = new Vector2(1920f / scale, 1080f / scale);
             Canvas.ForceUpdateCanvases();
-            ClampWindowToScreen();
         }
 
         private void RefreshLocalizationInstance()
         {
-            if (_title != null) _title.text = I18n.Text("PhraseFilter.Title", "台词过滤面板");
+            if (_eventSearch != null) _eventSearch.placeholder.GetComponent<Text>().text = Ui("FindEvent");
             if (_editScopeLabel != null) _editScopeLabel.text = I18n.Text("PhraseFilter.EditScope", "编辑范围：");
-            SetButtonLabel(_btnClose, I18n.Text("Close", "关闭"));
+            SetButtonLabel(_btnClose, I18n.Text("DialogueManager.Back", "返回"));
             SetButtonLabel(_btnScopeCurrent, I18n.Text("PhraseFilter.ScopeCurrent", "当前类型"));
             SetButtonLabel(_btnScopeAll, I18n.Text("PhraseFilter.ScopeAll", "三种类型"));
             SetButtonLabel(_btnFilterAll, I18n.Text("PhraseFilter.FilterAll", "全部"));
@@ -446,8 +473,7 @@ namespace Subtitle.Config
             if (_panelBg != null && _panelBg.activeSelf)
             {
                 RefreshVoiceList(true, false, false);
-                if (!string.IsNullOrEmpty(_currentVoiceKey))
-                    RefreshLinesForVoice(_currentVoiceKey);
+                RefreshLinesForVoice(_currentVoiceKey);
             }
             else
             {
@@ -455,27 +481,13 @@ namespace Subtitle.Config
             }
         }
 
-        private void ClampWindowToScreen()
-        {
-            if (_windowRt == null || _canvas == null) return;
-            float scale = _canvas.scaleFactor <= 0f ? 1f : _canvas.scaleFactor;
-            float screenW = Screen.width / scale;
-            float screenH = Screen.height / scale;
-            Vector2 size = _windowRt.sizeDelta;
-            size.x = Mathf.Min(size.x, screenW);
-            size.y = Mathf.Min(size.y, screenH);
-            _windowRt.sizeDelta = size;
-
-            float maxX = Mathf.Max(0f, (screenW - size.x) * 0.5f);
-            float maxY = Mathf.Max(0f, (screenH - size.y) * 0.5f);
-            Vector2 pos = _windowRt.anchoredPosition;
-            pos.x = Mathf.Clamp(pos.x, -maxX, maxX);
-            pos.y = Mathf.Clamp(pos.y, -maxY, maxY);
-            _windowRt.anchoredPosition = pos;
-        }
-
         private void Update()
         {
+            if (_filterAt >= 0 && IsOpen && Time.unscaledTime >= _filterAt)
+            {
+                _filterAt = -1;
+                RefreshLinesForVoice(_currentVoiceKey, true);
+            }
             if (_tooltipGo != null && _tooltipGo.activeSelf)
                 UpdateTooltipPosition();
 
@@ -522,9 +534,8 @@ namespace Subtitle.Config
             if (!string.IsNullOrEmpty(_currentVoiceKey))
             {
                 SetVoiceSelectionVisual(_currentVoiceKey);
-                RefreshLinesForVoice(_currentVoiceKey);
             }
-            UpdateTitle();
+            RefreshLinesForVoice(_currentVoiceKey);
         }
 
         private void OnClickChannel(string channel)
@@ -534,13 +545,7 @@ namespace Subtitle.Config
 
             string previousChannel = PhraseFilterManager.CurrentChannel;
             SaveCurrentScrollPositions(previousChannel, _currentVoiceKey);
-            if (!string.IsNullOrEmpty(_currentVoiceKey))
-                _selectedVoiceByChannel[previousChannel] = _currentVoiceKey;
-
             PhraseFilterManager.SetCurrentChannel(channel);
-            string selected;
-            if (_selectedVoiceByChannel.TryGetValue(channel, out selected))
-                _currentVoiceKey = selected;
 
             UpdateChannelButtonsVisual(channel);
 
@@ -549,9 +554,9 @@ namespace Subtitle.Config
             if (!string.IsNullOrEmpty(_currentVoiceKey))
             {
                 SetVoiceSelectionVisual(_currentVoiceKey);
-                RefreshLinesForVoice(_currentVoiceKey);
             }
-            UpdateTitle();
+            RefreshLinesForVoice(_currentVoiceKey);
+            Shell.FadePage(_lineContent);
         }
 
         private void SetEditScope(bool allChannels)
@@ -607,6 +612,10 @@ namespace Subtitle.Config
 
             var voices = PhraseFilterManager.ListVoiceKeys();
             _lastVoiceCount = voices.Count;
+            var global = UiWidgets.InstantiateButton(_voiceBtnTpl, _voiceContent, GlobalRulesLabel,
+                new Vector2(8f, 0f), new Vector2(-6f, 0f), true, 0f);
+            global.onClick.AddManagedListener(() => OnSelectVoice(null));
+            SetButtonBg(global, string.IsNullOrEmpty(_currentVoiceKey) ? UiWidgets.DialogueSelected : VoiceRowNormal);
 
             if (voices.Count == 0)
             {
@@ -634,9 +643,9 @@ namespace Subtitle.Config
             for (int i = 0; i < voices.Count; i++)
             {
                 var vk = voices[i];
-                var vf = PhraseFilterManager.GetOrCreateVoice(PhraseFilterManager.CurrentChannel, vk);
-                if (_voiceListFilter == VoiceListFilter.Enabled && !vf.Enabled) continue;
-                if (_voiceListFilter == VoiceListFilter.Disabled && vf.Enabled) continue;
+                bool enabled = IsVoiceEnabled(vk);
+                if (_voiceListFilter == VoiceListFilter.Enabled && !enabled) continue;
+                if (_voiceListFilter == VoiceListFilter.Disabled && enabled) continue;
 
                 string displayName = GetVoiceDisplayName(vk);
                 if (!string.IsNullOrEmpty(query) &&
@@ -644,15 +653,14 @@ namespace Subtitle.Config
                     vk.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0)
                     continue;
 
-                string label = FormatToggle(vf.Enabled, GetVoiceDisplayName(vk));
-
-                var btn = UiWidgets.InstantiateButton(_voiceBtnTpl, _voiceContent, label, new Vector2(8f, 0f), new Vector2(-6f, 0f), true, 0f);
+                var btn = UiWidgets.InstantiateButton(_voiceBtnTpl, _voiceContent, displayName, new Vector2(8f, 0f), new Vector2(-6f, 0f), true, 0f);
+                Shell.UseButtonIcon(btn, enabled ? "check" : "close", size: 16);
                 _voiceButtons[vk] = btn;
                 visibleCount++;
 
                 var captured = vk;
                 btn.onClick.AddManagedListener(delegate { OnSelectVoice(captured); });
-                ApplyVoiceButtonVisual(btn, vf.Enabled,
+                ApplyVoiceButtonVisual(btn, enabled,
                     !string.IsNullOrEmpty(_currentVoiceKey) && string.Equals(_currentVoiceKey, vk, StringComparison.OrdinalIgnoreCase));
             }
 
@@ -681,9 +689,9 @@ namespace Subtitle.Config
         {
             SaveCurrentScrollPositions(PhraseFilterManager.CurrentChannel, _currentVoiceKey);
             _currentVoiceKey = voiceKey;
-            _selectedVoiceByChannel[PhraseFilterManager.CurrentChannel] = voiceKey;
-            SetVoiceSelectionVisual(voiceKey);
-            UpdateTitle();
+            _eventSearch.SetTextWithoutNotify("");
+            _filterAt = -1;
+            RefreshVoiceList(true);
             RefreshLinesForVoice(voiceKey);
         }
 
@@ -691,13 +699,16 @@ namespace Subtitle.Config
         {
             string channel = PhraseFilterManager.CurrentChannel;
             string channelName = GetChannelDisplayName(channel);
-            if (_title != null) _title.text = I18n.Text("PhraseFilter.Title", "台词过滤面板");
-            if (_currentChannelText != null)
-                _currentChannelText.text = string.Format(I18n.Text("PhraseFilter.CurrentEdit", "当前编辑：{0}"), channelName);
+            if (_title != null) _title.text = I18n.Text("PhraseFilter.Title", "显示规则 · 批量过滤");
+            if (_eventHint != null)
+            {
+                _eventHint.text = Ui(_editAllChannels ? "AllHint" : string.IsNullOrEmpty(_currentVoiceKey) ? "GlobalHint" : "EventHint");
+                _eventHint.color = _editAllChannels ? UiWidgets.DialogueAccent : new Color(.76f,.79f,.76f,1);
+            }
             if (_rightHeaderText != null)
             {
                 _rightHeaderText.text = string.IsNullOrEmpty(_currentVoiceKey)
-                    ? channelName + " / " + I18n.Text("PhraseFilter.NoSelection", "未选择声线")
+                    ? channelName + " / " + GlobalRulesLabel
                     : channelName + " / " + GetVoiceDisplayName(_currentVoiceKey);
             }
             UpdateStatus();
@@ -708,17 +719,18 @@ namespace Subtitle.Config
             foreach (var kv in _voiceButtons)
             {
                 bool sel = string.Equals(kv.Key, voiceKey, StringComparison.OrdinalIgnoreCase);
-                var vf = PhraseFilterManager.GetOrCreateVoice(PhraseFilterManager.CurrentChannel, kv.Key);
-                ApplyVoiceButtonVisual(kv.Value, vf.Enabled, sel);
+                ApplyVoiceButtonVisual(kv.Value, IsVoiceEnabled(kv.Key), sel);
             }
         }
 
         private void UpdateChannelButtonsVisual(string channel)
         {
             Color accent = GetChannelAccent(channel);
-            SetButtonBg(_btnChSubtitle, string.Equals(channel, "Subtitle", StringComparison.OrdinalIgnoreCase) ? accent : ButtonNormal);
-            SetButtonBg(_btnChDanmaku, string.Equals(channel, "Danmaku", StringComparison.OrdinalIgnoreCase) ? accent : ButtonNormal);
-            SetButtonBg(_btnChWorld3D, string.Equals(channel, "World3D", StringComparison.OrdinalIgnoreCase) ? accent : ButtonNormal);
+            Shell.StyleTab(_btnChSubtitle, channel == "Subtitle", underline: false);
+            Shell.StyleTab(_btnChDanmaku, channel == "Danmaku", underline: false);
+            Shell.StyleTab(_btnChWorld3D, channel == "World3D", underline: false);
+            var selected = channel == "Danmaku" ? _btnChDanmaku : channel == "World3D" ? _btnChWorld3D : _btnChSubtitle;
+            Shell.SlideTabUnderline((RectTransform)selected.transform.parent, selected);
             UpdateEditScopeButtons();
             SetButtonBg(_btnApply, _dirtyChannels.Count > 0 ? accent : ButtonNormal);
             if (_channelAccent != null) _channelAccent.color = accent;
@@ -733,26 +745,88 @@ namespace Subtitle.Config
             UpdateTitle();
         }
 
-        private static void SetButtonBg(Button btn, Color c) => UiWidgets.SetDialogueRowColor(btn, c);
-
-        private void RefreshLinesForVoice(string voiceKey)
+        private static void SetButtonBg(Button btn, Color c)
         {
+            if (c == SubtitleAccent || c == DanmakuAccent || c == World3DAccent)
+                c = Color.Lerp(HeaderBg, c, .34f);
+            UiWidgets.SetDialogueRowColor(btn, c);
+        }
+
+        private static string GlobalRulesLabel => I18n.Text("DialogueManager.GlobalRules", "全局语音事件");
+
+        private static bool IsVoiceEnabled(string voiceKey)
+        {
+            var preset = PhraseFilterManager.GetOrCreateCurrent();
+            return !preset.Voices.TryGetValue(voiceKey, out var rule) || rule.Enabled;
+        }
+
+        private void BuildGlobalRules()
+        {
+            var preset = PhraseFilterManager.GetOrCreateCurrent();
+            string query = EventQuery;
+            var triggers = Enum.GetNames(typeof(EPhraseTrigger)).Concat(preset.GlobalTriggers.Keys)
+                .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(FormatTriggerLabel, StringComparer.CurrentCulture);
+            foreach (string trigger in triggers)
+            {
+                var label = EventLabel(trigger);
+                if (!MatchesEvent(label, query)) continue;
+                var row = UiWidgets.InstantiateButton(_lineBtnTpl, _lineContent, "", new Vector2(12f, 0f), new Vector2(-6f, 0f), true, 0f);
+                bool enabled = !preset.GlobalTriggers.TryGetValue(trigger, out var rule) || rule.Enabled;
+                StyleToggleButton(row, enabled, label, false);
+                AttachScrollHandlers(row.gameObject, _lineScroll);
+                row.onClick.AddManagedListener(() =>
+                {
+                    enabled = !enabled;
+                    var channels = _editAllChannels ? PhraseFilterManager.Channels : new[] { PhraseFilterManager.CurrentChannel };
+                    foreach (string channel in channels)
+                    {
+                        var rules = PhraseFilterManager.GetOrCreateCurrent(channel).GlobalTriggers;
+                        if (!rules.TryGetValue(trigger, out var existing)) rules[trigger] = existing = new TriggerFilter();
+                        existing.Enabled = enabled;
+                    }
+                    StyleToggleButton(row, enabled, label, false);
+                    MarkFilterDirty();
+                });
+            }
+            if (_lineContent.childCount == 0) UiWidgets.AddInfoRow(_lineContent, Ui("NoEvents"), true, MutedText);
+            LayoutRebuilder.ForceRebuildLayoutImmediate(_lineContent);
+        }
+
+        private static string EventLabel(string trigger)
+        {
+            string full = FormatTriggerLabel(trigger);
+            int separator = full.IndexOf(" - ", StringComparison.Ordinal);
+            return separator < 0 ? full : full.Substring(separator + 3) + "    ·    " + trigger;
+        }
+
+        private static bool MatchesEvent(string label, string query) =>
+            query.Length == 0 || label.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+
+        private void RefreshLinesForVoice(string voiceKey, bool resetScroll = false)
+        {
+            HideTooltip();
             UiWidgets.ClearChildren(_lineContent);
+            _lineScroll.StopMovement();
+            if (resetScroll) _lineScroll.content.anchoredPosition = Vector2.zero;
+            UpdateTitle();
+            _btnExpandAll.gameObject.SetActive(!string.IsNullOrEmpty(voiceKey));
+            _btnCollapseAll.gameObject.SetActive(!string.IsNullOrEmpty(voiceKey));
             if (string.IsNullOrEmpty(voiceKey))
             {
-                ShowRightEmptyState(I18n.Text("PhraseFilter.Empty", "从左侧选择角色或声线。"));
+                BuildGlobalRules();
+                if (resetScroll) _lineScroll.verticalNormalizedPosition = 1;
                 return;
             }
 
-            UpdateTitle();
-
-            var vf = PhraseFilterManager.GetOrCreateVoice(PhraseFilterManager.CurrentChannel, voiceKey);
+            var preset = PhraseFilterManager.GetOrCreateCurrent();
+            if (!preset.Voices.TryGetValue(voiceKey, out var vf)) vf = new VoiceFilter();
 
             var voiceToggle = UiWidgets.InstantiateButton(_lineBtnTpl, _lineContent, "", new Vector2(12f, 0f), new Vector2(-6f, 0f), true, 0f);
             StyleToggleButton(voiceToggle, vf.Enabled, I18n.Text("PhraseFilter.VoiceEnabled", "声线启用"), true);
             AttachScrollHandlers(voiceToggle.gameObject, _lineScroll);
             voiceToggle.onClick.AddManagedListener(delegate {
                 SetVoiceEnabledForEditScope(voiceKey, !vf.Enabled);
+                vf = PhraseFilterManager.GetOrCreateVoice(PhraseFilterManager.CurrentChannel, voiceKey);
                 StyleToggleButton(voiceToggle, vf.Enabled, I18n.Text("PhraseFilter.VoiceEnabled", "声线启用"), true);
                 MarkFilterDirty();
 
@@ -768,10 +842,15 @@ namespace Subtitle.Config
                 return;
             }
 
+            string query = EventQuery;
+            int visible = 0;
             foreach (var kv in map)
             {
                 var trigger = kv.Key;
-                var tf = PhraseFilterManager.GetOrCreateTrigger(PhraseFilterManager.CurrentChannel, voiceKey, trigger);
+                string triggerLabel = EventLabel(trigger);
+                if (!MatchesEvent(triggerLabel, query)) continue;
+                visible++;
+                if (!vf.Triggers.TryGetValue(trigger, out var tf)) tf = new TriggerFilter();
 
                 string expKey = PhraseFilterManager.CurrentChannel + "|" + voiceKey + "|" + trigger;
                 bool expanded;
@@ -785,7 +864,8 @@ namespace Subtitle.Config
                 var expandBtn = UiWidgets.CreateDialogueFoldButton(_lineBtnTpl, triggerRt, expanded,
                     GetChannelAccent(PhraseFilterManager.CurrentChannel));
                 AttachScrollHandlers(expandBtn.gameObject, _lineScroll);
-                expandBtn.onClick.AddManagedListener(delegate {
+                void FoldEvent()
+                {
                     _triggerExpanded[expKey] = !_triggerExpanded[expKey];
                     Vector2 prevPos = Vector2.zero;
                     if (_lineScroll != null && _lineScroll.content != null)
@@ -794,73 +874,57 @@ namespace Subtitle.Config
                     RefreshLinesForVoice(voiceKey);
                     if (_lineScroll != null)
                         this.StartCoroutine(RestoreScrollPositionNextFrame(_lineScroll, prevPos));
-                });
-
-                var triggerLabel = I18n.Text("PhraseFilter.TriggerPrefix", "语音事件：") + FormatTriggerLabel(trigger);
-                var header = UiWidgets.InstantiateButton(_lineBtnTpl, triggerRt, "", new Vector2(16f, 0f), new Vector2(-6f, 0f), true, 0f);
-                var headerLe = header.GetComponent<LayoutElement>();
-                if (headerLe != null) headerLe.flexibleWidth = 1f;
-                StyleToggleButton(header, tf.Enabled, triggerLabel, true);
+                }
+                expandBtn.onClick.AddManagedListener(FoldEvent);
+                var header = UiWidgets.InstantiateButton(_lineBtnTpl, triggerRt, triggerLabel,
+                    new Vector2(10,0), new Vector2(-6,0), true, 28f);
+                header.GetComponent<LayoutElement>().flexibleWidth = 1f;
+                var caption = header.GetComponentInChildren<Text>(true);
+                caption.supportRichText = false;
+                caption.horizontalOverflow = HorizontalWrapMode.Overflow;
+                header.gameObject.AddComponent<RectMask2D>();
+                SetButtonBg(header, expanded ? UiWidgets.DialogueSelected : VoiceRowNormal);
                 AttachScrollHandlers(header.gameObject, _lineScroll);
-                header.onClick.AddManagedListener(delegate {
+                header.onClick.AddManagedListener(FoldEvent);
+
+                var state = UiWidgets.InstantiateButton(_lineBtnTpl, triggerRt, "", Vector2.zero, Vector2.zero, true, 28f);
+                var stateWidth = state.GetComponent<LayoutElement>();
+                stateWidth.minWidth = stateWidth.preferredWidth = 104;
+                void UpdateState()
+                {
+                    var text = state.GetComponentInChildren<Text>(true);
+                    text.alignment = TextAnchor.MiddleCenter;
+                    text.text = Ui(tf.Enabled ? "Enabled" : "Disabled");
+                    caption.color = tf.Enabled ? Color.white : MutedText;
+                    SetButtonBg(state, tf.Enabled ? new Color(.18f,.30f,.21f,1) : new Color(.36f,.19f,.17f,1));
+                }
+                UpdateState();
+                AttachScrollHandlers(state.gameObject, _lineScroll);
+                state.onClick.AddManagedListener(delegate {
                     SetTriggerEnabledForEditScope(voiceKey, trigger, !tf.Enabled);
-                    StyleToggleButton(header, tf.Enabled, triggerLabel, true);
+                    tf = PhraseFilterManager.GetOrCreateTrigger(PhraseFilterManager.CurrentChannel, voiceKey, trigger);
+                    UpdateState();
                     MarkFilterDirty();
                 });
 
+                if (!expanded) continue;
                 var ids = new List<string>(kv.Value ?? new List<string>());
-                if (!ids.Any(x => string.Equals(x, "General", StringComparison.OrdinalIgnoreCase)))
-                    ids.Insert(0, "General");
-                else
-                {
-                    ids.RemoveAll(s => string.Equals(s, "General", StringComparison.OrdinalIgnoreCase));
-                    ids.Insert(0, "General");
-                }
+                ids.RemoveAll(s => string.Equals(s, "General", StringComparison.OrdinalIgnoreCase));
+                ids.Insert(0, "General");
                 SortNetIdList(ids);
 
-                if (tf.NetIds == null)
-                    tf.NetIds = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-
-                if (tf.GeneralOnly)
-                {
-                    for (int n = 0; n < ids.Count; n++)
-                        tf.NetIds[ids[n]] = false;
-                }
-                else if (tf.NetIds != null)
-                {
-                    bool hasNonGeneral = false;
-                    for (int n = 0; n < ids.Count; n++)
-                    {
-                        if (!string.Equals(ids[n], "General", StringComparison.OrdinalIgnoreCase))
-                        {
-                            hasNonGeneral = true;
-                            break;
-                        }
-                    }
-
-                    if (hasNonGeneral)
-                    {
-                        bool generalOn = false;
-                        if (tf.NetIds.TryGetValue("General", out var genVal) && genVal)
-                            generalOn = true;
-
-                        if (generalOn)
-                        {
-                            for (int n = 0; n < ids.Count; n++)
-                            {
-                                string nid = ids[n];
-                                if (string.Equals(nid, "General", StringComparison.OrdinalIgnoreCase)) continue;
-                                tf.NetIds[nid] = false;
-                            }
-                        }
-                        else
-                        {
-                            tf.NetIds["General"] = false;
-                        }
-                    }
-                }
+                bool IsLineEnabled(string id) => tf.Allows(id, tf.DefaultAllow ?? vf.DefaultAllow ?? preset.DefaultAllow);
 
                 var rows = new Dictionary<string, Button>(StringComparer.OrdinalIgnoreCase);
+                var rowLabels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (string key in ids)
+                {
+                    var entry = SubtitleSystem.PhraseSubtitle.GetEditorText(I18n.CurrentLanguage, voiceKey, trigger, key);
+                    string sample = entry.Edited ?? entry.Original?.FirstOrDefault();
+                    bool random = key == "General" && entry.Edited == null && entry.Original?.Count > 1;
+                    rowLabels[key] = (key == "General" ? Ui("Fallback") : GetNetIdLabel(key)) + (random ? "  ·  " + Ui("Random") + " ×" + entry.Original.Count : "") +
+                        (string.IsNullOrWhiteSpace(sample) ? "" : "    " + sample.Replace('\n',' ').Replace('\r',' '));
+                }
 
                 Action refreshRows = delegate
                 {
@@ -869,31 +933,17 @@ namespace Subtitle.Config
                         string rid = ids[r];
                         Button btn;
                         if (!rows.TryGetValue(rid, out btn) || btn == null) continue;
-                        bool val = true;
-                        if (tf.NetIds != null && tf.NetIds.TryGetValue(rid, out var curVal))
-                            val = curVal;
-                        StyleToggleButton(btn, val, GetNetIdLabel(rid), false);
+                        btn.interactable = !tf.GeneralOnly;
+                        StyleToggleButton(btn, IsLineEnabled(rid), rowLabels[rid], false);
                     }
                 };
-
-                if (!expanded)
-                    continue;
 
                 var generalOnlyBtn = UiWidgets.InstantiateButton(_lineBtnTpl, _lineContent, "", new Vector2(48f, 0f), new Vector2(-6f, 0f), true, 0f);
                 StyleToggleButton(generalOnlyBtn, tf.GeneralOnly, I18n.Text("PhraseFilter.GeneralOnly", "仅使用全局默认台词"), false);
                 AttachScrollHandlers(generalOnlyBtn.gameObject, _lineScroll);
                 generalOnlyBtn.onClick.AddManagedListener(delegate {
-                    tf.GeneralOnly = !tf.GeneralOnly;
-                    if (tf.GeneralOnly)
-                    {
-                        BackupNetIds(tf, ids);
-                        for (int n = 0; n < ids.Count; n++)
-                            tf.NetIds[ids[n]] = false;
-                    }
-                    else
-                    {
-                        RestoreNetIds(tf, ids);
-                    }
+                    tf = PhraseFilterManager.GetOrCreateTrigger(PhraseFilterManager.CurrentChannel, voiceKey, trigger);
+                    tf.SetGeneralOnly(!tf.GeneralOnly, ids);
                     SyncTriggerToEditScope(voiceKey, trigger, tf);
                     StyleToggleButton(generalOnlyBtn, tf.GeneralOnly, I18n.Text("PhraseFilter.GeneralOnly", "仅使用全局默认台词"), false);
                     refreshRows();
@@ -906,102 +956,33 @@ namespace Subtitle.Config
                 for (int i = 0; i < ids.Count; i++)
                 {
                     var id = ids[i];
-                    bool enabled = true;
-                    if (tf.NetIds != null && tf.NetIds.TryGetValue(id, out var val)) enabled = val;
-                    else tf.NetIds[id] = enabled;
+                    bool enabled = IsLineEnabled(id);
 
                     var row = UiWidgets.InstantiateButton(_lineBtnTpl, _lineContent, "", new Vector2(64f, 0f), new Vector2(-6f, 0f), true, 0f);
-                    StyleToggleButton(row, enabled, GetNetIdLabel(id), false);
+                    StyleToggleButton(row, enabled, rowLabels[id], false);
                     rows[id] = row;
                     AttachScrollHandlers(row.gameObject, _lineScroll);
 
                     var capturedId = id;
-                    bool isGeneral = string.Equals(capturedId, "General", StringComparison.OrdinalIgnoreCase);
-                    if (!isGeneral && PhraseFilterManager.CurrentChannel == "Subtitle")
-                    {
-                        var editEffect = CreateRightAnchoredButton(row.transform as RectTransform, "Effect",
-                            I18n.Text("DialogueEffect.Button", "特效"), -80f, -6f, ButtonNormal, 12);
-                        editEffect.onClick.AddManagedListener(() => OpenEffectEditor(voiceKey, trigger, capturedId));
-                    }
-                    if (isGeneral)
-                    {
-                        row.onClick.AddManagedListener(delegate {
-                            if (tf.GeneralOnly)
-                            {
-                                tf.GeneralOnly = false;
-                                RestoreNetIds(tf, ids);
-                                StyleToggleButton(generalOnlyBtn, false, I18n.Text("PhraseFilter.GeneralOnly", "仅使用全局默认台词"), false);
-                            }
-                            bool cur = tf.NetIds.ContainsKey(capturedId) ? tf.NetIds[capturedId] : true;
-                            bool next = !cur;
-
-                            if (next)
-                            {
-                                BackupNetIds(tf, ids);
-                                for (int n = 0; n < ids.Count; n++)
-                                {
-                                    string nid = ids[n];
-                                    if (string.Equals(nid, "General", StringComparison.OrdinalIgnoreCase)) continue;
-                                    tf.NetIds[nid] = false;
-                                }
-                            }
-                            else
-                            {
-                                RestoreNetIds(tf, ids);
-                            }
-
-                            tf.NetIds[capturedId] = next;
-                            SyncTriggerToEditScope(voiceKey, trigger, tf);
-                            refreshRows();
-                            MarkFilterDirty();
-                        });
-                    }
-                    else
-                    {
-                        row.onClick.AddManagedListener(delegate {
-                            bool restoredFromGeneralOnly = false;
-                            if (tf.GeneralOnly)
-                            {
-                                tf.GeneralOnly = false;
-                                RestoreNetIds(tf, ids);
-                                StyleToggleButton(generalOnlyBtn, false, I18n.Text("PhraseFilter.GeneralOnly", "仅使用全局默认台词"), false);
-                                restoredFromGeneralOnly = true;
-                            }
-                            bool cur = tf.NetIds.ContainsKey(capturedId) ? tf.NetIds[capturedId] : true;
-                            bool next = !cur;
-                            tf.NetIds[capturedId] = next;
-
-                            bool generalOn = false;
-                            if (tf.NetIds.TryGetValue("General", out var genVal))
-                                generalOn = genVal;
-
-                            if (next && generalOn)
-                            {
-                                RestoreNetIds(tf, ids);
-                                tf.NetIds["General"] = false;
-                                tf.NetIds[capturedId] = true;
-                                refreshRows();
-                            }
-                            else
-                            {
-                                if (restoredFromGeneralOnly)
-                                    refreshRows();
-                                else
-                                    StyleToggleButton(row, tf.NetIds[capturedId], GetNetIdLabel(capturedId), false);
-                            }
-                            SyncTriggerToEditScope(voiceKey, trigger, tf);
-                            MarkFilterDirty();
-                        });
-                    }
+                    row.interactable = !tf.GeneralOnly;
+                    row.onClick.AddManagedListener(delegate {
+                        tf = PhraseFilterManager.GetOrCreateTrigger(PhraseFilterManager.CurrentChannel, voiceKey, trigger);
+                        tf.SetLine(capturedId, !IsLineEnabled(capturedId), ids);
+                        SyncTriggerToEditScope(voiceKey, trigger, tf);
+                        refreshRows();
+                        MarkFilterDirty();
+                    });
                     AttachTooltip(row, delegate {
                         return PhraseFilterManager.GetVoiceLineText(voiceKey, trigger, capturedId);
                     });
-                }}
-
+                }
+            }
+            if (visible == 0) UiWidgets.AddInfoRow(_lineContent, Ui("NoEvents"), true, MutedText);
             LayoutRebuilder.ForceRebuildLayoutImmediate(_lineContent);
             Canvas.ForceUpdateCanvases();
             Vector2 savedLinePos;
-            if (_lineScrollPositions.TryGetValue(GetLineScrollKey(PhraseFilterManager.CurrentChannel, voiceKey), out savedLinePos))
+            if (resetScroll) _lineScroll.verticalNormalizedPosition = 1;
+            else if (_lineScrollPositions.TryGetValue(GetLineScrollKey(PhraseFilterManager.CurrentChannel, voiceKey), out savedLinePos))
                 this.StartCoroutine(RestoreScrollPositionNextFrame(_lineScroll, savedLinePos));
         }
 
@@ -1064,6 +1045,7 @@ namespace Subtitle.Config
             colors.highlightedColor = new Color(0.85f, 0.85f, 0.85f, 1f);
             colors.selectedColor = Color.white;
             input.colors = colors;
+            Shell.StyleSearchField(input);
             return input;
         }
 
@@ -1088,8 +1070,10 @@ namespace Subtitle.Config
             if (string.IsNullOrEmpty(_currentVoiceKey)) return;
             SaveCurrentScrollPositions(PhraseFilterManager.CurrentChannel, _currentVoiceKey);
             var map = PhraseFilterManager.LoadVoiceTriggerNetIds(_currentVoiceKey);
+            string query = EventQuery;
             foreach (var kv in map)
             {
+                if (!MatchesEvent(EventLabel(kv.Key), query)) continue;
                 string key = PhraseFilterManager.CurrentChannel + "|" + _currentVoiceKey + "|" + kv.Key;
                 _triggerExpanded[key] = expanded;
             }
@@ -1216,14 +1200,16 @@ namespace Subtitle.Config
         {
             if (button == null) return;
             Color color = enabled ? VoiceRowNormal : VoiceRowDisabled;
-            if (enabled && emphasize)
-                color = Color.Lerp(VoiceRowNormal, GetChannelAccent(PhraseFilterManager.CurrentChannel), 0.20f);
+            if (emphasize) color = enabled ? new Color(.17f,.25f,.19f,1) : new Color(.27f,.17f,.16f,1);
             SetButtonBg(button, color);
             var text = button.GetComponentInChildren<Text>(true);
             if (text != null)
             {
-                text.text = FormatToggle(enabled, label);
-                text.color = enabled ? Color.white : MutedText;
+                text.supportRichText = false;
+                text.horizontalOverflow = HorizontalWrapMode.Overflow;
+                if (button.GetComponent<RectMask2D>() == null) button.gameObject.AddComponent<RectMask2D>();
+                text.text = (enabled ? Ui("Enabled") : Ui("Disabled")) + "    ·    " + label;
+                text.color = enabled ? Color.white : new Color(.91f,.68f,.60f,1);
             }
         }
 
@@ -1234,7 +1220,7 @@ namespace Subtitle.Config
             if (text != null) text.text = label;
         }
 
-        private static string GetChannelDisplayName(string channel)
+        internal static string GetChannelDisplayName(string channel)
         {
             if (string.Equals(channel, "Danmaku", StringComparison.OrdinalIgnoreCase))
                 return I18n.Text("PhraseFilter.Channel.Danmaku", "弹幕");
@@ -1273,56 +1259,7 @@ namespace Subtitle.Config
             return (channel ?? string.Empty) + "|" + (voiceKey ?? string.Empty);
         }
 
-        private void AttachWindowDrag(GameObject titleBar)
-        {
-            if (titleBar == null) return;
-            var trigger = titleBar.AddComponent<EventTrigger>();
-            var drag = new EventTrigger.Entry { eventID = EventTriggerType.Drag };
-            drag.callback.AddManagedListener(delegate(BaseEventData data)
-            {
-                var ped = data as PointerEventData;
-                if (ped == null || _windowRt == null || _canvas == null) return;
-                float scale = _canvas.scaleFactor <= 0f ? 1f : _canvas.scaleFactor;
-                _windowRt.anchoredPosition += ped.delta / scale;
-            });
-            trigger.triggers.Add(drag);
-        }
-
-        private void BuildResizeHandle(Transform parent)
-        {
-            var grip = UiWidgets.CreateRect(parent, "ResizeGrip",
-                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-24f, 2f), new Vector2(-2f, 24f));
-            var gripImg = grip.gameObject.AddComponent<Image>();
-            gripImg.color = new Color(0.20f, 0.20f, 0.20f, 0.9f);
-            var hint = UiWidgets.CreateText(grip, "Hint", "◢", 14, TextAnchor.LowerRight,
-                Vector2.zero, new Vector2(-3f, 1f));
-            hint.color = MutedText;
-            hint.raycastTarget = false;
-
-            var trigger = grip.gameObject.AddComponent<EventTrigger>();
-            var drag = new EventTrigger.Entry { eventID = EventTriggerType.Drag };
-            drag.callback.AddManagedListener(delegate(BaseEventData data)
-            {
-                var ped = data as PointerEventData;
-                if (ped == null || _windowRt == null || _canvas == null) return;
-                float scale = _canvas.scaleFactor <= 0f ? 1f : _canvas.scaleFactor;
-                Vector2 delta = ped.delta / scale;
-                Vector2 maxSize = new Vector2(Screen.width / scale, Screen.height / scale);
-                Vector2 size = _windowRt.sizeDelta + new Vector2(delta.x, -delta.y);
-                size.x = Mathf.Clamp(size.x, MinWindowSize.x, maxSize.x);
-                size.y = Mathf.Clamp(size.y, MinWindowSize.y, maxSize.y);
-                _windowRt.sizeDelta = size;
-            });
-            trigger.triggers.Add(drag);
-        }
-
         // ---------- UI helpers ----------
-
-        // 用更顺眼的 ●/○ 代替 [?]/[ ]
-        private static string FormatToggle(bool enabled, string label)
-        {
-            return (enabled ? "● " : "○ ") + label;
-        }
 
         internal static string GetVoiceDisplayName(string voiceKey)
         {
@@ -1509,43 +1446,6 @@ namespace Subtitle.Config
             if (s_triggerNameMap.TryGetValue(trigger, out var mapped) && !string.IsNullOrEmpty(mapped))
                 return trigger + " - " + I18n.Text("PhraseFilter.Trigger." + trigger, mapped);
             return trigger;
-        }
-
-        private static void BackupNetIds(TriggerFilter tf, List<string> ids)
-        {
-            if (tf == null || ids == null) return;
-            if (tf.NetIds == null)
-                tf.NetIds = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-
-            tf.NetIdsBackup = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-            for (int i = 0; i < ids.Count; i++)
-            {
-                string id = ids[i];
-                if (string.Equals(id, "General", StringComparison.OrdinalIgnoreCase)) continue;
-                bool val = true;
-                if (tf.NetIds.TryGetValue(id, out var existing))
-                    val = existing;
-                tf.NetIdsBackup[id] = val;
-            }
-        }
-
-        private static void RestoreNetIds(TriggerFilter tf, List<string> ids)
-        {
-            if (tf == null || ids == null) return;
-            if (tf.NetIds == null)
-                tf.NetIds = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-            if (tf.NetIdsBackup == null) return;
-
-            for (int i = 0; i < ids.Count; i++)
-            {
-                string id = ids[i];
-                if (string.Equals(id, "General", StringComparison.OrdinalIgnoreCase)) continue;
-                bool val;
-                if (tf.NetIdsBackup.TryGetValue(id, out val))
-                    tf.NetIds[id] = val;
-                else if (!tf.NetIds.ContainsKey(id))
-                    tf.NetIds[id] = true;
-            }
         }
 
         private void CreateTooltip(Transform parent)

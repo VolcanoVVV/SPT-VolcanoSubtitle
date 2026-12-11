@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework Condition="'$(UseIl2Cpp)' != 'true'">net471</TargetFramework>
+    <TargetFramework Condition="'$(UseIl2Cpp)' == 'true'">net10.0</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj/**;bin/**</DefaultItemExcludes>
+    <AssemblyName>Volcano.Subtitle.Example.InkDrop</AssemblyName>
+    <OutputPath Condition="'$(UseIl2Cpp)' != 'true'">bin/$(Configuration)-Mono/</OutputPath>
+    <OutputPath Condition="'$(UseIl2Cpp)' == 'true'">bin/$(Configuration)-IL2CPP/</OutputPath>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(UseIl2Cpp)' != 'true'">
+    <GamePath Condition="'$(GamePath)' == ''">V:\EFToffline\EFToffline - 4.1debug</GamePath>
+    <SubtitleBuild Condition="'$(SubtitleBuild)' == ''">../../bin/Debug-4.1/Subtitle.dll</SubtitleBuild>
+    <GameManaged>$(GamePath)/EscapeFromTarkov_Data/Managed</GameManaged>
+    <JsonLibrary>$(GameManaged)/Newtonsoft.Json.dll</JsonLibrary>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(UseIl2Cpp)' == 'true'">
+    <DefineConstants>$(DefineConstants);GAME_IL2CPP</DefineConstants>
+    <GamePath Condition="'$(GamePath)' == ''">V:\EFToffline\EFToffline - 5.0debug</GamePath>
+    <SubtitleBuild Condition="'$(SubtitleBuild)' == ''">../../IL2CPP/bin/Debug/net10.0/Subtitle.dll</SubtitleBuild>
+    <GameManaged>$(GamePath)/BepInEx/interop</GameManaged>
+    <JsonLibrary>$(GamePath)/BepInEx/plugins/Newtonsoft.Json.dll</JsonLibrary>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(SubtitleBuild);$(JsonLibrary);$(GameManaged)/UnityEngine.CoreModule.dll;$(GameManaged)/UnityEngine.UI.dll" Private="false" />
+    <Reference Condition="'$(UseIl2Cpp)' != 'true'" Include="$(GamePath)/BepInEx/core/BepInEx.dll;$(GameManaged)/UnityEngine.dll" Private="false" />
+    <Reference Condition="'$(UseIl2Cpp)' == 'true'"
+      Include="$(GamePath)/BepInEx/core/BepInEx.Core.dll;$(GamePath)/BepInEx/core/BepInEx.Unity.IL2CPP.dll;$(GamePath)/BepInEx/core/Il2CppInterop.Runtime.dll;$(GameManaged)/Il2CppSystem.dll;$(GameManaged)/Il2Cppmscorlib.dll"
+      Private="false" />
+  </ItemGroup>
+</Project>

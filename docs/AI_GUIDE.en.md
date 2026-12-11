@@ -11,6 +11,8 @@ Choose the job below and give this page and the listed inputs to an AI that can 
 
 **Need recordings?** Enable Developer Mode in F9 → Interface and developer tools under Test/Debug. In the hideout or a raid, press F8, select a voice and export it. When finished, share the entire `BepInEx/plugins/subtitle/VoiceExports/<voice folder>/` directory with original filenames.
 
+For an existing mod integration, give the AI the [technical reference](ai-integration/REFERENCE.md) and the target build. It covers Fika, VisitAPI, scripted cues, native presenters, and custom effects.
+
 ## Copy this brief
 
 ```text

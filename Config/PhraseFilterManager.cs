@@ -129,8 +129,69 @@ namespace Subtitle.Config
             }
         }
 
+        internal static string ExportShare(string title)
+        {
+            EnsureLoaded();
+            var document = PresetFiles.Document(PresetFiles.FilterFormat, title, I18n.CurrentLanguage);
+            var channels = new JObject();
+            foreach (string channel in s_channels)
+            {
+                var preset = GetOrCreateCurrent(channel);
+                var block = WritePreset(preset);
+                block["DefaultAllow"] = preset.DefaultAllow;
+                channels[channel] = block;
+            }
+            document["Channels"] = channels;
+            return PresetFiles.SaveNew(PresetFiles.Filters, title, document);
+        }
+
+        internal static void ImportShare(string file)
+        {
+            EnsureLoaded();
+            var root = PresetFiles.Read(file) as JObject ?? throw new InvalidDataException("Invalid channel filters.");
+            if (root["format"] != null) PresetFiles.RequireVersion(root, PresetFiles.FilterFormat);
+            var channels = root["Channels"] as JObject;
+            if (channels == null)
+            {
+                if (root["Channels"] != null || (root["GlobalTriggers"] == null && root["Voices"] == null && root["DefaultAllow"] == null))
+                    throw new InvalidDataException("Missing channel filters.");
+                channels = new JObject { [DefaultChannel] = root };
+            }
+
+            var next = new Dictionary<string, PhraseFilterPreset>(StringComparer.OrdinalIgnoreCase);
+            var normalized = new JObject();
+            foreach (string channel in s_channels)
+            {
+                var token = channels.GetValue(channel, StringComparison.OrdinalIgnoreCase);
+                if (token != null && (!(token is JObject block) || !ValidFilterBlock(block)))
+                    throw new InvalidDataException("Invalid " + channel + " filters.");
+                var rule = token == null ? ParsePreset(WritePreset(GetOrCreateCurrent(channel))) : ParsePreset((JObject)token);
+                EnsureDefaultIgnoredTriggers(rule);
+                next[channel] = rule;
+                normalized[channel] = WritePreset(rule);
+            }
+            if (!System.Linq.Enumerable.Any(s_channels, channel => channels.GetValue(channel, StringComparison.OrdinalIgnoreCase) != null))
+                throw new InvalidDataException("No recognized subtitle channel.");
+
+            string path = GetPresetPath(CurrentPresetName);
+            string backup = path + ".before-import-" + Guid.NewGuid().ToString("N") + ".bak";
+            PresetFiles.Write(path, new JObject { ["Channels"] = normalized }, backup: backup);
+            foreach (var channel in next) s_currentByChannel[channel.Key] = channel.Value;
+        }
+
+        private static bool ValidFilterBlock(JObject block)
+        {
+            var allow = block["DefaultAllow"];
+            var triggers = block["GlobalTriggers"];
+            var voices = block["Voices"];
+            return (allow?.Type == JTokenType.Boolean || triggers is JObject || voices is JObject) &&
+                (allow == null || allow.Type == JTokenType.Boolean) &&
+                (triggers == null || triggers is JObject) && (voices == null || voices is JObject);
+        }
+
         internal static bool SavePreset(string name, PhraseFilterPreset preset)
         {
+            string temp = null;
             try
             {
                 if (preset == null) return false;
@@ -156,7 +217,10 @@ namespace Subtitle.Config
                 root["Channels"] = channelsObj;
 
                 string txt = root.ToString(Newtonsoft.Json.Formatting.Indented);
-                File.WriteAllText(path, txt, Encoding.UTF8);
+                temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                File.WriteAllText(temp, txt, Encoding.UTF8);
+                if (File.Exists(path)) File.Replace(temp, path, null);
+                else File.Move(temp, path);
                 s_currentName = NormalizePresetName(name);
                 return true;
             }
@@ -164,6 +228,12 @@ namespace Subtitle.Config
             {
                 Debug.LogWarning("[PhraseFilter] Save preset failed: " + e);
                 return false;
+            }
+            finally
+            {
+                try { if (temp != null && File.Exists(temp)) File.Delete(temp); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
             }
         }
 
@@ -223,6 +293,14 @@ namespace Subtitle.Config
         internal static void GetAllowFlags(string channel, string voiceKey, string trigger, string netId,
             out bool allowNetId, out bool allowGeneral)
         {
+            EvaluateLine(channel, voiceKey, trigger, netId, out allowNetId, out allowGeneral);
+        }
+
+        internal enum LineRule { Inherited, Explicit, GlobalDisabled, GlobalGeneralOnly, VoiceDisabled, EventDisabled, EventGeneralOnly }
+
+        internal static LineRule EvaluateLine(string channel, string voiceKey, string trigger, string netId,
+            out bool allowNetId, out bool allowGeneral)
+        {
             EnsureLoaded();
             if (string.IsNullOrEmpty(channel)) channel = DefaultChannel;
             PhraseFilterPreset preset;
@@ -230,7 +308,7 @@ namespace Subtitle.Config
             {
                 allowNetId = true;
                 allowGeneral = true;
-                return;
+                return LineRule.Inherited;
             }
 
             bool presetDefault = preset.DefaultAllow;
@@ -238,7 +316,7 @@ namespace Subtitle.Config
             {
                 allowNetId = presetDefault;
                 allowGeneral = presetDefault;
-                return;
+                return LineRule.Inherited;
             }
 
             if (preset.GlobalTriggers != null)
@@ -250,14 +328,14 @@ namespace Subtitle.Config
                     {
                         allowNetId = false;
                         allowGeneral = false;
-                        return;
+                        return LineRule.GlobalDisabled;
                     }
                     bool globalDefault = gf.DefaultAllow ?? presetDefault;
-                    allowGeneral = ResolveNetIdAllowed(gf, "General", globalDefault);
+                    allowGeneral = gf.Allows("General", globalDefault);
                     if (gf.GeneralOnly)
                     {
                         allowNetId = false;
-                        return;
+                        return LineRule.GlobalGeneralOnly;
                     }
                 }
             }
@@ -267,13 +345,13 @@ namespace Subtitle.Config
             {
                 allowNetId = presetDefault;
                 allowGeneral = presetDefault;
-                return;
+                return LineRule.Inherited;
             }
             if (!vf.Enabled)
             {
                 allowNetId = false;
                 allowGeneral = false;
-                return;
+                return LineRule.VoiceDisabled;
             }
 
             bool voiceDefault = vf.DefaultAllow ?? presetDefault;
@@ -281,7 +359,7 @@ namespace Subtitle.Config
             {
                 allowNetId = voiceDefault;
                 allowGeneral = voiceDefault;
-                return;
+                return LineRule.Inherited;
             }
 
             TriggerFilter tf;
@@ -289,41 +367,58 @@ namespace Subtitle.Config
             {
                 allowNetId = voiceDefault;
                 allowGeneral = voiceDefault;
-                return;
+                return LineRule.Inherited;
             }
             if (!tf.Enabled)
             {
                 allowNetId = false;
                 allowGeneral = false;
-                return;
+                return LineRule.EventDisabled;
             }
 
             bool triggerDefault = tf.DefaultAllow ?? voiceDefault;
-            allowGeneral = ResolveNetIdAllowed(tf, "General", triggerDefault);
+            allowGeneral = tf.Allows("General", triggerDefault);
             if (tf.GeneralOnly)
             {
                 allowNetId = false;
-                return;
+                return LineRule.EventGeneralOnly;
             }
 
             if (string.IsNullOrEmpty(netId))
             {
                 allowNetId = false;
-                return;
+                return LineRule.Inherited;
             }
 
-            allowNetId = ResolveNetIdAllowed(tf, netId, triggerDefault);
+            if (tf.NetIds != null && tf.NetIds.TryGetValue(netId, out allowNetId))
+                return LineRule.Explicit;
+            allowNetId = triggerDefault;
+            return LineRule.Inherited;
         }
 
-        private static bool ResolveNetIdAllowed(TriggerFilter tf, string netId, bool fallback)
+        internal static bool TrySetLineRule(string channel, string voiceKey, string trigger, string netId, bool? allow)
         {
-            if (tf != null && tf.NetIds != null)
-            {
-                bool allowed;
-                if (tf.NetIds.TryGetValue(netId, out allowed))
-                    return allowed;
-            }
-            return fallback;
+            if (string.IsNullOrEmpty(voiceKey) || string.IsNullOrEmpty(trigger) || string.IsNullOrEmpty(netId) ||
+                string.Equals(netId, "General", StringComparison.OrdinalIgnoreCase)) return false;
+            var rule = EvaluateLine(channel, voiceKey, trigger, netId, out _, out _);
+            if (rule != LineRule.Inherited && rule != LineRule.Explicit) return false;
+            if (!allow.HasValue && rule == LineRule.Inherited) return true;
+
+            var preset = GetOrCreateCurrent(channel);
+            bool hadVoice = preset.Voices.TryGetValue(voiceKey, out var voice);
+            if (!hadVoice) preset.Voices[voiceKey] = voice = new VoiceFilter();
+            bool hadEvent = voice.Triggers.TryGetValue(trigger, out var voiceEvent);
+            if (!hadEvent) voice.Triggers[trigger] = voiceEvent = new TriggerFilter();
+            bool hadLine = voiceEvent.NetIds.TryGetValue(netId, out bool previous);
+            if (allow.HasValue) voiceEvent.NetIds[netId] = allow.Value;
+            else voiceEvent.NetIds.Remove(netId);
+            if (SavePreset(CurrentPresetName, preset)) return true;
+
+            if (hadLine) voiceEvent.NetIds[netId] = previous;
+            else voiceEvent.NetIds.Remove(netId);
+            if (!hadEvent) voice.Triggers.Remove(trigger);
+            if (!hadVoice) preset.Voices.Remove(voiceKey);
+            return false;
         }
 
         // ================= Local Voices =================
@@ -826,7 +921,7 @@ namespace Subtitle.Config
                             }
                         }
                     }
-                    JObject backupObj = tObj["NetIdsBackup"] as JObject;
+                    JObject backupObj = tObj?["NetIdsBackup"] as JObject;
                     if (backupObj != null)
                     {
                         tf.NetIdsBackup = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
@@ -888,7 +983,7 @@ namespace Subtitle.Config
                                         }
                                     }
                                 }
-                                JObject backupObj = tObj["NetIdsBackup"] as JObject;
+                                JObject backupObj = tObj?["NetIdsBackup"] as JObject;
                                 if (backupObj != null)
                                 {
                                     tf.NetIdsBackup = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
@@ -925,14 +1020,19 @@ namespace Subtitle.Config
                     if (string.IsNullOrEmpty(tk.Key) || tk.Value == null) continue;
                     JObject tObj = new JObject();
                     bool triggerHasData = false;
-                    if (!tk.Value.Enabled)
+                    if (!tk.Value.Enabled || IsDefaultDisabledTrigger(tk.Key))
                     {
-                        tObj["Enabled"] = false;
+                        tObj["Enabled"] = tk.Value.Enabled;
                         triggerHasData = true;
                     }
                     if (tk.Value.GeneralOnly)
                     {
                         tObj["GeneralOnly"] = true;
+                        triggerHasData = true;
+                    }
+                    if (tk.Value.DefaultAllow.HasValue)
+                    {
+                        tObj["DefaultAllow"] = tk.Value.DefaultAllow.Value;
                         triggerHasData = true;
                     }
 
@@ -942,11 +1042,8 @@ namespace Subtitle.Config
                         foreach (KeyValuePair<string, bool> nk in tk.Value.NetIds)
                         {
                             if (string.IsNullOrEmpty(nk.Key)) continue;
-                            if (!nk.Value)
-                            {
-                                netObj[nk.Key] = false;
-                                triggerHasData = true;
-                            }
+                            netObj[nk.Key] = nk.Value;
+                            triggerHasData = true;
                         }
                     }
                     JObject backupObj = new JObject();
@@ -955,15 +1052,16 @@ namespace Subtitle.Config
                         foreach (KeyValuePair<string, bool> nk in tk.Value.NetIdsBackup)
                         {
                             if (string.IsNullOrEmpty(nk.Key)) continue;
-                            if (!nk.Value)
-                            {
-                                backupObj[nk.Key] = false;
-                                triggerHasData = true;
-                            }
+                            backupObj[nk.Key] = nk.Value;
+                            triggerHasData = true;
                         }
                     }
                     if (netObj.Count > 0) tObj["NetIds"] = netObj;
-                    if (backupObj.Count > 0) tObj["NetIdsBackup"] = backupObj;
+                    if (tk.Value.NetIdsBackup != null)
+                    {
+                        tObj["NetIdsBackup"] = backupObj;
+                        triggerHasData = true;
+                    }
                     if (triggerHasData) globalsObj[tk.Key] = tObj;
                 }
             }
@@ -978,6 +1076,11 @@ namespace Subtitle.Config
                 if (!kv.Value.Enabled)
                 {
                     vObj["Enabled"] = false;
+                    voiceHasData = true;
+                }
+                if (kv.Value.DefaultAllow.HasValue)
+                {
+                    vObj["DefaultAllow"] = kv.Value.DefaultAllow.Value;
                     voiceHasData = true;
                 }
 
@@ -999,6 +1102,11 @@ namespace Subtitle.Config
                             tObj["GeneralOnly"] = true;
                             triggerHasData = true;
                         }
+                        if (tk.Value.DefaultAllow.HasValue)
+                        {
+                            tObj["DefaultAllow"] = tk.Value.DefaultAllow.Value;
+                            triggerHasData = true;
+                        }
 
                         JObject netObj = new JObject();
                         if (tk.Value.NetIds != null)
@@ -1006,11 +1114,8 @@ namespace Subtitle.Config
                             foreach (KeyValuePair<string, bool> nk in tk.Value.NetIds)
                             {
                                 if (string.IsNullOrEmpty(nk.Key)) continue;
-                                if (!nk.Value)
-                                {
-                                    netObj[nk.Key] = false;
-                                    triggerHasData = true;
-                                }
+                                netObj[nk.Key] = nk.Value;
+                                triggerHasData = true;
                             }
                         }
                         JObject backupObj = new JObject();
@@ -1019,15 +1124,16 @@ namespace Subtitle.Config
                             foreach (KeyValuePair<string, bool> nk in tk.Value.NetIdsBackup)
                             {
                                 if (string.IsNullOrEmpty(nk.Key)) continue;
-                                if (!nk.Value)
-                                {
-                                    backupObj[nk.Key] = false;
-                                    triggerHasData = true;
-                                }
+                                backupObj[nk.Key] = nk.Value;
+                                triggerHasData = true;
                             }
                         }
                         if (netObj.Count > 0) tObj["NetIds"] = netObj;
-                        if (backupObj.Count > 0) tObj["NetIdsBackup"] = backupObj;
+                        if (tk.Value.NetIdsBackup != null)
+                        {
+                            tObj["NetIdsBackup"] = backupObj;
+                            triggerHasData = true;
+                        }
                         if (triggerHasData) triggersObj[tk.Key] = tObj;
                     }
                 }
@@ -1238,14 +1344,5 @@ namespace Subtitle.Config
         public bool Enabled = true;
         public bool? DefaultAllow;
         public Dictionary<string, TriggerFilter> Triggers = new Dictionary<string, TriggerFilter>(StringComparer.OrdinalIgnoreCase);
-    }
-
-    internal sealed class TriggerFilter
-    {
-        public bool Enabled = true;
-        public bool? DefaultAllow;
-        public bool GeneralOnly = false;
-        public Dictionary<string, bool> NetIds = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-        public Dictionary<string, bool> NetIdsBackup;
     }
 }

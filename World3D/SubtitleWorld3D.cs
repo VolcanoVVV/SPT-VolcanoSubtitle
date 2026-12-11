@@ -29,7 +29,7 @@ namespace SubtitleSystem
         private const int World3DStackMaxLinesDefault = 3;
         private const float World3DStackOffsetYDefault = 0.18f;
         private const float World3DMaxDurationSecDefault = 20f;
-        private const float World3DHeadOffset = 0.18f;
+        internal const float World3DHeadOffset = 0.18f;
         private const float World3DBodyOffset = 1.6f;
 
         private readonly Dictionary<int, World3DBubbleGroup> _world3dBubbles = new Dictionary<int, World3DBubbleGroup>();
@@ -174,7 +174,7 @@ namespace SubtitleSystem
         }
 
         internal bool TryAddWorld3D(IPlayer speaker, string text, Color color, float durationSec,
-            float? dynamicLimit = null, bool ignoreDistance = false)
+            float? dynamicLimit = null, bool ignoreDistance = false, SubtitleEffectPlan effects = null)
         {
             if (speaker == null || string.IsNullOrEmpty(text)) return false;
             if (Subtitle.Config.Settings.EnableWorld3D != null && !Subtitle.Config.Settings.EnableWorld3D.Value) return false;
@@ -199,7 +199,7 @@ namespace SubtitleSystem
             float dur = baseDur + extraDur;
 
             var bubble = GetWorld3DBubble(anchor);
-            bubble.Show(text, color, dur, dynamicLimit, ignoreDistance, _combatVisibility.World3DOpacity);
+            bubble.Show(text, color, dur, dynamicLimit, ignoreDistance, _combatVisibility.World3DOpacity, effects);
             group.Bubbles.Insert(0, bubble);
 
             int maxLines = GetWorld3DStackMaxLines();
@@ -271,6 +271,7 @@ namespace SubtitleSystem
                     }
                     else
                     {
+                        bubble.UpdateEffects(now);
                         bubble.UpdateDistanceOpacity(sourceDistance, nearDistance, fixedMaximum, useDynamic,
                             _combatVisibility.World3DOpacity);
                     }
@@ -330,12 +331,16 @@ namespace SubtitleSystem
             foreach (var line in _activeLines)
                 if (line != null)
                     line.GetComponent<SubtitleLineState>()?.Effects?.ClearWarp();
+            foreach (var group in _world3dBubbles.Values)
+                foreach (var bubble in group.Bubbles) bubble?.SuspendEffects();
             if (_world3dOverlay != null)
                 _world3dOverlay.enabled = false;
         }
 
         private void ClearWorld3DBubbles()
         {
+            foreach (var group in _world3dBubbles.Values)
+                foreach (var bubble in group.Bubbles) bubble?.SuspendEffects();
             if (_world3dOverlay != null)
                 _world3dOverlay.enabled = false;
             // 池化气泡随管理器一并销毁
@@ -357,23 +362,42 @@ namespace SubtitleSystem
             _world3dBubbles.Clear();
         }
 
+        internal static float GetHudBubbleScale(float distance, float unitsPerMeter)
+        {
+            float baseScale = GetWorld3DScale();
+            if (Subtitle.Config.Settings.World3DShrinkWithDistance?.Value == true)
+                return Mathf.Clamp(baseScale / World3DScaleDefault, OverlayMinScale, OverlayMaxScale) *
+                    World3DBubbleRules.DistanceMultiplier(distance, Mathf.Max(1f, Subtitle.Config.Settings.World3DShrinkStartMeters?.Value ?? 8f), Mathf.Clamp((Subtitle.Config.Settings.World3DShrinkMinPercent?.Value ?? 55f) / 100f, .1f, 1f));
+            var settings = new World3DSettingsSnapshot
+            {
+                BaseScale = baseScale,
+                DistanceScaleEnabled = ShouldScaleWorld3DByDistance(),
+                DistanceScaleReference = GetWorld3DDistanceScaleReference(),
+                DistanceScaleMin = GetWorld3DDistanceScaleMin(),
+                DistanceScaleMax = GetWorld3DDistanceScaleMax()
+            };
+            return Mathf.Clamp(unitsPerMeter * GetWorld3DDistanceAdjustedScale(distance, settings), OverlayMinScale, OverlayMaxScale);
+        }
+
+        internal static Camera GetHudViewCamera()
+        {
+            if (Singleton<GameWorld>.Instance?.MainPlayer == null) return null;
+            var camera = WorldCameraManager.Instance?.Camera;
+            if (IsWorld3DView(camera) && camera.targetTexture == null) return camera;
+            camera = Camera.main;
+            return IsWorld3DView(camera) && camera.targetTexture == null ? camera : null;
+        }
+
         private Camera GetWorld3DCamera()
         {
-#if GAME_IL2CPP
-            // The 5.0 camera manager owns the player view. MainCamera can be another scene camera.
+            // The camera manager owns the player view. MainCamera can be another scene camera.
             var gameCamera = WorldCameraManager.Instance?.Camera;
             if (IsWorld3DView(gameCamera))
                 return gameCamera;
-#endif
             var camera = Camera.main;
             if (IsWorld3DView(camera) && camera.targetTexture == null)
                 return camera;
 
-#if !GAME_IL2CPP
-            var gameCamera = WorldCameraManager.Instance?.Camera;
-            if (IsWorld3DView(gameCamera))
-                return gameCamera;
-#endif
             if (IsWorld3DView(camera))
                 return camera;
             if (IsWorld3DView(_world3dCamera))
@@ -477,29 +501,33 @@ namespace SubtitleSystem
 
         private World3DAnchor ResolveWorld3DAnchor(IPlayer speaker)
         {
-#if GAME_IL2CPP
             var head = speaker.PlayerBones?.Head;
             var headTransform = head?.Original;
             if (headTransform != null)
                 return new World3DAnchor(headTransform, World3DHeadOffset, head);
 
+#if !GAME_IL2CPP
+            if (head?.UseImitation != true)
+            {
+                var fallbackHead = TryGetHeadTransform(speaker);
+                if (fallbackHead != null)
+                    return new World3DAnchor(fallbackHead, World3DHeadOffset, head);
+            }
+#endif
             var body = speaker.Transform;
             var bodyTransform = body?.Original;
+#if GAME_IL2CPP
             if (bodyTransform == null)
             {
                 var component = speaker as Component ?? (speaker as Il2CppObjectBase)?.TryCast<Component>();
                 if (component != null) bodyTransform = component.transform;
             }
-
-            return head?.UseImitation == true
-                ? new World3DAnchor(bodyTransform, World3DHeadOffset, head)
-                : new World3DAnchor(bodyTransform, World3DBodyOffset, body);
 #else
-            var head = TryGetHeadTransform(speaker);
-            return head != null
-                ? new World3DAnchor(head, World3DHeadOffset)
-                : new World3DAnchor(TryGetPlayerTransform(speaker), World3DBodyOffset);
+            if (bodyTransform == null)
+                bodyTransform = (speaker as Component)?.transform ?? TryGetPlayerTransform(speaker);
 #endif
+            // A head driven by PlayerSpirit may have no Unity Transform to attach to.
+            return new World3DAnchor(bodyTransform, World3DBodyOffset, body, head);
         }
 
 #if !GAME_IL2CPP
@@ -520,21 +548,9 @@ namespace SubtitleSystem
             return head;
         }
 
-        // 强类型解析（编译期校验），失败时走极简反射兜底
+        // Fallback for modded speakers exposing a separate head transform.
         private static Transform ResolveHeadTransform(IPlayer speaker)
         {
-            try
-            {
-                var bones = speaker.PlayerBones;
-                if (bones != null)
-                {
-                    var head = bones.Head;
-                    if (head != null && head.Original != null)
-                        return head.Original;
-                }
-            }
-            catch { }
-
             try
             {
                 var ts = Traverse.Create(speaker);
@@ -559,15 +575,6 @@ namespace SubtitleSystem
 
         private static Transform TryGetPlayerTransform(IPlayer speaker)
         {
-            if (speaker == null) return null;
-            try
-            {
-                var bt = speaker.Transform;
-                if (bt != null && bt.Original != null)
-                    return bt.Original;
-            }
-            catch { }
-
             try
             {
                 var ts = Traverse.Create(speaker);
@@ -861,39 +868,45 @@ namespace SubtitleSystem
         private readonly struct World3DAnchor
         {
             public readonly Transform Transform;
-            public readonly float VerticalOffset;
-#if GAME_IL2CPP
+            private readonly float _verticalOffset;
             private readonly BifacialTransform _liveTransform;
+            private readonly BifacialTransform _headWithoutAnchor;
 
-            public World3DAnchor(Transform transform, float verticalOffset, BifacialTransform liveTransform)
+            public World3DAnchor(Transform transform, float verticalOffset, BifacialTransform liveTransform,
+                BifacialTransform headWithoutAnchor = null)
             {
                 Transform = transform;
-                VerticalOffset = verticalOffset;
+                _verticalOffset = verticalOffset;
                 _liveTransform = liveTransform;
+                _headWithoutAnchor = headWithoutAnchor;
             }
 
-            // PlayerSpirit can update the head through imitation while Original stays behind.
-            public Vector3 Position => _liveTransform?.UseImitation == true
-                ? _liveTransform.position
-                : Transform.position;
-#else
-            public World3DAnchor(Transform transform, float verticalOffset)
+            public Vector3 Position => ReadPosition(out _);
+
+            public Vector3 BubblePosition(float extraOffset)
             {
-                Transform = transform;
-                VerticalOffset = verticalOffset;
+                Vector3 position = ReadPosition(out float verticalOffset);
+                return position + Vector3.up * (verticalOffset + extraOffset);
             }
 
-            public Vector3 Position => Transform.position;
-#endif
+            private Vector3 ReadPosition(out float verticalOffset)
+            {
+                if (_headWithoutAnchor?.UseImitation == true || _headWithoutAnchor?.Original != null)
+                {
+                    verticalOffset = World3DHeadOffset;
+                    return _headWithoutAnchor.position;
+                }
+
+                // PlayerSpirit updates the live position while Original can remain behind.
+                verticalOffset = _verticalOffset;
+                return _liveTransform?.UseImitation == true ? _liveTransform.position : Transform.position;
+            }
 
             public bool Matches(World3DAnchor other)
             {
-#if GAME_IL2CPP
-                return Transform == other.Transform && VerticalOffset == other.VerticalOffset &&
-                    UnityCompat.SameObject(_liveTransform, other._liveTransform);
-#else
-                return Transform == other.Transform;
-#endif
+                return Transform == other.Transform && _verticalOffset == other._verticalOffset &&
+                    UnityCompat.SameObject(_liveTransform, other._liveTransform) &&
+                    UnityCompat.SameObject(_headWithoutAnchor, other._headWithoutAnchor);
             }
         }
 
@@ -936,6 +949,7 @@ namespace SubtitleSystem
             private readonly Text _text;
             private readonly RectTransform _tmpTextRt;
             private readonly TextMeshProUGUI _tmpText;
+            private SubtitleEffectRenderer _effects;
             private readonly CanvasGroup _group;
             private readonly CanvasScaler _scaler;
             private readonly Canvas _canvas; // 创建时缓存，避免每帧 GetComponent
@@ -997,13 +1011,21 @@ namespace SubtitleSystem
             }
 
             // 回池前停用
+            public void SuspendEffects() => _effects?.ClearWarp();
+
+            public void UpdateEffects(float now)
+            {
+                if (_useTMP) _effects?.UpdateDialogue(now);
+            }
+
             public void Deactivate()
             {
+                _effects?.Clear();
                 if (_root != null) _root.SetActive(false);
             }
 
             public void Show(string text, Color color, float durationSec, float? dynamicLimit, bool ignoreDistance,
-                float combatOpacity)
+                float combatOpacity, SubtitleEffectPlan effects)
             {
                 if (_root == null) return;
 
@@ -1017,6 +1039,11 @@ namespace SubtitleSystem
                 ApplyStyle();
 
                 float now = Time.unscaledTime;
+                if (effects != null)
+                {
+                    if (_effects == null) _effects = new SubtitleEffectRenderer(_tmpText, Subtitle.Api.SubtitleEffectChannel.World3D);
+                    _effects.SetPlan(effects, now, _root.GetInstanceID());
+                }
                 float dur = durationSec;
                 if (float.IsNaN(dur) || float.IsInfinity(dur) || dur <= 0f)
                     dur = 2.5f;
@@ -1038,6 +1065,7 @@ namespace SubtitleSystem
                 _fadeAlpha = _fadeInSec > 0f ? 0f : 1f;
                 SetOpacity(_canvas == null ? 0f : _fadeAlpha);
                 if (!_root.activeSelf) _root.SetActive(true);
+                UpdateEffects(now);
             }
 
             public void ApplyStyle()
@@ -1063,6 +1091,8 @@ namespace SubtitleSystem
                 }
                 _text.gameObject.SetActive(!_useTMP);
                 _tmpText.gameObject.SetActive(_useTMP);
+                _effects?.InvalidateStyle();
+                if (!_useTMP) _effects?.ClearWarp();
 
                 string displayText = _rawText != null ? ApplyWorld3DWrap(_rawText) : string.Empty;
                 if (_useTMP)
@@ -1122,22 +1152,17 @@ namespace SubtitleSystem
 
             public void ApplyOffset(float stackOffsetY, float extraOffsetY)
             {
-                if (_root == null) return;
-                var parent = _anchor.Transform != null ? _anchor.Transform : _root.transform.parent;
-                if (parent != null)
-                    _root.transform.position = (_anchor.Transform != null ? _anchor.Position : parent.position) +
-                        Vector3.up * (_anchor.VerticalOffset + extraOffsetY + stackOffsetY);
+                if (_root != null && _anchor.Transform != null)
+                    _root.transform.position = _anchor.BubblePosition(extraOffsetY + stackOffsetY);
             }
 
             public void UpdateWorldPosition(float now, Camera cam, float stackOffsetY, World3DSettingsSnapshot snap)
             {
                 SetOpacity(_fadeAlpha * _distanceOpacity);
 
-                var parent = _anchor.Transform != null ? _anchor.Transform : _root.transform.parent;
-                if (parent != null)
+                if (_anchor.Transform != null)
                 {
-                    Vector3 targetPosition = (_anchor.Transform != null ? _anchor.Position : parent.position) +
-                        Vector3.up * (_anchor.VerticalOffset + snap.ExtraOffsetY + stackOffsetY);
+                    Vector3 targetPosition = _anchor.BubblePosition(snap.ExtraOffsetY + stackOffsetY);
                     if (snap.SmoothingEnabled)
                     {
                         float positionT = 1f - Mathf.Exp(-snap.PositionSmoothSpeed * Time.unscaledDeltaTime);
@@ -1321,6 +1346,7 @@ namespace SubtitleSystem
 
             public void Destroy()
             {
+                _effects?.Clear();
                 if (_root != null)
                     Object.Destroy(_root);
             }

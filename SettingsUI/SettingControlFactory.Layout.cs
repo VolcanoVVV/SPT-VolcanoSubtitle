@@ -39,37 +39,37 @@ namespace Subtitle.SettingsUI
         internal static string OptionId(ConfigEntryBase entry) =>
             "setting:" + entry.Definition.Section + "/" + entry.Definition.Key;
 
-        internal static SettingsLayout DescribeLayout(out Dictionary<string, LayoutOption> options)
+        internal static Dictionary<string, List<LayoutRow>> DescribeSections(out Dictionary<string, LayoutOption> options)
         {
-            var layout = new SettingsLayout();
+            var sections = new Dictionary<string, List<LayoutRow>>(StringComparer.Ordinal);
             var catalog = new Dictionary<string, LayoutOption>(StringComparer.Ordinal);
             var bySection = Settings.ConfigEntries.Where(entry => !ShouldSkip(entry))
                 .GroupBy(GetDisplaySection, StringComparer.Ordinal);
             foreach (var entries in bySection)
             {
-                var section = new LayoutSection { Id = entries.Key };
-                layout.Sections.Add(section);
-                foreach (var special in GetSpecialLayoutOptions(section.Id))
+                var rows = new List<LayoutRow>();
+                sections.Add(entries.Key, rows);
+                foreach (var special in GetSpecialLayoutOptions(entries.Key))
                 {
                     catalog.Add(special.Id, special);
-                    section.Rows.Add(new LayoutRow { Id = special.Id });
+                    rows.Add(new LayoutRow { Id = special.Id });
                 }
 
                 var normal = entries.ToList();
 #if GAME_4_1 && !GAME_IL2CPP
-                if (section.Id == Settings.ModIntegrationSection && normal.Remove(Settings.ReplaceNativeSubtitles))
+                if (entries.Key == Settings.ModIntegrationSection && normal.Remove(Settings.ReplaceNativeSubtitles))
                 {
                     var visitApi = AddOption(Settings.ReplaceNativeSubtitles, catalog);
-                    section.Rows.Add(visitApi);
+                    rows.Add(visitApi);
                     var children = normal.Where(IsVisitApiOption).ToList();
                     AppendOptions(children, visitApi.GetChildren(), catalog);
                     normal.RemoveAll(entry => children.Contains(entry));
                 }
 #endif
-                AppendOptions(normal, section.Rows, catalog);
+                AppendOptions(normal, rows, catalog);
             }
             options = catalog;
-            return layout;
+            return sections;
         }
 
         private static void AppendOptions(List<ConfigEntryBase> entries, List<LayoutRow> rows,
@@ -187,13 +187,13 @@ namespace Subtitle.SettingsUI
                     Title = I18n.SettingName(Settings.UiLanguage.Definition.Key, "语言"), Render = (p, h, _) => BuildLanguageRow(p, h) };
                 yield return new LayoutOption { Id = "action:preset-picker", Title = I18n.Text("PresetPicker.Label", "文本样式预设"), Render = BuildPresetPickerRow };
                 yield return new LayoutOption { Id = "action:preset-save", Title = I18n.Text("SavePreset.Label", "保存当前为预设"), Render = BuildSavePresetRow };
-                yield return ActionOption("custom-dialogue", I18n.Text("CustomDialogue.Title", "台词自定义修改界面"),
+                yield return new LayoutOption { Id = "action:preset-dialogue", Title = I18n.Text("PresetShare.Dialogue", "台词与特效包"),
+                    Render = (parent, hint, _) => BuildShareRows(parent, hint, dialogue: true) };
+                yield return new LayoutOption { Id = "action:preset-filters", Title = I18n.Text("PresetShare.Filters", "显示规则预设"),
+                    Render = (parent, hint, _) => BuildShareRows(parent, hint, dialogue: false) };
+                yield return ActionOption("custom-dialogue", I18n.Text("DialogueManager.Title", "台词管理"),
                     I18n.Text("PhraseFilterPanel.Button", "打开面板"),
-                    I18n.Text("CustomDialogue.Hint", "先选择台词语言，再展开语音事件编辑条目。修改按语言保存。"), SettingsWindow.OpenCustomDialogue, LayoutTier.Basic);
-                yield return ActionOption("phrase-filter", I18n.Text("PhraseFilterPanel.Label", "台词过滤面板"),
-                    I18n.Text("PhraseFilterPanel.Button", "打开面板"),
-                    I18n.Text("PhraseFilterPanel.Tooltip", "打开台词过滤面板，用于选择声线/触发器/NetId 的显示规则。"),
-                    delegate { try { PhraseFilterPanel.ToggleVisible(); } catch { } }, LayoutTier.Advanced);
+                    I18n.Text("DialogueManager.Hint", "编辑台词文本、各显示渠道的过滤规则和字幕特效。"), SettingsWindow.OpenCustomDialogue, LayoutTier.Basic);
             }
             else if (section == DebugSectionName)
             {
@@ -207,21 +207,21 @@ namespace Subtitle.SettingsUI
                     I18n.Text("Debug.ReloadLocale.Button", "重新加载"),
                     I18n.Text("Debug.ReloadLocale.Tooltip", "清理台词、角色名、主播词表和广播缓存，并重新读取当前语言文件。"), Settings.ReloadCurrentLocaleResources);
                 yield return ActionOption("test-subtitle", I18n.Text("TestSubtitle.Label", "随机测试字幕"),
-                    I18n.Text("TestSubtitle.Button", "▶ 发送"),
-                    I18n.Text("TestSubtitle.Tooltip", "随机发送一条测试字幕（任意场景可用）。"), Settings.SendRandomTestSubtitle);
+                    I18n.Text("TestSubtitle.Button", "发送"),
+                    I18n.Text("TestSubtitle.Tooltip", "随机发送一条测试字幕（任意场景可用）。"), Settings.SendRandomTestSubtitle, icon: "play");
                 yield return ActionOption("test-danmaku", I18n.Text("TestDanmaku.Label", "随机测试弹幕"),
-                    I18n.Text("TestDanmaku.Button", "▶ 发送 3 条"),
-                    I18n.Text("TestDanmaku.Tooltip", "随机发送 3 条测试弹幕（任意场景可用）。"), Settings.SendRandomTestDanmaku);
+                    I18n.Text("TestDanmaku.Button", "发送 3 条"),
+                    I18n.Text("TestDanmaku.Tooltip", "随机发送 3 条测试弹幕（任意场景可用）。"), Settings.SendRandomTestDanmaku, icon: "play");
                 yield return ActionOption("test-bubble", I18n.Text("TestWorld3D.Label", "随机测试 3D 气泡"),
-                    I18n.Text("TestWorld3D.Button", "▶ 发送"),
-                    I18n.Text("TestWorld3D.Tooltip", "在本地玩家位置发送一条随机 3D 气泡测试；需要进入藏身处或战局。"), Settings.SendRandomTestWorld3D);
+                    I18n.Text("TestWorld3D.Button", "发送"),
+                    I18n.Text("TestWorld3D.Tooltip", "在本地玩家位置发送一条随机 3D 气泡测试；需要进入藏身处或战局。"), Settings.SendRandomTestWorld3D, icon: "play");
             }
         }
 
         private static LayoutOption ActionOption(string id, string title, string button, string tooltip, Action action,
-            LayoutTier tier = LayoutTier.Developer) =>
+            LayoutTier tier = LayoutTier.Developer, string icon = null) =>
             new LayoutOption { Id = "action:" + id, Title = title, DefaultTier = tier,
-                Render = (parent, hint, _) => BuildActionRow(parent, title, button, tooltip, hint, action, (SettingTier)tier) };
+                Render = (parent, hint, _) => BuildActionRow(parent, title, button, tooltip, hint, action, (SettingTier)tier, icon) };
 
         internal static string LayoutTitle(LayoutRow row, LayoutOption option)
         {
@@ -233,7 +233,7 @@ namespace Subtitle.SettingsUI
             {
                 case VoiceRangeGroup: return I18n.Text("VoiceRange.Group", "最大语音接收距离");
                 case BilingualGroup: return I18n.Text("Bilingual.Group", "双语字幕");
-                default: return row.IsGroup ? I18n.Text("Layout.UntitledGroup", "新分组") : row.Id;
+                default: return row.IsGroup ? I18n.Text("Player.OtherOptions", "其他设置") : row.Id;
             }
         }
 
@@ -261,12 +261,20 @@ namespace Subtitle.SettingsUI
                 bool hasChildren = row.Children?.Any(child => LayoutRowVisible(child, catalog, advanced, developer)) == true;
                 bool showHeader = option != null ? ShowTier(tier, advanced, developer) : row.IsGroup && hasChildren;
                 Transform header = null;
+                Action updateGate = null;
                 if (showHeader && option != null)
                 {
                     int index = parent.childCount;
                     s_LayoutAppearance = new LayoutAppearance { Option = option, Tier = tier, Parent = parent,
                         Name = row.Name ?? (bilingualChildren ? BilingualChannelName(option.Entry) : null) };
-                    try { option.Render(parent, hint, option.Entry?.SettingType == typeof(bool) && !hasChildren ? null : rebuild); }
+                    Action refresh = rebuild;
+                    if (option.Entry is ConfigEntry<bool>)
+                    {
+                        if (option.Entry == Settings.DynamicHearingRangeEnabled) refresh = rebuild;
+                        else if (hasChildren) refresh = () => updateGate?.Invoke();
+                        else refresh = null;
+                    }
+                    try { option.Render(parent, hint, refresh); }
                     finally { s_LayoutAppearance = null; }
                     if (index < parent.childCount) header = parent.GetChild(index);
                 }
@@ -286,11 +294,15 @@ namespace Subtitle.SettingsUI
                     continue;
                 }
                 var children = UiWidgets.CreateNestedRows(parent, "LayoutGroup", 14);
-                BuildLayoutRows(row.Children, catalog, children, advanced, developer, hint, rebuild,
+                var options = UiWidgets.CreateNestedRows(children, "DependentOptions", 0);
+                BuildLayoutRows(row.Children, catalog, options, advanced, developer, hint, rebuild,
                     bilingualChildren: row.Id == BilingualGroup);
-                var targets = new List<GameObject> { children.gameObject };
-                if (option?.Entry is ConfigEntry<bool> gate) ApplyGroupGrayState(targets, gate.Value);
-                AddGroupCollapseButton(header, "layout:" + row.Id, targets);
+                if (option?.Entry is ConfigEntry<bool> gate)
+                {
+                    updateGate = () => ApplyGroupGrayState(options, gate.Value);
+                    updateGate();
+                }
+                AddGroupCollapseButton(header, "layout:" + row.Id, children);
             }
         }
     }

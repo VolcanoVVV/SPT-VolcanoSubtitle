@@ -7,6 +7,14 @@ namespace Subtitle.Utils
         internal const float DefaultFadeIn = .06f;
         internal const float DefaultFadeOut = .09f;
 
+        internal static bool IsScaledInputViewport(float x, float y, float width, float height, float renderScale)
+        {
+            const float tolerance = .001f;
+            return renderScale > 0f && renderScale < 1f &&
+                Math.Abs(x) < tolerance && Math.Abs(y) < tolerance &&
+                Math.Abs(width - renderScale) < tolerance && Math.Abs(height - renderScale) < tolerance;
+        }
+
         internal static float ClampNearDistance(float nearDistance, float maximum)
         {
             if (float.IsNaN(nearDistance) || float.IsNaN(maximum)) return 0f;

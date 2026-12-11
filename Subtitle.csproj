@@ -133,6 +133,10 @@
     <Reference Include="Assembly-CSharp">
       <HintPath>$(GameVersionPath)\EscapeFromTarkov_Data\Managed\Assembly-CSharp.dll</HintPath>
     </Reference>
+    <Reference Include="Unity.Postprocessing.Runtime">
+      <HintPath>$(GameVersionPath)\EscapeFromTarkov_Data\Managed\Unity.Postprocessing.Runtime.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
     <Reference Include="BepInEx">
       <HintPath>$(GameVersionPath)\BepInEx\core\BepInEx.dll</HintPath>
     </Reference>
@@ -171,6 +175,9 @@
       <HintPath>$(GameVersionPath)\EscapeFromTarkov_Data\Managed\UnityEngine.AssetBundleModule.dll</HintPath>
     </Reference>
     <Reference Include="UnityEngine.AudioModule, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null" />
+    <Reference Include="UnityEngine.ImageConversionModule">
+      <HintPath>$(GameVersionPath)\EscapeFromTarkov_Data\Managed\UnityEngine.ImageConversionModule.dll</HintPath>
+    </Reference>
     <Reference Include="UnityEngine.CoreModule">
       <HintPath>$(GameVersionPath)\EscapeFromTarkov_Data\Managed\UnityEngine.CoreModule.dll</HintPath>
     </Reference>
@@ -198,20 +205,33 @@
     </Reference>
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="presets\塔科夫战术.jsonc" LogicalName="Volcano.Subtitle.DefaultTextPreset.jsonc" />
+    <EmbeddedResource Include="Icon\Rendered\*.png">
+      <LogicalName>Volcano.Subtitle.Icon.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="docs\assets\volcano-subtitle-avatar.png" LogicalName="Volcano.Subtitle.Icon.brand.png" />
+    <EmbeddedResource Include="presets\styles\built-in\塔科夫战术.jsonc" LogicalName="Volcano.Subtitle.DefaultTextPreset.jsonc" />
     <Compile Include="Config\Setting.cs" />
     <Compile Include="Config\Settings.Methods.cs" />
     <Compile Include="Config\PhraseFilterManager.cs" />
+    <Compile Include="Config\TriggerFilter.cs" />
     <Compile Include="Config\PhraseFilterPanel.cs" />
-    <Compile Include="Config\PhraseFilterPanel.DialogueEffects.cs" />
     <Compile Include="Config\UiWidgets.cs" />
+    <Compile Include="SettingsUI\SettingsWindow.Hud.cs" />
+    <Compile Include="SettingsUI\HudLayout.cs" />
+    <EmbeddedResource Include="SettingsUI\HudWarehouse.jpg" LogicalName="Volcano.Subtitle.HudWarehouse.jpg" />
+    <EmbeddedResource Include="SettingsUI\PreviewYard.png" LogicalName="Volcano.Subtitle.PreviewYard.png" />
+    <Compile Include="SettingsUI\SettingsWindow.Shell.cs" />
+    <Compile Include="SettingsUI\SettingsWindow.Motion.cs" />
     <Compile Include="SettingsUI\SettingsWindow.cs" />
+    <Compile Include="SettingsUI\SettingsWindow.Player.cs" />
     <Compile Include="SettingsUI\SettingsWindow.CustomDialogue.cs" />
-    <Compile Include="SettingsUI\SettingsWindow.Layout.cs" />
-    <Compile Include="SettingsUI\SettingsLayout.cs" />
+    <Compile Include="SettingsUI\SettingsWindow.DialogueDetails.cs" />
+    <Compile Include="SettingsUI\SettingsWindow.CustomEffects.cs" />
+    <Compile Include="SettingsUI\SettingRow.cs" />
     <Compile Include="SettingsUI\SettingControlFactory.cs" />
     <Compile Include="SettingsUI\SettingControlFactory.Layout.cs" />
     <Compile Include="SettingsUI\NumericSettingValue.cs" />
+    <Compile Include="SettingsUI\PreviewGeometry.cs" />
     <Compile Include="SettingsUI\SettingControlFactory.FontListEditor.cs" />
     <Compile Include="SettingsUI\SettingsPreviewPanel.cs" />
     <Compile Include="Debug\DebugPhrasePanel.cs" />
@@ -246,9 +266,12 @@
     <Compile Include="Utils\SubtitleStatusAnimation.cs" />
     <Compile Include="Utils\SubtitleMarqueeTiming.cs" />
     <Compile Include="Utils\SubtitleEffectText.cs" />
+    <Compile Include="Utils\CustomSubtitleEffects.cs" />
     <Compile Include="Utils\SubtitleEffectRules.cs" />
+    <Compile Include="Utils\PresetFiles.cs" />
     <Compile Include="Utils\SubtitleApi.cs" />
     <Compile Include="SubtitleUI\SubtitleEffectRenderer.cs" />
+    <Compile Include="SubtitleUI\CustomEffectPlayback.cs" />
     <Compile Include="SubtitleUI\SubtitleGlyphCentering.cs" />
     <Compile Include="Utils\I18n.cs" />
     <Compile Include="Utils\LogThrottle.cs" />
@@ -266,6 +289,7 @@
     <Compile Include="Utils\SubtitleInterfaceCursor.cs" />
     <Compile Include="World3D\SubtitleWorld3D.cs" />
     <Compile Include="World3D\SubtitleWorld3D.Overlay.cs" />
+    <Compile Include="World3D\World3DRenderViewport.cs" />
   </ItemGroup>
   <ItemGroup Condition="$([System.String]::Copy('$(DefineConstants)').Contains('GAME_4_1'))">
     <Compile Include="MonoCompatibility\*.cs" />
@@ -288,9 +312,6 @@
       <SubtitleInstallResource Include="$(MSBuildProjectDirectory)\PhraseFilter.jsonc">
         <Destination>$(GamePluginPath)\PhraseFilter.jsonc</Destination>
       </SubtitleInstallResource>
-      <SubtitleInstallResource Include="$(MSBuildProjectDirectory)\SettingsLayout.default.json" Condition="Exists('$(MSBuildProjectDirectory)\SettingsLayout.default.json')">
-        <Destination>$(GamePluginPath)\SettingsLayout.default.json</Destination>
-      </SubtitleInstallResource>
       <SubtitleInstallResource Include="@(SubtitleLocaleFiles)">
         <Destination>$(GamePluginPath)\locales\%(SubtitleLocaleFiles.RecursiveDir)%(SubtitleLocaleFiles.Filename)%(SubtitleLocaleFiles.Extension)</Destination>
       </SubtitleInstallResource>
@@ -308,8 +329,6 @@
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(PackagePluginPath)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(MSBuildProjectDirectory)\LICENSE.txt" DestinationFolder="$(PackagePluginPath)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(MSBuildProjectDirectory)\PhraseFilter.jsonc" DestinationFiles="$(PackagePluginPath)\PhraseFilter.jsonc" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="$(MSBuildProjectDirectory)\SettingsLayout.default.json" DestinationFolder="$(PackagePluginPath)"
-          SkipUnchangedFiles="true" Condition="Exists('$(MSBuildProjectDirectory)\SettingsLayout.default.json')" />
     <Copy SourceFiles="@(SubtitleLocaleFiles)" DestinationFiles="@(SubtitleLocaleFiles->'$(PackagePluginPath)\locales\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(SubtitlePresetFiles)" DestinationFiles="@(SubtitlePresetFiles->'$(PackagePluginPath)\presets\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(SubtitlePackageDocs)" DestinationFolder="$(PackageRoot)" SkipUnchangedFiles="true" />

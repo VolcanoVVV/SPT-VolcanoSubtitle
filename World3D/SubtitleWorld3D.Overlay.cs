@@ -57,11 +57,7 @@ namespace SubtitleSystem
                 _view = camera.worldToCameraMatrix;
                 var projection = camera.nonJitteredProjectionMatrix;
                 _projection = projection.m00 != 0f && projection.m11 != 0f ? projection : camera.projectionMatrix;
-#if GAME_IL2CPP
                 _viewport = World3DRenderViewport.GetOutputRect(camera);
-#else
-                _viewport = camera.rect;
-#endif
                 _nearClip = camera.nearClipPlane;
                 _farClip = camera.farClipPlane;
                 _canvasSize = canvasSize;
@@ -85,7 +81,7 @@ namespace SubtitleSystem
                 float y = .5f + .5f * clip.y / clip.w;
                 if (!(x >= 0f && x <= 1f && y >= 0f && y <= 1f)) return false;
 
-                // Camera.rect is normalized to the display, independent of the scene render scale.
+                // Map normalized camera coordinates into the final image drawn under the overlay.
                 point = new Vector2(
                     (_viewport.x + _viewport.width * x - .5f) * _canvasSize.x,
                     (_viewport.y + _viewport.height * y - .5f) * _canvasSize.y);
@@ -101,7 +97,7 @@ namespace SubtitleSystem
 
         private void UpdateWorld3DOverlayGroup(World3DBubbleGroup group, Camera cam, in OverlayProjection projection, float now)
         {
-            var world = group.Anchor.Position + Vector3.up * (group.Anchor.VerticalOffset + _w3dSnap.ExtraOffsetY);
+            var world = group.Anchor.BubblePosition(_w3dSnap.ExtraOffsetY);
             if (group.OverlayCamera != cam)
             {
                 group.OverlayCamera = cam;

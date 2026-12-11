@@ -14,7 +14,13 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="..\presets\塔科夫战术.jsonc" LogicalName="Volcano.Subtitle.DefaultTextPreset.jsonc" />
+    <EmbeddedResource Include="..\Icon\Rendered\*.png">
+      <LogicalName>Volcano.Subtitle.Icon.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\docs\assets\volcano-subtitle-avatar.png" LogicalName="Volcano.Subtitle.Icon.brand.png" />
+    <EmbeddedResource Include="..\SettingsUI\HudWarehouse.jpg" LogicalName="Volcano.Subtitle.HudWarehouse.jpg" />
+    <EmbeddedResource Include="..\SettingsUI\PreviewYard.png" LogicalName="Volcano.Subtitle.PreviewYard.png" />
+    <EmbeddedResource Include="..\presets\styles\built-in\塔科夫战术.jsonc" LogicalName="Volcano.Subtitle.DefaultTextPreset.jsonc" />
     <Compile Include="..\Plugin.cs;..\Config\*.cs;..\Debug\*.cs;..\Patch\*.cs;..\SettingsUI\*.cs;..\SubtitleUI\*.cs;..\Utils\*.cs;..\World3D\*.cs" />
     <Reference Include="$(BepInExPath)\core\0Harmony.dll;$(BepInExPath)\core\BepInEx.Core.dll;$(BepInExPath)\core\BepInEx.Unity.IL2CPP.dll;$(BepInExPath)\core\Il2CppInterop.Runtime.dll;$(BepInExPath)\core\Il2CppInterop.Common.dll" Private="false" />
     <Reference Include="$(ManagedJsonPath);$(BepInExPath)\plugins\sptushonka\SPTushonka.Reflection.dll" Private="false" />
@@ -28,9 +34,6 @@
     <PackageDoc Include="..\README.md;..\README.en.md;..\BUILDING.md;..\BUILDING.en.md;..\CHANGELOG.md;..\LICENSE.txt" />
     <PackageResource Include="..\PhraseFilter.jsonc">
       <RelativePath>PhraseFilter.jsonc</RelativePath>
-    </PackageResource>
-    <PackageResource Include="..\SettingsLayout.default.json" Condition="Exists('..\SettingsLayout.default.json')">
-      <RelativePath>SettingsLayout.default.json</RelativePath>
     </PackageResource>
   </ItemGroup>
 

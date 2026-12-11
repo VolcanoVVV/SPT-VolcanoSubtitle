@@ -35,6 +35,9 @@ namespace Subtitle.Config
             new Dictionary<ConfigEntryBase, int>();
         private static readonly Dictionary<ConfigEntryBase, string> s_FontBundleSelectionValue =
             new Dictionary<ConfigEntryBase, string>();
+        private static readonly Dictionary<string, string> TextPresetPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, JObject> TextPresetMetadata = new Dictionary<string, JObject>(StringComparer.OrdinalIgnoreCase);
+
         private const string DefaultTextPresetName = "塔科夫战术";
         private const string LegacyDefaultTextPresetName = "default";
 
@@ -236,23 +239,16 @@ namespace Subtitle.Config
         }
 
         // ===================== 预设应用/扫描 =====================
-        private static void ApplyPresetByName(string name)
+        private static bool ApplyPresetByName(string name)
         {
             try
             {
-                if (string.IsNullOrEmpty(s_PresetsDir))
-                    s_PresetsDir = Path.Combine(Application.dataPath, "..", "BepInEx", "plugins", "subtitle", "presets");
-
                 var pick = NormalizeTextPresetName(name);
                 var path = GetTextPresetPath(pick);
                 var preset = File.Exists(path) ? SubtitleSystem.SubtitleTextPreset.LoadFromFile(path) : null;
-                if (preset?.Setting == null)
-                {
-                    s_Log.LogWarning("[Settings] Preset unavailable: " + path + ", using built-in " + DefaultTextPresetName + ".");
-                    pick = DefaultTextPresetName;
+                if (preset?.Setting == null && pick == DefaultTextPresetName)
                     preset = SubtitleSystem.SubtitleTextPreset.LoadBuiltInDefault(pick);
-                }
-                if (preset?.Setting == null) return;
+                if (preset?.Setting == null) return false;
 
                 // 从预设 Setting 写回 cfg
                 ApplySettingsOverrideFromPreset(preset);
@@ -270,10 +266,12 @@ namespace Subtitle.Config
                 }
 
                 s_Log.LogInfo("[Settings] Preset applied: " + pick);
+                return true;
             }
             catch (Exception e)
             {
                 s_Log.LogWarning("[Settings] ApplyPresetByName failed: " + e);
+                return false;
             }
         }
 
@@ -281,25 +279,29 @@ namespace Subtitle.Config
         {
             try
             {
-                if (string.IsNullOrEmpty(s_PresetsDir))
-                    s_PresetsDir = Path.Combine(Application.dataPath, "..", "BepInEx", "plugins", "subtitle", "presets");
+                TextPresetPaths.Clear();
+                TextPresetMetadata.Clear();
 
-                var list = new List<string>();
-                if (Directory.Exists(s_PresetsDir))
-                {
-                    var files = Directory.GetFiles(s_PresetsDir, "*.jsonc", SearchOption.TopDirectoryOnly);
-                    for (int i = 0; i < files.Length; i++)
+                // Bundled presets are the base. Keep old root files usable and prefer explicitly saved style presets.
+                foreach (string folder in new[] { Path.Combine(PresetFiles.Styles, "built-in"), PresetFiles.Root, PresetFiles.Styles })
+                    foreach (string file in PresetFiles.List(folder))
                     {
-                        var n = Path.GetFileNameWithoutExtension(files[i]);
-                        if (!string.IsNullOrEmpty(n) &&
-                            !string.Equals(n, LegacyDefaultTextPresetName, StringComparison.OrdinalIgnoreCase) &&
-                            !list.Contains(n, StringComparer.OrdinalIgnoreCase))
-                            list.Add(n);
+                        string id = Path.GetFileNameWithoutExtension(file);
+                        if (string.Equals(id, LegacyDefaultTextPresetName, StringComparison.OrdinalIgnoreCase)) continue;
+
+                        try
+                        {
+                            if (!(PresetFiles.Read(file) is JObject root)) continue;
+                            if (SubtitleSystem.SubtitleTextPreset.LoadFromFile(file)?.Setting == null) continue;
+                            TextPresetPaths[id] = file;
+                            if (root.GetValue("name", StringComparison.OrdinalIgnoreCase) is JObject || !TextPresetMetadata.ContainsKey(id))
+                                TextPresetMetadata[id] = root;
+                        }
+                        catch (Exception error) { s_Log.LogWarning("[Settings] Ignoring preset " + file + ": " + error.Message); }
                     }
-                }
-                list.Sort(StringComparer.OrdinalIgnoreCase);
-                if (!list.Exists(n => string.Equals(n, DefaultTextPresetName, StringComparison.OrdinalIgnoreCase)))
-                    list.Insert(0, DefaultTextPresetName);
+
+                var list = TextPresetPaths.Keys.OrderBy(id => id, StringComparer.OrdinalIgnoreCase).ToList();
+                if (!TextPresetPaths.ContainsKey(DefaultTextPresetName)) list.Insert(0, DefaultTextPresetName);
 
                 s_PresetNames = list;
                 s_PresetListLoaded = true;
@@ -612,7 +614,8 @@ namespace Subtitle.Config
         internal static string FormatPresetLabel(string name)
         {
             name = NormalizeTextPresetName(name);
-            return I18n.Text("Preset." + name, name);
+            TextPresetMetadata.TryGetValue(name, out var metadata);
+            return PresetFiles.Title(metadata, I18n.CurrentLanguage, I18n.Text("Preset." + name, name));
         }
 
         internal static int GetSelectedPresetIndex()
@@ -651,10 +654,12 @@ namespace Subtitle.Config
 
         private static string GetTextPresetPath(string name)
         {
-            if (string.IsNullOrEmpty(s_PresetsDir))
-                s_PresetsDir = Path.Combine(Application.dataPath, "..", "BepInEx", "plugins", "subtitle", "presets");
-            return Path.Combine(s_PresetsDir, NormalizeTextPresetName(name) + ".jsonc");
+            string id = NormalizeTextPresetName(name);
+            return TextPresetPaths.TryGetValue(id, out var path) ? path : null;
         }
+
+        internal static bool StylePresetExists(string title) =>
+            GetPresetNames().Contains(PresetFiles.FileStem(title), StringComparer.OrdinalIgnoreCase);
 
         internal static int RefreshPresetList()
         {
@@ -671,7 +676,7 @@ namespace Subtitle.Config
             int idx = s_SelectedPresetIndex;
             if (idx < 0 || idx >= s_PresetNames.Count) idx = 0;
             var pick = s_PresetNames[idx];
-            ApplyPresetByName(pick);
+            if (!ApplyPresetByName(pick)) return null;
             PushClientToast(I18n.Format("Toast.PresetApplied", "已应用预设：{0}", FormatPresetLabel(pick)));
             return pick;
         }
@@ -1019,17 +1024,12 @@ namespace Subtitle.Config
         // 设置预览面板「随机」按钮复用：随机挑一条通过台词过滤的真实语音行，
         // 并顺手给出猜测的角色类别（与 F12 测试按钮同一条挑选链路：voiceKey → aiType → RoleKind）。
         // 同文件内组合现有 private 实现，无需改动原方法的可见性。
-        internal static bool TryPickRandomPreviewLine(string channel, out string aiType, out RoleKind kind, out string text)
+        internal static bool TryPickRandomPreviewLine(string channel, out string voiceKey, out string trigger, out string id, out RoleKind kind, out string text)
         {
-            aiType = null;
             kind = RoleKind.Player;
             text = null;
-
-            string voiceKey, line;
-            if (!TryPickRandomAllowedLine(channel, out voiceKey, out line)) return false;
-
-            aiType = GetRandomAiTypeForTest(voiceKey);
-            kind = GuessRoleKindFromAiType(aiType);
+            if (!TryPickRandomAllowedLine(channel, out voiceKey, out var line, out trigger, out id)) return false;
+            kind = GuessRoleKindFromAiType(GetRandomAiTypeForTest(voiceKey));
             text = line;
             return true;
         }
@@ -1748,8 +1748,13 @@ namespace Subtitle.Config
             text.SetMaterialDirty();
         }
 
-        private static bool TryPickRandomAllowedLine(string channel, out string voiceKey, out string text)
+        private static bool TryPickRandomAllowedLine(string channel, out string voiceKey, out string text) =>
+            TryPickRandomAllowedLine(channel, out voiceKey, out text, out _, out _);
+
+        private static bool TryPickRandomAllowedLine(string channel, out string voiceKey, out string text,
+            out string trigger, out string id)
         {
+            trigger = id = null;
             voiceKey = null;
             text = null;
             const int maxTries = 20;
@@ -1767,6 +1772,8 @@ namespace Subtitle.Config
                 if (!allowed) continue;
 
                 voiceKey = vk;
+                trigger = phrase;
+                id = netId ?? "General";
                 text = line;
                 return true;
             }
@@ -1862,13 +1869,8 @@ namespace Subtitle.Config
         {
             try
             {
-                if (string.IsNullOrEmpty(s_PresetsDir))
-                    s_PresetsDir = Path.Combine(Application.dataPath, "..", "BepInEx", "plugins", "subtitle", "presets");
-                if (!Directory.Exists(s_PresetsDir)) Directory.CreateDirectory(s_PresetsDir);
-
-                string name = SanitizeFileNameSimple((rawName ?? "preset").Trim());
-                if (string.IsNullOrEmpty(name)) name = "preset";
-                string path = Path.Combine(s_PresetsDir, name + ".jsonc"); // 同名强制覆盖
+                string name = PresetFiles.FileStem(rawName);
+                string path = Path.Combine(PresetFiles.Styles, name + ".jsonc");
 
                 // ====== 构建 Setting（全部用 Setting.* 的“平铺键”）======
                 var S = new JObject();
@@ -1877,13 +1879,12 @@ namespace Subtitle.Config
                     try { s_SnapshotWriters[i](S); } catch { }
                 }
 
-                // 只写一个最小结构：{ "Setting": { ... } }
-                var root = new JObject();
-                root["Setting"] = S;
-
-                // pretty 格式写入，强制覆盖
-                var txt = root.ToString(Newtonsoft.Json.Formatting.Indented);
-                File.WriteAllText(path, txt, Encoding.UTF8);
+                var root = new JObject { ["Setting"] = S };
+                var labels = File.Exists(path) ? (PresetFiles.Read(path) as JObject)?["name"] as JObject : null;
+                labels = labels ?? new JObject();
+                labels[I18n.CurrentLanguage ?? I18n.DefaultLanguage] = rawName.Trim();
+                root["name"] = labels;
+                PresetFiles.Write(path, root);
                 s_Log.LogInfo("[Settings] Preset saved: " + path);   // 绝对路径写日志
                 var display = ShortPathFromBepInEx(path);            // ← 新增：转成 "BepInEx/..." 相对展示
                 return display;
@@ -1893,21 +1894,6 @@ namespace Subtitle.Config
                 s_Log.LogWarning("[Settings] Save preset failed: " + e);
                 return null;
             }
-        }
-
-        private static string SanitizeFileNameSimple(string s)
-        {
-            var bad = System.IO.Path.GetInvalidFileNameChars();
-            var sb = new StringBuilder(s.Length);
-            for (int i = 0; i < s.Length; i++)
-            {
-                char c = s[i];
-                bool ok = true;
-                for (int j = 0; j < bad.Length; j++) if (c == bad[j]) { ok = false; break; }
-                if (ok) sb.Append(c);
-            }
-            var t = sb.ToString().Trim();
-            return string.IsNullOrEmpty(t) ? "preset" : t;
         }
 
         public enum Channel { Subtitle, Danmaku, World3D }

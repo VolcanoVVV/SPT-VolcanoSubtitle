@@ -36,7 +36,7 @@ namespace Subtitle
 #endif
     {
         public const string PluginGuid = "com.volcano.subtitle";
-        internal const string PluginVersion = "2.3.0";
+        internal const string PluginVersion = "2.4.0";
         public static Plugin Instance { get; private set; }
 #if GAME_IL2CPP
         public new static ManualLogSource Log => ((BasePlugin)Instance)?.Log;

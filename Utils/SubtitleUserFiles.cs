@@ -8,34 +8,56 @@ namespace Subtitle.Utils
     internal static class SubtitleUserFiles
     {
         internal const string LegacyGuid = "Volcano.Subtitle";
-        internal const string LayoutName = "Volcano.Subtitle.Layout.json";
-        internal const string LayoutsName = "Volcano.Subtitle.Layouts";
         internal const string EffectsName = "Volcano.Subtitle.Effects.jsonc";
         internal const string EditorEffectsName = "Volcano.Subtitle.Effects.Editor.json";
 
         private const string DialoguePrefix = "Volcano.Subtitle.Dialogue.";
-        internal static string DirectoryPath => Path.Combine(PluginPaths.BepInExRootPath, "subtitle");
-        internal static string DialoguePath(string language) => Path.Combine(DirectoryPath, DialoguePrefix + language + ".json");
+        internal static string DirectoryPath => Path.Combine(PluginPaths.PluginPath, "subtitle", "user");
+        internal static string EffectsDirectory => Path.Combine(DirectoryPath, "effects");
+        internal static string DialogueDirectory => Path.Combine(DirectoryPath, "dialogue");
+        internal static string DialoguePath(string language) => Path.Combine(DialogueDirectory, DialoguePrefix + language + ".json");
 
-        // Run before binding the new GUID's configuration entries or loading any user JSON.
+        // Existing plugin data wins, followed by the previous data directory and finally the old config.
         internal static bool Migrate(string configPath)
         {
             bool copiedConfig = TryMigrate(() => CopyLegacyConfig(configPath));
-            foreach (string name in new[] { LayoutName, EffectsName, EditorEffectsName })
-                TryMigrate(() => MoveJson(name));
+            var previous = Path.Combine(PluginPaths.BepInExRootPath, "subtitle");
+            MigrateFiles(previous, "subtitle");
+            MigrateFiles(PluginPaths.ConfigPath, "config");
+            MigrateFiles(Path.Combine(previous, "legacy-config"), "legacy-config", true);
+            return copiedConfig;
+        }
 
+        private static void MigrateFiles(string root, string origin, bool archived = false)
+        {
+            if (!Directory.Exists(root)) return;
+            void Transfer(string file, string folder)
+            {
+                TryMigrate(() =>
+                {
+                    if (!File.Exists(file)) return;
+                    string name = Path.GetFileName(file);
+                    string destination = Path.Combine(folder, name);
+                    if (archived || File.Exists(destination))
+                    {
+                        string relative = folder.Substring(DirectoryPath.Length + 1);
+                        folder = Path.Combine(DirectoryPath, "archive", origin, relative);
+                        destination = Path.Combine(folder, name);
+                        if (File.Exists(destination))
+                            destination = Path.Combine(folder, Path.GetFileNameWithoutExtension(name) + "." +
+                                Guid.NewGuid().ToString("N") + Path.GetExtension(name));
+                    }
+                    Directory.CreateDirectory(folder);
+                    File.Move(file, destination);
+                });
+            }
+            Transfer(Path.Combine(root, EffectsName), EffectsDirectory);
+            Transfer(Path.Combine(root, EditorEffectsName), EffectsDirectory);
             TryMigrate(() =>
             {
-                foreach (string file in Directory.GetFiles(PluginPaths.ConfigPath, DialoguePrefix + "*.json"))
-                    TryMigrate(() => MoveJson(Path.GetFileName(file)));
-                string layouts = Path.Combine(PluginPaths.ConfigPath, LayoutsName);
-                if (!Directory.Exists(layouts)) return;
-                foreach (string file in Directory.GetFiles(layouts, "*.json"))
-                    TryMigrate(() => MoveJson(Path.Combine(LayoutsName, Path.GetFileName(file))));
-                if (Directory.GetFileSystemEntries(layouts).Length == 0)
-                    Directory.Delete(layouts);
+                foreach (string file in Directory.GetFiles(root, DialoguePrefix + "*.json"))
+                    Transfer(file, DialogueDirectory);
             });
-            return copiedConfig;
         }
 
         private static bool CopyLegacyConfig(string destination)
@@ -54,21 +76,6 @@ namespace Subtitle.Utils
             {
                 if (File.Exists(temp)) File.Delete(temp);
             }
-        }
-
-        private static void MoveJson(string relativePath)
-        {
-            string source = Path.Combine(PluginPaths.ConfigPath, relativePath);
-            if (!File.Exists(source)) return;
-            string destination = Path.Combine(DirectoryPath, relativePath);
-            if (File.Exists(destination))
-            {
-                destination = Path.Combine(DirectoryPath, "legacy-config", relativePath);
-                if (File.Exists(destination))
-                    destination += "." + Guid.NewGuid().ToString("N") + ".bak";
-            }
-            Directory.CreateDirectory(Path.GetDirectoryName(destination));
-            File.Move(source, destination);
         }
 
         private static bool TryMigrate(Func<bool> migrate)

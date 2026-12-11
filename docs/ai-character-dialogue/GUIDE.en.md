@@ -55,3 +55,5 @@ and list what is needed to finish.
 Report the output or installation path, each selector and the evidence for it, locales and voice banks covered, counts of exact entries and `General` entries, unresolved items, and the validation results. Give one repeatable match check and one fallback check. Only deploy to a game directory when authorized; otherwise deliver the merge-ready directory structure.
 
 [Developer integration guide](../CHARACTER_DIALOGUE.en.md) · [BlackGoons example](../../examples/BlackGoons-CharacterDialogue/BepInEx)
+
+[Full format and matching rules](REFERENCE.en.md)

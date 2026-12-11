@@ -31,6 +31,20 @@ namespace SubtitleSystem
             return text.Length > 0 && text.Length <= MaxLength ? text : null;
         }
 
+        internal IEnumerable<JObject> Export(string language)
+        {
+            if (!TryLoad()) yield break;
+            foreach (var voice in _entries.Properties())
+                if (voice.Value is JObject triggers)
+                    foreach (var trigger in triggers.Properties())
+                        if (trigger.Value is JObject lines)
+                            foreach (var line in lines.Properties())
+                            {
+                                string text = Get(voice.Name, trigger.Name, line.Name);
+                                if (text != null) yield return SubtitleEffectRules.Line(language, voice.Name, trigger.Name, line.Name, text);
+                            }
+        }
+
         internal IEnumerable<string> VoiceKeys()
         {
             if (TryLoad())

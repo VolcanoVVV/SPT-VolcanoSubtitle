@@ -8,27 +8,31 @@
 
 Read player speech, AI dialogue, and Lab announcements in SPT. The mod matches each voice clip to a local dialogue table. Character lines can appear as screen subtitles, scrolling comments, or overhead 3D bubbles. The UI supports Chinese, English, and Russian. Dialogue coverage varies by language and voice bank.
 
-Version **2.3.0** starts in English on a fresh installation. Change the language in F9.
+Version **2.4.0** starts in English on a fresh installation. Change the language in F9.
 
 ## Install and start
 
 1. Close the game and download the package for your SPT build. Versions 3.11, 4.0, and 4.1 have separate Mono packages. The experimental 5.0 BE IL2CPP package requires a loadable managed Newtonsoft.Json 13.x assembly. [Downloads and tested versions](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases)
-2. Merge the package's `BepInEx` folder into the game root. Check for `BepInEx/plugins/subtitle/Subtitle.dll`. Before updating, back up edited lines, presets, filters, `BepInEx/config/com.volcano.subtitle.cfg`, and `BepInEx/subtitle/`.
-3. Start the game and press **F9** to choose your language. A fresh configuration uses the Tarkov Tactical preset with subtitles, 3D bubbles, and dynamic hearing enabled. You can turn on scrolling comments separately.
+2. Merge the package's `BepInEx` folder into the game root. Check for `BepInEx/plugins/subtitle/Subtitle.dll`. Before updating, back up edited lines, presets, filters, `BepInEx/config/com.volcano.subtitle.cfg`, and `BepInEx/plugins/subtitle/user/`.
+3. Start the game and press **F9** and use **Language** at the bottom right. A fresh configuration uses the Tarkov Tactical preset with subtitles, 3D bubbles, and dynamic hearing enabled. You can turn on scrolling comments separately.
 
-FontReplace provides optional fonts. To uninstall, remove `BepInEx/plugins/subtitle/`. You can keep your personal configuration. See the [change log](CHANGELOG.md) for release history.
+Personal data lives in BepInEx/plugins/subtitle/user/. The dialogue and effects folders store custom lines and effect rules. On first launch, known files are migrated from BepInEx/subtitle/ and then from config. Existing files take priority. Conflicting copies go to user/archive/. The main CFG stays in BepInEx/config/.
+
+FontReplace provides optional fonts. Back up your user folder, presets and modified resources before removing BepInEx/plugins/subtitle/. See the [change log](CHANGELOG.md) for release history.
 
 ## Common tasks
 
 | Task | Where to go |
 | --- | --- |
-| Style captions or reduce them in combat | Set fonts, colors, and position per channel in F9. Under General, configure hiding or fading when aiming/firing and Bilingual Subtitles. A secondary line requires original text for that clip. |
-| Edit a line | In F9 → General, open the dialogue editor. Find the bank and event, then save a personal override for the selected editing language. |
-| Rearrange settings | Enable Developer Mode under F9 → Interface, then open Edit Options Layout. Drag ≡ to reorder or group items, then save and apply. Exported templates live in `BepInEx/subtitle/Volcano.Subtitle.Layouts/`. |
+| Style captions or reduce them in combat | Open F9 → General → Quick setup for size, position and channels. The scene updates live. Apply saves the current settings. General includes hearing, combat visibility, languages and streamer mode. Display contains channel styles and role colors. A secondary line requires original text for that clip. |
+| Preview dialogue effects | Open F9 → Effects → Effect preview to compare all three channels. Dialogue Manager rules follow the chosen line in subtitles, scrolling comments and 3D bubbles. Player status effects apply to subtitles only. |
+| Edit a line | Open F9 → Dialogue Manager. Search All lines across voices or choose Recent lines from this session. Restore personal overrides in My changes. |
 | Audition, export, or troubleshoot | Enable Developer Mode and developer tools under Test/Debug. Press **F8** in the hideout or a raid. Use **Play as Bot** in a raid and inspect the live event report in F9. [Diagnostics](docs/DIAGNOSTICS.en.md) |
+| Share a preset | Use F9 → Presets to save or load text styles, dialogue and effects, or channel filters. [Folders and file formats](docs/PRESET_SHARING.md) |
 
 ## Make a pack or integration
 
+- [Custom effect API and example](docs/CUSTOM_EFFECT_API.md)
 - **Add captions to your mod.** Choose an integration and open its example, from independent voice banks and custom bosses to story cues, effects, and trader views. [Third-party interfaces and examples](docs/SUBTITLE_API.en.md)
 - **Give an AI your recordings or actor data.** Pick the task, attach the inputs, and copy the brief. [AI guide](docs/AI_GUIDE.en.md)
 - **Maintain the project.** [Build and test](BUILDING.en.md) · [Translate the UI](docs/LOCALIZATION.en.md) · [Change log](CHANGELOG.md) · [License](LICENSE.txt)

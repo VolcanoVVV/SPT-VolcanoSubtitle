@@ -183,9 +183,10 @@ namespace Subtitle.DebugTools
                         var clip = clips[i];
                         if (clip == null || clip.Clip == null) continue;
                         var selected = new BotClip(entry.Key, i, clip.NetId);
-                        string label = "▶  #" + clip.NetId + "   (" + clip.Length.ToString("0.00") + "s)";
+                        string label = "#" + clip.NetId + "   (" + clip.Length.ToString("0.00") + "s)";
                         var button = UiWidgets.InstantiateButton(_clipBtnTpl, group, label,
                             new Vector2(28f, 2f), new Vector2(-8f, -2f), false, 28f);
+                        SettingsUI.SettingsWindow.UseButtonIcon(button, "play", size: 15);
                         button.onClick.AddManagedListener(() => PlayBotClip(target, selected));
                         button.gameObject.SetActive(false);
                         rows++;

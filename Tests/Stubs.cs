@@ -41,6 +41,13 @@ namespace BepInEx
 {
     public static class Paths { public static string ConfigPath; public static string GameRootPath; public static string PluginPath; public static string BepInExRootPath; }
 }
+namespace Subtitle
+{
+    internal static class Plugin
+    {
+        internal static BepInEx.Logging.ManualLogSource Log { get; } = new BepInEx.Logging.ManualLogSource();
+    }
+}
 namespace Subtitle.Config
 {
     public class Entry<T> { public T Value; public Entry(T value) { Value = value; } }
@@ -54,6 +61,7 @@ namespace Subtitle.Config
             DanmakuShowRoleTag = new Entry<bool>(false);
         public static Entry<UnityEngine.Color> SubRole_LabAnnouncer, SubText_LabAnnouncer,
             DmRole_LabAnnouncer, DmText_LabAnnouncer;
+        public static Entry<bool> SubtitleEffectsEnabled = new Entry<bool>(true);
         public static Entry<bool> StreamerModeEnabled = new Entry<bool>(false);
         public static Entry<Utils.StreamerMaskStyle> StreamerMaskStyle =
             new Entry<Utils.StreamerMaskStyle>(Utils.StreamerMaskStyle.Asterisks);

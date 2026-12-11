@@ -62,7 +62,7 @@ namespace SubtitleSystem
         private readonly Queue<GameObject> _pool = new Queue<GameObject>();
 
         // === 新增：发送队列与节流 ===
-        private struct DanmakuItem { public string Text; public Color Color; }
+        private struct DanmakuItem { public string Text; public Color Color; public SubtitleEffectPlan Effects; }
         private const int MaxQueuedDanmaku = 32;
         private readonly Queue<DanmakuItem> _danmakuQueue = new Queue<DanmakuItem>();
         private bool _spawnLoopRunning;
@@ -177,7 +177,10 @@ namespace SubtitleSystem
                 Subtitle.Config.Settings.ApplyDanmakuTextOverrides(txt);
                 var raw = child.GetComponent<SubtitleRawText>();
                 if (raw != null)
+                {
                     SubtitleChannelFonts.SetText(txt, raw.Value, Subtitle.Config.Settings.Channel.Danmaku);
+                    raw.DanmakuEffects?.InvalidateStyle();
+                }
             }
             ApplyDanmakuOpacityToItems();
         }
@@ -200,14 +203,14 @@ namespace SubtitleSystem
             TryAddDanmaku(text, color);
         }
 
-        internal bool TryAddDanmaku(string text, Color color)
+        internal bool TryAddDanmaku(string text, Color color, SubtitleEffectPlan effects = null)
         {
             if (!_danmakuInited) InitializeDanmakuLayer();
             if (_danmakuLayer == null || string.IsNullOrEmpty(text)) return false;
             // 弹幕优先跟上当前语音，积压时丢弃最旧的一条。
             if (_danmakuQueue.Count >= MaxQueuedDanmaku)
                 _danmakuQueue.Dequeue();
-            _danmakuQueue.Enqueue(new DanmakuItem { Text = text, Color = color });
+            _danmakuQueue.Enqueue(new DanmakuItem { Text = text, Color = color, Effects = effects });
             if (!_spawnLoopRunning) this.StartCoroutine(CoSpawnLoop());
             return true;
         }
@@ -227,7 +230,7 @@ namespace SubtitleSystem
                     bool failed = false;
                     try
                     {
-                        spawned = TrySpawnDanmaku(item.Text, item.Color);
+                        spawned = TrySpawnDanmaku(item);
                     }
                     catch (Exception error)
                     {
@@ -256,8 +259,10 @@ namespace SubtitleSystem
         {
             var rt = (RectTransform)go.transform;
             bool first = true;
+            var effects = go.GetComponent<SubtitleRawText>()?.DanmakuEffects;
             while (x > endX)
             {
+                effects?.UpdateDialogue(Time.unscaledTime);
                 x -= speedPxPerSec * Time.unscaledDeltaTime;
                 rt.anchoredPosition = new Vector2(x, GetDanmakuLaneY(lane, parentHeight));
                 if (first)
@@ -300,12 +305,12 @@ namespace SubtitleSystem
         }
 
         // 真的去生成一条弹幕；成功 true，车道忙 false  
-        private bool TrySpawnDanmaku(string text, Color color)
+        private bool TrySpawnDanmaku(DanmakuItem item)
         {
             var go = GetDanmakuItem();
             try
             {
-                return TrySpawnDanmaku(go, text, color);
+                return TrySpawnDanmaku(go, item.Text, item.Color, item.Effects);
             }
             catch
             {
@@ -314,7 +319,7 @@ namespace SubtitleSystem
             }
         }
 
-        private bool TrySpawnDanmaku(GameObject go, string text, Color color)
+        private bool TrySpawnDanmaku(GameObject go, string text, Color color, SubtitleEffectPlan effects)
         {
             var rt = (RectTransform)go.transform;
             var txt = go.GetComponent<TextMeshProUGUI>();
@@ -377,6 +382,12 @@ namespace SubtitleSystem
             rt.sizeDelta = new Vector2(textWidth, textHeight);
             rt.anchoredPosition = new Vector2(startX, GetDanmakuLaneY(lane, parentH));
             go.SetActive(true);
+
+            if (effects != null)
+            {
+                if (raw.DanmakuEffects == null) raw.DanmakuEffects = new SubtitleEffectRenderer(txt, Subtitle.Api.SubtitleEffectChannel.Danmaku);
+                raw.DanmakuEffects.SetPlan(effects, Time.unscaledTime, go.GetInstanceID());
+            }
 
             // 占用记录
             _lanes[lane].lastSpawnTime = Time.unscaledTime;

@@ -617,7 +617,8 @@ namespace Subtitle.DebugTools
                         string lenStr = lenSec.HasValue ? lenSec.Value.ToString("F2") : "?";
 
                         var row = UiWidgets.InstantiateButton(_clipBtnTpl, groupRT,
-                            (ac != null ? "▶ " : "□ ") + " #" + nidStr + "   (" + lenStr + "s)", new Vector2(28f, 2f), new Vector2(-8f, -2f), false, 28f);
+                            "#" + nidStr + "   (" + lenStr + "s)", new Vector2(28f, 2f), new Vector2(-8f, -2f), false, 28f);
+                        SettingsUI.SettingsWindow.UseButtonIcon(row, ac != null ? "play" : "alert", size: 15);
 
                         // 没有 AudioClip 的行置灰 & 不可点
                         if (ac == null)
@@ -701,7 +702,8 @@ row.onClick.AddManagedListener(delegate {
             groupLayout.spacing = 2f;
 
             // Header（可折叠）
-            var headerBtn = UiWidgets.InstantiateButton(_clipBtnTpl, groupRT, "▶ " + trigger, new Vector2(8f, 2f), new Vector2(-8f, -2f), false, 28f);
+            var headerBtn = UiWidgets.InstantiateButton(_clipBtnTpl, groupRT, trigger, new Vector2(8f, 2f), new Vector2(-8f, -2f), false, 28f);
+            var chevron = SettingsUI.SettingsWindow.UseButtonIcon(headerBtn, "chevron-right", size: 17);
             headerBtn.onClick.AddManagedListener(delegate {
                 // 切换子项显隐
                 bool anyActive = false;
@@ -711,13 +713,7 @@ row.onClick.AddManagedListener(delegate {
                 for (int i = 1; i < groupRT.childCount; i++)
                     groupRT.GetChild(i).gameObject.SetActive(newActive);
 
-                // 切换图标
-                var lbl = headerBtn.GetComponentInChildren<Text>();
-                if (lbl != null)
-                {
-                    string body = trigger;
-                    if (newActive) lbl.text = "▼ " + body; else lbl.text = "▶ " + body;
-                }
+                chevron.localRotation = Quaternion.Euler(0f, 0f, newActive ? -90f : 0f);
             });
             return groupRT;
         }
@@ -1327,7 +1323,7 @@ row.onClick.AddManagedListener(delegate {
                 if (string.IsNullOrEmpty(trigger)) trigger = "(UnknownTrigger)";
 
                 // 分组标题
-                AddHeaderRow(_clipContent, "▶ " + trigger);
+                AddHeaderRow(_clipContent, trigger);
 
                 var clips = GetClipsFromBank(bank);
                 if (clips == null) continue;
@@ -1623,6 +1619,7 @@ row.onClick.AddManagedListener(delegate {
 
             var img = box.AddComponent<Image>();
             img.color = new Color(0.18f, 0.18f, 0.18f, 1f);
+            SettingsUI.SettingsWindow.DrawIcon(rt, "key-value", 16, 16, UiWidgets.DialogueAccent);
 
             // 可选：固定高度，配合 VerticalLayoutGroup 更稳定
             var le = box.AddComponent<LayoutElement>();
@@ -1636,7 +1633,7 @@ row.onClick.AddManagedListener(delegate {
             var tr = label.AddComponent<RectTransform>();
             tr.anchorMin = new Vector2(0f, 0f);
             tr.anchorMax = new Vector2(1f, 1f);
-            tr.offsetMin = new Vector2(8f, 2f);
+            tr.offsetMin = new Vector2(30f, 2f);
             tr.offsetMax = new Vector2(-8f, -2f);
 
             var t = label.AddComponent<Text>();

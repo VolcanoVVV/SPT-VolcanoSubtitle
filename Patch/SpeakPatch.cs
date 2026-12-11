@@ -359,10 +359,10 @@ public static class SubtitlePatch
         bool hideWorld3D = isAi && !Settings.IsAiRoleVisible(Settings.Channel.World3D, aiKind);
 
         // A hidden channel must not pick the shared dialogue source for the others.
-        var (textSub, textDm, textW3d) = PhraseSubtitle.GetEventSubtitles(voiceKey, triggerText, netIdStr,
+        var (textSub, textDm, textW3d) = PhraseSubtitle.ResolveEvent(voiceKey, triggerText, netIdStr,
             !hideSubtitle && Settings.EnableSubtitle?.Value == true,
             !hideDanmaku && Settings.EnableDanmaku?.Value == true,
-            !hideWorld3D && Settings.EnableWorld3D?.Value != false, character);
+            !hideWorld3D && Settings.EnableWorld3D?.Value != false, character, out var recent);
 
         float clipLength = -1f;
         try { if (clip != null) clipLength = clip.Length; } catch { }
@@ -596,6 +596,19 @@ public static class SubtitlePatch
         // 各频道独立投递；诊断在投递结束后记录，失败不会阻断另外两个频道。
         var manager = SubtitleManager.Instance;
         SubtitleEffectPlan botEffects = null;
+        // ResolveEvent guarantees a common body for every accepted channel. Roll random effects once.
+        SubtitleEffectPlan sharedEffects = null;
+        bool resolvedEffects = false;
+        SubtitleEffectPlan EffectsFor(string prefix, string body)
+        {
+            if (!resolvedEffects)
+            {
+                resolvedEffects = true;
+                sharedEffects = SubtitleEffectRules.Build(null, body, aiTypeRaw, voiceKey, triggerText, netIdStr,
+                    cultist: kind == Settings.RoleKind.Cultist, sourceVoice: recent.Voice, sourceId: recent.Id);
+            }
+            return sharedEffects?.WithPrefix(prefix);
+        }
         bool botPlayback = Subtitle.DebugTools.DebugPhrasePanel.IsBotPlayback(speakerInstance, trigger, netIdStr);
         float dur = clipLength >= 0f ? Mathf.Max(0f, clipLength) + 0.5f : 0.8f;
         string WithOriginal(string full, string dialogue, string prefix, Settings.Channel channel)
@@ -609,6 +622,7 @@ public static class SubtitlePatch
             }
             return BilingualSubtitles.Append(full, original, prefix);
         }
+        bool anyAccepted = false;
         if (subStatus == "PENDING")
         {
             try
@@ -621,12 +635,12 @@ public static class SubtitlePatch
                     if (audioLength > 0f) voiceDuration = audioLength;
                 }
                 catch { /* The tagged clip duration still works when its audio asset is unavailable. */ }
-                var plan = SubtitleEffectRules.Build(showRoleSub ? roleColoredSub : null, textSub, aiTypeRaw,
-                    voiceKey, triggerText, netIdStr, cultist: kind == Settings.RoleKind.Cultist);
+                var plan = EffectsFor(showRoleSub ? roleColoredSub : null, textSub);
                 bool accepted = manager != null && manager.isActiveAndEnabled &&
                     manager.TryAddSubtitle(WithOriginal(fullSub, textSub, showRoleSub ? roleColoredSub : null,
                         Settings.Channel.Subtitle), colorSub, dur, kind, plan, voiceDurationSec: voiceDuration);
                 if (botPlayback && accepted) botEffects = plan;
+                anyAccepted |= accepted;
                 subStatus = manager == null || !manager.isActiveAndEnabled ? "DROP: manager unavailable" :
                     accepted ? "ACCEPTED | " + (diagnosticsOn ? PhraseSubtitle.DescribeResolution("Subtitle", voiceKey, triggerText, netIdStr, character) : "") : "DROP: subtitle capacity or panel";
                 if (accepted && isZombieNonTagilla) s_LastZombieSubtitleTime = Time.unscaledTime;
@@ -641,9 +655,12 @@ public static class SubtitlePatch
         {
             try
             {
+                var plan = EffectsFor(showRoleDm ? roleColoredDm : null, textDm);
                 bool accepted = manager != null && manager.isActiveAndEnabled &&
                     manager.TryAddDanmaku(WithOriginal(fullDm, textDm, showRoleDm ? roleColoredDm : null,
-                        Settings.Channel.Danmaku), colorDm);
+                        Settings.Channel.Danmaku), colorDm, plan);
+                if (botPlayback && accepted && botEffects == null) botEffects = plan;
+                anyAccepted |= accepted;
                 dmStatus = manager == null || !manager.isActiveAndEnabled ? "DROP: manager unavailable" :
                     accepted ? "QUEUED | " + (diagnosticsOn ? PhraseSubtitle.DescribeResolution("Danmaku", voiceKey, triggerText, netIdStr, character) : "") : "DROP: danmaku layer";
                 if (accepted && isZombieNonTagilla) s_LastZombieDanmakuTime = Time.unscaledTime;
@@ -658,9 +675,12 @@ public static class SubtitlePatch
         {
             try
             {
+                var plan = EffectsFor(showRoleW3d ? roleColoredW3d : null, textW3d);
                 bool accepted = manager != null && manager.isActiveAndEnabled && speakerPlayer != null &&
                     manager.TryAddWorld3D(speakerPlayer, WithOriginal(fullW3d, textW3d, showRoleW3d ? roleColoredW3d : null,
-                        Settings.Channel.World3D), colorW3d, dur, dynamicLimitW3d);
+                        Settings.Channel.World3D), colorW3d, dur, dynamicLimitW3d, effects: plan);
+                if (botPlayback && accepted && botEffects == null) botEffects = plan;
+                anyAccepted |= accepted;
                 w3dStatus = manager == null || !manager.isActiveAndEnabled ? "DROP: manager unavailable" :
                     speakerPlayer == null ? "DROP: speaker unresolved" :
                     accepted ? "ACCEPTED | " + (diagnosticsOn ? PhraseSubtitle.DescribeResolution("World3D", voiceKey, triggerText, netIdStr, character) : "") : "DROP: world anchor or capacity";
@@ -672,6 +692,7 @@ public static class SubtitlePatch
                 if (LogThrottle.Allow("dispatch.world3d", 10)) s_Log.LogWarning("[World3D] dispatch failed: " + e);
             }
         }
+        if (anyAccepted && !botPlayback) PhraseSubtitle.Remember(recent);
         if (botPlayback)
             Subtitle.DebugTools.DebugPhrasePanel.ObserveBotPlayback(speakerInstance, trigger, netIdStr, subStatus, dmStatus, w3dStatus, botEffects);
         if (diagnosticsOn) Subtitle.DebugTools.DebugDiagnostics.RecordVoice(voiceKey, triggerText, netIdStr,

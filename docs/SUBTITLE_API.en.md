@@ -1,19 +1,16 @@
-# Third-party subtitle interfaces and examples
+# Integrate Volcano Subtitle
 
-[简体中文](SUBTITLE_API.md) · **English** · [Project home](../README.en.md)
+[简体中文](SUBTITLE_API.md) · **English**
 
-Start with the playback source. Speech played by the game's voice system can look up captions automatically. If your script starts the audio, submit the caption at the same cue. This table describes the current source. When targeting a release, check that its DLL includes the interface you need.
+| What do you want to do? | Start here |
+| --- | --- |
+| Add captions to a custom voice bank | Put event and clip IDs in `voices/<VoiceKey>.jsonc`. [Voice pack guide](VOICE_PACK_TUTORIAL.en.md) |
+| Give a custom boss its own captions for existing audio | Match a role, nickname, or specific actor in a character JSONC pack. [Character dialogue](CHARACTER_DIALOGUE.en.md) |
+| Caption a radio line, story cue, or animation | Call `SubtitleApi.TryShowDialogue` when the audio starts. [Radio example](../examples/ScriptedDialogue.md) |
+| Look up caption text for your own UI | Call `PhraseSubtitle.GetSubtitleForChannel`. [Lookup example](../examples/VoiceLookup.md) |
+| Add an effect to a line or word | Use a built-in rule or register a C# effect. [Rule example](../examples/DialogueEffects.md) · [Custom effects](CUSTOM_EFFECT_API.md#english) |
+| Caption native dialogue in a trader or story window on 5.0 BE | Use `DialogueCaptionSession` to receive the main caption and any available original text. [Window example](../examples/NativeCaptionPresenter.md) |
 
-| Your use case | Integration | SPT targets | Example |
-| --- | --- | --- | --- |
-| A new bank has the same lines for every speaker | `voices/<VoiceKey>.jsonc`, keyed by event and clip ID | 3.11, 4.0, 4.1, 5.0 BE | [Vill-V bank and clip index](../examples/HeadVoiceSelector-VillV/README.en.md) |
-| A custom boss needs its own lines for stock audio | `characters/<modId>/<characterId>.jsonc`. Match a client-visible role or role plus reserved nickname. Client plugins can also bind a `ProfileId`. | Same four | [Two BlackGoons actors](../examples/BlackGoons-CharacterDialogue/README.en.md) · [Fields and registration](CHARACTER_DIALOGUE.en.md) |
-| Your animation, radio, or story script starts a line | Call `SubtitleApi.TryShowDialogue` on the Unity main thread for the local subtitle channel | Same four | [Play a story cue](../examples/ScriptedDialogue.md) |
-| Your UI needs the caption text for a known clip | `PhraseSubtitle.GetSubtitleForChannel` returns text using channel filters and bank fallbacks | Same four | [Look up a clip](../examples/VoiceLookup.md) |
-| Shake, garble, or blur a line or keyword | Apply a subtitle effect rule, or pass a `DialogueEffect` with a scripted cue | Same four | [Apply a keyword effect](../examples/DialogueEffects.md) |
-| A content pack already displays dialogue through VisitAPI | Enable the built-in VisitAPI takeover in F9 | 4.1 with VisitAPI | [Verify the VisitAPI integration](../examples/VisitAPI.md) |
-| Your own trader or story window needs native captions | `DialogueCaptionSession` v5 supplies the primary and optional original line to your renderer | 5.0 BE only | [Handle and release captions](../examples/NativeCaptionPresenter.md) |
+Install JSONC files under `BepInEx/plugins/subtitle/locales/<language>/` on the client and reload localization in F9. C# plugins reference `Subtitle.dll` for their target SPT build and use the dependency GUID `com.volcano.subtitle`. In Fika, each client displaying captions needs the matching resources. Deliver scripted cues to every client that should display them.
 
-**Install and verify.** Both table types go under the client's `BepInEx/plugins/subtitle/locales/<lang>/` (`ch`, `en`, or `ru`). Select the locale and reload localization resources in F9, then trigger speech on the actual actor. In the event report, `VOICE` identifies an exact bank match and `CHARACTER` identifies an actor-specific line. [Export or write a voice table](VOICE_PACK_TUTORIAL.en.md) · [Diagnostics and fallbacks](DIAGNOSTICS.en.md)
-
-**C# and multiplayer.** The plugin GUID is `com.volcano.subtitle`. Reference the target build's `Subtitle.dll`. Voice tables can feed all three display channels. In Fika, install the resources on each receiving client. Each client that should display a scripted line must receive the cue and call the API locally. Explicit actor bindings also need registration on each receiving client.
+For compatibility, matching rules, and troubleshooting, see the [AI integration guide](AI_GUIDE.en.md) and [technical reference](ai-integration/REFERENCE.md).

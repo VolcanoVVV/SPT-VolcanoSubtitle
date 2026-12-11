@@ -1,4 +1,5 @@
 using SubtitleSystem;
+using Subtitle.Api;
 using TMPro;
 using System;
 using BepInEx.Configuration;
@@ -16,9 +17,8 @@ namespace Subtitle.SettingsUI
     /// 只有少量测量/强制换行/背景盒计算在 SubtitleComponent、SubtitleWorld3D 里是 private，
     /// 这里按原逻辑等价复制（不改动原文件可见性）。不经过 SubtitleManager，不生成真实字幕。
     /// 实时刷新：OnEnable 订阅 Settings.Config.SettingChanged，任何设置写入都会重排样例；OnDisable/OnDestroy 退订。
-    /// 预览不体现：屏幕锚点/偏移/安全区等纯屏幕定位项（面板内无从对应），弹幕的滚动运动也不体现；
-    /// 字幕超长滚动（marquee）不演示动画，不换行且超限时以“截断+省略号”静态样例呈现（盒宽与真实渲染一致）。
-    /// 底部控制行：可循环切换角色类别（驱动三个样例的标签/颜色）、输入自定义台词（留空回退默认样例），
+    /// 共用场景里的锚点和偏移按比例示意。弹幕、长句滚动和状态特效不播放动画。
+    /// 底部可选角色或输入自定义台词。
     /// 「随机」按钮复用 Settings.TryPickRandomPreviewLine 挑一条真实语音行并联动角色类别。
     /// 面板根部带 RectMask2D（由 SettingsWindow 添加），所有样例都被裁剪在面板内。
     /// </summary>
@@ -32,14 +32,103 @@ namespace Subtitle.SettingsUI
         // —— 预览状态：选中的角色类别 / 自定义台词 / 最近一次随机台词（RefreshAll 统一读取） ——
         private Settings.RoleKind _kind = Settings.RoleKind.PmcUsec;
         private string _customText = "";
-        private string _lastRandomLine;
+        private string _lastRandomLine, _randomVoice, _randomTrigger, _randomId;
+        private DialogueEffectKind? _demo;
+        private readonly SubtitleEffectRenderer[] _renderers = new SubtitleEffectRenderer[3];
 
-        // 面板宽度监视：窗口被拖拽缩放后自动重排样例（SettingChanged 之外唯一的尺寸变化来源）
-        private float _lastPaneW = -1f;
+        internal void SetDemo(DialogueEffectKind? kind)
+        {
+            if (_demo == kind) return;
+            _demo = kind;
+            RequestRefresh();
+        }
+
+        private void ClearEffects()
+        {
+            foreach (var renderer in _renderers) renderer?.Clear();
+        }
+
+        private RectTransform _scene;
+        private Texture2D _backdrop;
+        private RawImage _picture;
+        private Vector2 _lastSize;
+        private CanvasGroup _danmakuOpacity;
         private int _refreshAttempts;
+        private bool _panoramic;
+        private bool _sceneLoadFailed;
+        private float _previewDistance = 42f;
+        private int _hudSubtitleFontSize, _hudBubbleFontSize;
+        private float _hudSubtitleBackgroundOpacity, _hudDanmakuOpacity;
+        private RectTransform _controls;
+        private Action _afterHudRefresh;
+        private readonly SubtitleEffectPlan[] _hudPlans = new SubtitleEffectPlan[3];
+
+        internal RectTransform HudStage => _scene;
+        internal RectTransform HudBox(int channel) =>
+            channel == 0 ? _subRowRt : channel == 1 ? _dmText.rectTransform : _w3dBubbleRt;
+
+        internal void EnablePanoramic(SettingsPreviewPanel source, Action afterRefresh)
+        {
+            _panoramic = true;
+            _afterHudRefresh = afterRefresh;
+            _demo = source._demo;
+            _kind = source._kind;
+#if GAME_IL2CPP
+            if (_kind == Settings.RoleKind.Narrator) _kind = Settings.RoleKind.PmcUsec;
+#endif
+            _customText = source._customText;
+            _lastRandomLine = source._lastRandomLine;
+            _randomVoice = source._randomVoice;
+            _randomTrigger = source._randomTrigger;
+            _randomId = source._randomId;
+            _scene.offsetMin = Vector2.zero;
+            _controls.gameObject.SetActive(false);
+            _noteText.gameObject.SetActive(false);
+            _previewDistance = HudLayout.ReferenceDistance;
+            RequestRefresh();
+        }
+
+        internal void SetHudBackground(bool live)
+        {
+            if (_picture.enabled == !live) return;
+            _picture.enabled = !live;
+            RequestRefresh();
+        }
+
+        internal Vector2 WarehouseHeadInViewport()
+        {
+            Rect uv = _picture.uvRect;
+            Vector2 head = HudLayout.WarehouseHead;
+            return new Vector2((head.x - uv.x) / uv.width, (head.y - uv.y) / uv.height);
+        }
+
+        internal void SetHudStyle(int subtitleSize, float subtitleBackgroundOpacity, float danmakuOpacity, int bubbleSize)
+        {
+            _hudSubtitleFontSize = subtitleSize;
+            _hudSubtitleBackgroundOpacity = subtitleBackgroundOpacity;
+            _hudDanmakuOpacity = danmakuOpacity;
+            _hudBubbleFontSize = bubbleSize;
+            RequestRefresh();
+        }
+
+        internal void SetHudDistance(float distance)
+        {
+            if (_previewDistance == distance) return;
+            _previewDistance = distance;
+            RequestRefresh();
+        }
+
+        internal void ReplayHudEffect(int channel, float start)
+        {
+            var renderer = _renderers[channel];
+            renderer.Clear();
+            if (_hudPlans[channel] != null)
+                renderer.SetPlan(_hudPlans[channel], start, 23);
+        }
+
 
         // —— 底部控制行 ——
-        private Text _kindBtnLabel;
+        private Dropdown _kindPicker;
         private Text _roleLabel;
         private Text _lineLabel;
         private Text _linePlaceholder;
@@ -47,19 +136,16 @@ namespace Subtitle.SettingsUI
         private Text _noteText;
 
         // —— 字幕样例 ——
-        private Text _subCaption;
         private RectTransform _subStage;
         private RectTransform _subRowRt;
         private TextMeshProUGUI _subText;
         private Image _subBg; // 懒创建（对应真实实现里的 "BG" 子节点）
 
         // —— 弹幕样例 ——
-        private Text _dmCaption;
         private RectTransform _dmStage;
         private TextMeshProUGUI _dmText;
 
         // —— 3D气泡样例 ——
-        private Text _w3dCaption;
         private RectTransform _w3dStage;
         private RectTransform _w3dBubbleRt;
         private Image _w3dBg;
@@ -69,8 +155,6 @@ namespace Subtitle.SettingsUI
         private bool _subscribed;
 
         private static readonly Color CaptionColor = new Color(0.75f, 0.75f, 0.75f, 1f);
-        private static readonly Color StageColor = new Color(0f, 0f, 0f, 0.25f);
-        private static readonly Color NoteColor = new Color(0.55f, 0.55f, 0.55f, 1f);
 
         // 与 SubtitleComponent.ApplyRowLayoutAndBackground 保持一致的默认盒宽比
         private const float DefaultMaxWidthPercent = 0.9f;
@@ -84,6 +168,11 @@ namespace Subtitle.SettingsUI
         private void Awake()
         {
             _pane = (RectTransform)transform;
+            _scene = UiWidgets.CreateRect(_pane, "Scene", Vector2.zero, Vector2.one, new Vector2(0,88), Vector2.zero);
+            _scene.gameObject.AddComponent<RectMask2D>();
+            _picture = _scene.gameObject.AddComponent<RawImage>();
+            _picture.raycastTarget = false;
+            _picture.color = new Color(.14f,.18f,.2f,1);
             BuildSamples();
             BuildNote();
             BuildControlRow();
@@ -92,11 +181,18 @@ namespace Subtitle.SettingsUI
         private void LateUpdate()
         {
             if (_pane == null) return;
-            if (Mathf.Abs(_pane.rect.width - _lastPaneW) > 1f) RequestRefresh();
-            if (_refreshAttempts <= 0) return;
-
-            _refreshAttempts--;
-            if (RefreshAll()) _refreshAttempts = 0;
+            if ((_scene.rect.size - _lastSize).sqrMagnitude > 1f) RequestRefresh();
+            if (_refreshAttempts > 0)
+            {
+                if (_backdrop == null && _picture.enabled && !_sceneLoadFailed) LoadScene();
+                _refreshAttempts--;
+                ClearEffects();
+                if (RefreshAll()) _refreshAttempts = 0;
+            }
+            _afterHudRefresh?.Invoke();
+            float now = Time.unscaledTime;
+            foreach (var renderer in _renderers)
+                renderer?.Update(now, default, _demo.HasValue || Settings.SubtitleEffectsEnabled?.Value == true);
         }
 
         private void OnEnable()
@@ -107,12 +203,45 @@ namespace Subtitle.SettingsUI
 
         private void OnDisable()
         {
+            ClearEffects();
             Unsubscribe();
         }
 
         private void OnDestroy()
         {
             Unsubscribe();
+            if (_backdrop != null) Destroy(_backdrop);
+        }
+
+        // Decode once, on first open. Keep the preview usable even if an engine lacks the image decoder.
+        internal Texture2D GetSceneTexture()
+        {
+            if (_backdrop == null && _picture.enabled && !_sceneLoadFailed) LoadScene();
+            return _backdrop;
+        }
+
+        private void LoadScene()
+        {
+            string asset = _panoramic ? "HudWarehouse.jpg" : "PreviewYard.png";
+            try
+            {
+                using (var stream = typeof(SettingsPreviewPanel).Assembly.GetManifestResourceStream("Volcano.Subtitle." + asset))
+                using (var reader = new System.IO.BinaryReader(stream))
+                {
+                    var bytes = reader.ReadBytes(checked((int)stream.Length));
+                    _backdrop = new Texture2D(2,2,TextureFormat.RGBA32,false);
+                    if (!ImageConversion.LoadImage(_backdrop,bytes,true)) throw new InvalidOperationException(asset);
+                    _picture.texture = _backdrop;
+                    _picture.color = _panoramic ? Color.white : new Color(.82f,.84f,.86f,1);
+                }
+            }
+            catch (Exception ex)
+            {
+                if (_backdrop != null) Destroy(_backdrop);
+                _backdrop = null;
+                _sceneLoadFailed = true;
+                Plugin.Log?.LogWarning("[SettingsPreview] " + ex.Message);
+            }
         }
 
         // ---------- 实时刷新订阅 ----------
@@ -141,16 +270,13 @@ namespace Subtitle.SettingsUI
 
         internal void RefreshLocalization()
         {
-            if (_subCaption != null) _subCaption.text = I18n.Text("Preview.CaptionSubtitle", "字幕");
-            if (_dmCaption != null) _dmCaption.text = I18n.Text("Preview.CaptionDanmaku", "弹幕");
-            if (_w3dCaption != null) _w3dCaption.text = I18n.Text("Preview.CaptionWorld3D", "3D气泡");
-            if (_noteText != null)
-                _noteText.text = I18n.Text("Preview.Note", "注：锚点/偏移/安全区等屏幕定位项不在预览中体现；样例文本含敏感词，用于演示主播模式打码。");
             if (_roleLabel != null) _roleLabel.text = I18n.Text("Preview.Role", "角色");
             if (_lineLabel != null) _lineLabel.text = I18n.Text("Preview.Line", "台词");
             if (_linePlaceholder != null)
                 _linePlaceholder.text = I18n.Text("Preview.LinePlaceholder", "留空使用默认样例");
             if (_randomButtonLabel != null) _randomButtonLabel.text = I18n.Text("Preview.Random", "随机");
+            _kindPicker.ClearOptions();
+            foreach (var kind in kCycleKinds) _kindPicker.options.Add(new Dropdown.OptionData(KindDisplayName(kind)));
             UpdateKindButtonLabel();
             RequestRefresh();
         }
@@ -162,16 +288,15 @@ namespace Subtitle.SettingsUI
         private void BuildSamples()
         {
             // 字幕：舞台 → 行（居中）→ BG(懒) + Text
-            _subCaption = CreateCaption(_pane, "SubCaption", I18n.Text("Preview.CaptionSubtitle", "字幕"));
-            _subStage = CreateStage(_pane, "SubStage");
+            _subStage = CreateStage(_scene, "SubStage");
             _subRowRt = CreateCenteredChild(_subStage, "SubRow");
             _subText = CreateSampleText(_subRowRt, "Text");
             _subText.richText = true;
             _subText.overflowMode = TextOverflowModes.Overflow; // 与真实渲染一致：不硬截断台词
 
             // 弹幕：舞台 → 单条静态文本（真实弹幕从右往左滚动，预览只做静态样式样例）
-            _dmCaption = CreateCaption(_pane, "DmCaption", I18n.Text("Preview.CaptionDanmaku", "弹幕"));
-            _dmStage = CreateStage(_pane, "DmStage");
+            _dmStage = CreateStage(_scene, "DmStage");
+            _danmakuOpacity = _dmStage.gameObject.AddComponent<CanvasGroup>();
             _dmText = CreateSampleText(_dmStage, "DmText");
             _dmText.richText = true;
             _dmText.alignment = TextAlignmentOptions.Left; // 与 SubtitleDanmaku 一致
@@ -179,34 +304,38 @@ namespace Subtitle.SettingsUI
             _dmText.overflowMode = TextOverflowModes.Overflow;
 
             // 3D气泡：舞台 → 气泡(背景 Image) → Text（World3D 的 2D 近似）
-            _w3dCaption = CreateCaption(_pane, "W3dCaption", I18n.Text("Preview.CaptionWorld3D", "3D气泡"));
-            _w3dStage = CreateStage(_pane, "W3dStage");
+            _w3dStage = CreateStage(_scene, "W3dStage");
             _w3dBubbleRt = CreateCenteredChild(_w3dStage, "Bubble");
             _w3dBg = _w3dBubbleRt.gameObject.AddComponent<Image>();
             _w3dBg.raycastTarget = false;
             _w3dTextRt = CreateCenteredChild(_w3dBubbleRt, "Text");
             _w3dText = _w3dTextRt.gameObject.AddComponent<TextMeshProUGUI>();
+            _renderers[0] = new SubtitleEffectRenderer(_subText, preview: true);
+            _renderers[1] = new SubtitleEffectRenderer(_dmText, SubtitleEffectChannel.Danmaku, preview: true);
+            _renderers[2] = new SubtitleEffectRenderer(_w3dText, SubtitleEffectChannel.World3D, preview: true);
             _w3dText.richText = true;
             _w3dText.overflowMode = TextOverflowModes.Overflow; // 与 SubtitleWorld3D 一致
         }
 
         private void BuildNote()
         {
-            _noteText = UiWidgets.CreateText(_pane, "Note",
-                I18n.Text("Preview.Note", "注：锚点/偏移/安全区等屏幕定位项不在预览中体现；样例文本含敏感词，用于演示主播模式打码。"),
-                11, TextAnchor.UpperLeft, Vector2.zero, Vector2.zero);
-            _noteText.color = NoteColor;
+            _noteText = UiWidgets.CreateText(_pane, "Note", "",
+                13, TextAnchor.MiddleCenter, Vector2.zero, Vector2.zero);
+            _noteText.color = new Color(.69f,.73f,.72f,1);
+            _noteText.resizeTextForBestFit = true;
+            _noteText.resizeTextMinSize = 11;
+            _noteText.resizeTextMaxSize = 13;
             _noteText.horizontalOverflow = HorizontalWrapMode.Wrap;
             _noteText.verticalOverflow = VerticalWrapMode.Truncate;
             var rt = _noteText.rectTransform;
             rt.anchorMin = new Vector2(0f, 0f);
             rt.anchorMax = new Vector2(1f, 0f);
             rt.pivot = new Vector2(0.5f, 0f);
-            rt.sizeDelta = new Vector2(0f, 30f);
+            rt.sizeDelta = new Vector2(-28f, 32f);
             rt.anchoredPosition = Vector2.zero;
         }
 
-        // ---------- 底部控制行：角色循环按钮 + 自定义台词输入框 + 随机按钮 ----------
+        // ---------- 底部控制行：角色下拉框 + 自定义台词输入框 + 随机按钮 ----------
 
         // 角色类别循环顺序：与颜色查找表的键集合一致（不含 Unknown）
         private static readonly Settings.RoleKind[] kCycleKinds =
@@ -222,33 +351,22 @@ namespace Subtitle.SettingsUI
 
         private void BuildControlRow()
         {
-            // 固定在面板底部、注释条（0~30px）之上；锚点拉伸，随面板宽度自适应
-            var row = UiWidgets.CreateRect(_pane, "ControlRow",
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 32f), new Vector2(0f, 58f));
-
-            _roleLabel = UiWidgets.CreateText(row, "RoleLabel", I18n.Text("Preview.Role", "角色"), 12, TextAnchor.MiddleLeft, Vector2.zero, Vector2.zero);
+            var row = _controls = UiWidgets.CreateRect(_pane, "ControlRow", Vector2.zero, Vector2.right,
+                new Vector2(17,36), new Vector2(-17,74));
+            _roleLabel = UiWidgets.CreateText(row, "RoleLabel", "", 16, TextAnchor.MiddleLeft, Vector2.zero, Vector2.zero);
             _roleLabel.color = CaptionColor;
-            PlaceFixed(_roleLabel.rectTransform, 2f, 28f);
-
-            // 角色循环按钮：点击切到下一类别，驱动三个样例的标签与颜色
-            var kindBtn = UiWidgets.CreateButton(row, "KindBtn", KindDisplayName(_kind),
-                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Color(0.25f, 0.25f, 0.25f, 1f), 12, true);
-            var kindBtnRt = kindBtn.GetComponent<RectTransform>();
-            kindBtnRt.pivot = new Vector2(0f, 0.5f);
-            kindBtnRt.sizeDelta = new Vector2(104f, 22f);
-            kindBtnRt.anchoredPosition = new Vector2(32f, 0f);
-            _kindBtnLabel = kindBtn.GetComponentInChildren<Text>();
-            kindBtn.onClick.AddManagedListener(delegate
+            PlaceFixed(_roleLabel.rectTransform, 0, 54);
+            var kinds = UiWidgets.CreateRect(row, "Roles", Vector2.zero, Vector2.up, new Vector2(55,0), new Vector2(230,0));
+            _kindPicker = SettingControlFactory.CreatePicker(kinds);
+            _kindPicker.onValueChanged.AddManagedListener<int>(index =>
             {
-                int idx = System.Array.IndexOf(kCycleKinds, _kind);
-                _kind = kCycleKinds[(idx + 1) % kCycleKinds.Length];
-                UpdateKindButtonLabel();
+                if (index < 0 || index >= kCycleKinds.Length) return;
+                _kind = kCycleKinds[index];
                 RequestRefresh();
             });
-
-            _lineLabel = UiWidgets.CreateText(row, "LineLabel", I18n.Text("Preview.Line", "台词"), 12, TextAnchor.MiddleLeft, Vector2.zero, Vector2.zero);
+            _lineLabel = UiWidgets.CreateText(row, "LineLabel", "", 16, TextAnchor.MiddleLeft, Vector2.zero, Vector2.zero);
             _lineLabel.color = CaptionColor;
-            PlaceFixed(_lineLabel.rectTransform, 140f, 28f);
+            PlaceFixed(_lineLabel.rectTransform, 250, 75);
 
             // 自定义台词输入框：留空 = 回退默认样例（默认样例含“操”，用于演示主播模式打码）
             var inputGo = UnityCompat.CreateGameObject("LineInput", typeof(RectTransform), typeof(Image), typeof(InputField));
@@ -257,17 +375,17 @@ namespace Subtitle.SettingsUI
             inputRt.anchorMin = new Vector2(0f, 0.5f);
             inputRt.anchorMax = new Vector2(1f, 0.5f);
             inputRt.pivot = new Vector2(0.5f, 0.5f);
-            inputRt.offsetMin = new Vector2(170f, -11f);
-            inputRt.offsetMax = new Vector2(-58f, 11f);
-            inputGo.GetComponent<Image>().color = new Color(0.18f, 0.18f, 0.18f, 1f);
+            inputRt.offsetMin = new Vector2(325f, -19f);
+            inputRt.offsetMax = new Vector2(-124f, 19f);
+            inputGo.GetComponent<Image>().color = new Color(.17f,.20f,.21f,1);
             var input = inputGo.GetComponent<InputField>();
 
-            _linePlaceholder = UiWidgets.CreateText(inputRt, "Placeholder", I18n.Text("Preview.LinePlaceholder", "留空使用默认样例"), 12, TextAnchor.MiddleLeft,
+            _linePlaceholder = UiWidgets.CreateText(inputRt, "Placeholder", I18n.Text("Preview.LinePlaceholder", "留空使用默认样例"), 16, TextAnchor.MiddleLeft,
                 new Vector2(6f, 0f), new Vector2(-6f, 0f));
             _linePlaceholder.color = new Color(0.5f, 0.5f, 0.5f, 1f);
             _linePlaceholder.fontStyle = FontStyle.Italic;
 
-            var inputText = UiWidgets.CreateText(inputRt, "Text", "", 12, TextAnchor.MiddleLeft,
+            var inputText = UiWidgets.CreateText(inputRt, "Text", "", 16, TextAnchor.MiddleLeft,
                 new Vector2(6f, 0f), new Vector2(-6f, 0f));
             inputText.color = Color.white;
             inputText.supportRichText = false; // 输入框里原文显示，不解析富文本标签
@@ -276,25 +394,34 @@ namespace Subtitle.SettingsUI
             input.placeholder = _linePlaceholder;
             input.onValueChanged.AddManagedListener(delegate (string v)
             {
+                _lastRandomLine = null;
                 _customText = v;
                 RequestRefresh();
             });
 
             // 随机按钮：挑一条真实语音行（走台词过滤），并联动角色类别
             var randBtn = UiWidgets.CreateButton(row, "RandomBtn", I18n.Text("Preview.Random", "随机"),
-                new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Color(0.25f, 0.25f, 0.25f, 1f), 12, true);
+                new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), UiWidgets.DialogueButton, 16, true);
             var randBtnRt = randBtn.GetComponent<RectTransform>();
+            UiWidgets.SetDialogueRowColor(randBtn,UiWidgets.DialogueButton);
             randBtnRt.pivot = new Vector2(1f, 0.5f);
-            randBtnRt.sizeDelta = new Vector2(52f, 22f);
+            randBtnRt.sizeDelta = new Vector2(108f, 38f);
             randBtnRt.anchoredPosition = new Vector2(-2f, 0f);
             _randomButtonLabel = randBtn.GetComponentInChildren<Text>(true);
             randBtn.onClick.AddManagedListener(delegate
             {
-                string aiType, line;
+                string line;
                 Settings.RoleKind picked;
-                if (Settings.TryPickRandomPreviewLine("Subtitle", out aiType, out picked, out line))
+                string channel = Settings.EnableSubtitle?.Value != false ? "Subtitle" :
+                    Settings.EnableDanmaku?.Value == true ? "Danmaku" : "World3D";
+                if (Settings.TryPickRandomPreviewLine(channel, out var voice, out var trigger, out var id, out picked, out line))
                 {
+                    input.SetTextWithoutNotify("");
+                    _customText = "";
                     _lastRandomLine = line;
+                    _randomVoice = voice;
+                    _randomTrigger = trigger;
+                    _randomId = id;
                     _kind = picked; // voiceKey → aiType → RoleKind，与 F12 测试按钮同一归类链路
                     UpdateKindButtonLabel();
                     RequestRefresh();
@@ -318,7 +445,8 @@ namespace Subtitle.SettingsUI
 
         private void UpdateKindButtonLabel()
         {
-            if (_kindBtnLabel != null) _kindBtnLabel.text = KindDisplayName(_kind);
+            _kindPicker.SetValueWithoutNotify(Math.Max(0, Array.IndexOf(kCycleKinds, _kind)));
+            _kindPicker.RefreshShownValue();
         }
 
         private static string KindDisplayName(Settings.RoleKind kind)
@@ -377,24 +505,8 @@ namespace Subtitle.SettingsUI
             }
         }
 
-        private static Text CreateCaption(RectTransform parent, string name, string label)
-        {
-            var t = UiWidgets.CreateText(parent, name, label, 13, TextAnchor.MiddleLeft,
-                new Vector2(6f, 0f), new Vector2(-6f, 0f));
-            t.color = CaptionColor;
-            return t;
-        }
-
-        private static RectTransform CreateStage(RectTransform parent, string name)
-        {
-            var rt = UiWidgets.CreateRect(parent, name,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), Vector2.zero, Vector2.zero);
-            var img = rt.gameObject.AddComponent<Image>();
-            img.color = StageColor;
-            img.raycastTarget = false;
-            rt.gameObject.AddComponent<RectMask2D>();
-            return rt;
-        }
+        private static RectTransform CreateStage(RectTransform parent, string name) =>
+            UiWidgets.CreateRect(parent, name, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
         // 在父节点中央放置一个子节点（尺寸由 Refresh 按内容计算）
         private static RectTransform CreateCenteredChild(RectTransform parent, string name)
@@ -417,62 +529,63 @@ namespace Subtitle.SettingsUI
 
         private bool RefreshAll()
         {
-            _lastPaneW = _pane.rect.width;
-            float paneW = _lastPaneW >= 50f ? _lastPaneW : 400f;
-            float y = 2f;
-            bool subtitleReady = RefreshSample(_subCaption, _subStage, _subText, RefreshSubtitle, paneW, ref y);
+            _lastSize = _scene.rect.size;
+            if (_lastSize.x < 50 || _lastSize.y < 50) return false;
+            if (_backdrop != null && _picture.enabled)
+            {
+                var (w,h) = PreviewGeometry.Crop(_lastSize.x,_lastSize.y,_backdrop.width,_backdrop.height);
+                _picture.uvRect = new Rect((1-w)/2,(1-h)/2,w,h);
+            }
+            bool voices = true;
 #if GAME_IL2CPP
-            bool showVoices = _kind != Settings.RoleKind.Narrator;
-            _dmCaption.gameObject.SetActive(showVoices);
-            _dmStage.gameObject.SetActive(showVoices);
-            _w3dCaption.gameObject.SetActive(showVoices);
-            _w3dStage.gameObject.SetActive(showVoices);
-            if (!showVoices) return subtitleReady;
+            voices = _kind != Settings.RoleKind.Narrator;
 #endif
-            bool danmakuReady = RefreshSample(_dmCaption, _dmStage, _dmText, RefreshDanmaku, paneW, ref y);
-            bool bubbleReady = RefreshSample(_w3dCaption, _w3dStage, _w3dText, RefreshWorld3D, paneW, ref y);
-            return subtitleReady && danmakuReady && bubbleReady;
-        }
-
-        private static bool RefreshSample(Text caption, RectTransform stage, TextMeshProUGUI text,
-            Func<float, float> refresh, float paneW, ref float y)
-        {
-            const float minStageHeight = 36f;
-            y = PlaceStrip(caption.rectTransform, y, 20f);
-            float height = Mathf.Max(stage.rect.height, minStageHeight);
-            bool ready = false;
-            try
-            {
-                text.enabled = true;
-                height = PositiveSize(refresh(paneW), minStageHeight);
-                ready = true;
-            }
-            catch (Exception e)
-            {
-                // A font change can leave partial geometry. Keep the slot and retry on the next frame.
-                text.enabled = false;
-                if (LogThrottle.Allow("preview." + stage.name, 10))
-                    Plugin.Log?.LogWarning("[SettingsPreview] " + stage.name + ": " + e.Message);
-            }
-
-            y = PlaceStrip(stage, y, height) + 10f;
+            bool sub = _panoramic || _demo.HasValue || Settings.EnableSubtitle?.Value != false;
+            bool dm = _panoramic || voices && (_demo.HasValue || Settings.EnableDanmaku?.Value == true);
+            bool bubble = _panoramic || voices && (_demo.HasValue || Settings.EnableWorld3D?.Value == true);
+            _noteText.text = _demo.HasValue ? I18n.Text("Player.DemoNote","") : sub || dm || bubble ? I18n.Text("Preview.Note","") : I18n.Text("Player.NoChannel","");
+            _danmakuOpacity.alpha = _panoramic ? _hudDanmakuOpacity : Settings.DanmakuOpacity?.Value ?? 1f;
+            int anchor = (int)(Settings.SubtitleLayoutAnchor?.Value ?? Settings.TextAnchorOption.LowerCenter);
+            bool custom = anchor == (int)Settings.TextAnchorOption.Custom;
+            if (anchor < 0 || anchor > 8) anchor = 7;
+            var offset = new Vector2((Settings.SubtitleLayoutOffsetX?.Value ?? 0)*_lastSize.x/1920,
+                (Settings.SubtitleLayoutOffsetY?.Value ?? 0)*_lastSize.y/1080);
+            bool ready = PlaceSample(sub,_subStage,_subRowRt,_subText,RefreshSubtitle,
+                custom ? HudLayout.CustomSubtitlePosition() : new Vector2((anchor%3)*.5f,.89f-(anchor/3)*.39f),
+                custom ? Vector2.zero : offset);
+            ready &= PlaceSample(dm,_dmStage,_dmText.rectTransform,_dmText,RefreshDanmaku,
+                new Vector2(.26f,1-(Settings.DanmakuTopOffsetPercent?.Value ?? .1f)-.1f),Vector2.zero);
+            ready &= PlaceSample(bubble,_w3dStage,_w3dBubbleRt,_w3dText,RefreshWorld3D,
+                new Vector2(.59f,.63f),Vector2.zero);
             return ready;
         }
 
-        // 顶对齐竖排：把条带放在距顶部 y 处，返回条带底边的 y
-        private static float PlaceStrip(RectTransform rt, float y, float height)
+        private bool PlaceSample(bool visible, RectTransform stage, RectTransform box, TextMeshProUGUI text,
+            Action<float> refresh, Vector2 location, Vector2 offset)
         {
-            rt.anchorMin = new Vector2(0f, 1f);
-            rt.anchorMax = new Vector2(1f, 1f);
-            rt.pivot = new Vector2(0.5f, 1f);
-            rt.sizeDelta = new Vector2(0f, height);
-            rt.anchoredPosition = new Vector2(0f, -y);
-            return y + height;
+            stage.gameObject.SetActive(visible);
+            if (!visible) return true;
+            try
+            {
+                text.enabled = true;
+                refresh(_lastSize.x);
+                box.anchoredPosition = new Vector2(
+                    PreviewGeometry.Position(_lastSize.x,box.sizeDelta.x,14,location.x,offset.x),
+                    PreviewGeometry.Position(_lastSize.y,box.sizeDelta.y,10,location.y,offset.y));
+                return true;
+            }
+            catch (Exception e)
+            {
+                text.enabled = false;
+                if (LogThrottle.Allow("preview." + stage.name, 10))
+                    Plugin.Log?.LogWarning("[SettingsPreview] " + stage.name + ": " + e.Message);
+                return false;
+            }
         }
 
         // ---------- 字幕样例 ----------
 
-        private float RefreshSubtitle(float paneW)
+        private void RefreshSubtitle(float paneW)
         {
             // 1) 组句：角色标签（可被“显示PMC名字”替换）+ 主播模式打码 + 距离后缀，与 SpeakPatch.EmitPhrase 一致
             string aiType, fallbackLabel, nameForShow;
@@ -485,6 +598,7 @@ namespace Subtitle.SettingsUI
 
             // 2) 样式：与 CreateSubtitleLine 同一入口
             Settings.ApplySubtitleTextOverrides(_subText);
+            if (_panoramic) _subText.fontSize = _hudSubtitleFontSize;
             _subText.color = Settings.GetTextColor(_kind, Settings.Channel.Subtitle);
 #if GAME_IL2CPP
             if (_kind == Settings.RoleKind.Narrator)
@@ -492,6 +606,8 @@ namespace Subtitle.SettingsUI
                 line = NativeNarration.FormatNarratorPreview(GetSampleLine(I18n.Text("NativeNarration.Sample", "这里已经很久没有人来过了。")),
                     Settings.SubtitleShowRoleTag?.Value != false);
                 _subText.color = Color.white;
+                _renderers[0].SetPlan(_demo.HasValue ? SubtitleEffectPlan.Demo(_demo.Value, line, null) : null,
+                    Time.unscaledTime, 23);
             }
 #endif
 
@@ -515,7 +631,7 @@ namespace Subtitle.SettingsUI
                 SubtitleChannelFonts.SetText(_subText, line, Settings.Channel.Subtitle);
             }
 
-            // 3) 行盒/背景：ApplyRowLayoutAndBackground 的等价简化（面板内无屏幕锚点，只做居中）
+            // 3) 行盒/背景：ApplyRowLayoutAndBackground 的等价简化
             var layout = Settings.BuildSubtitleLayoutSpec() ?? new SubtitleSystem.TextStyle.LayoutSpec();
             var bgSpec = Settings.BuildSubtitleBackgroundSpec() ?? new SubtitleSystem.TextStyle.BackgroundSpec();
 
@@ -581,9 +697,6 @@ namespace Subtitle.SettingsUI
             txtRt.anchoredPosition = new Vector2(-shadowDx * 0.5f, glyphOffset - shadowDy * 0.5f);
 
             ApplySubtitleBackground(bgSpec, boxW, boxH);
-
-            float stageH = boxH + 12f;
-            return stageH;
         }
 
         // 背景盒：与 ApplyRowLayoutAndBackground 第 8 步一致（懒建 "BG"、颜色/九宫格/背景投影）
@@ -610,6 +723,7 @@ namespace Subtitle.SettingsUI
                 Color bcol;
                 if (!SubtitleSystem.ColorUtil.TryParseColor(bgSpec.color, out bcol))
                     bcol = new Color(0f, 0f, 0f, 0.35f);
+                if (_panoramic) bcol.a = _hudSubtitleBackgroundOpacity;
                 _subBg.color = bcol;
 
                 if (!string.IsNullOrEmpty(bgSpec.sprite))
@@ -653,7 +767,7 @@ namespace Subtitle.SettingsUI
 
         // ---------- 弹幕样例 ----------
 
-        private float RefreshDanmaku(float paneW)
+        private void RefreshDanmaku(float paneW)
         {
             string aiType, fallbackLabel, nameForShow;
             GetKindSampleInfo(_kind, out aiType, out fallbackLabel, out nameForShow);
@@ -675,14 +789,11 @@ namespace Subtitle.SettingsUI
             var rt = _dmText.rectTransform;
             rt.sizeDelta = new Vector2(Mathf.Min(pref.x + 4f, dmMaxW), pref.y + 4f);
             rt.anchoredPosition = Vector2.zero;
-
-            float stageH = pref.y + 14f;
-            return stageH;
         }
 
         // ---------- 3D气泡样例 ----------
 
-        private float RefreshWorld3D(float paneW)
+        private void RefreshWorld3D(float paneW)
         {
             string aiType, fallbackLabel, nameForShow;
             GetKindSampleInfo(_kind, out aiType, out fallbackLabel, out nameForShow);
@@ -694,6 +805,7 @@ namespace Subtitle.SettingsUI
 
             // 与 SubtitleWorld3D 同一入口（字体/对齐/换行/描边/投影）
             Settings.ApplyWorld3DTMPOverrides(_w3dText);
+            if (_panoramic) _w3dText.fontSize = _hudBubbleFontSize;
             _w3dText.color = Settings.GetTextColor(_kind, Settings.Channel.World3D);
 
             bool wrap = Settings.World3DWrap != null && Settings.World3DWrap.Value;
@@ -722,30 +834,36 @@ namespace Subtitle.SettingsUI
             _w3dBg.enabled = bgEnabled;
             if (bgEnabled && Settings.World3DBGColor != null)
                 _w3dBg.color = Settings.World3DBGColor.Value;
-
-            float stageH = bubbleH + 12f;
-            return stageH;
         }
 
         // ---------- 组句（SpeakPatch.EmitPhrase 的等价简化：角色标签可被名字替换、距离后缀、主播模式打码） ----------
 
-        private static string ComposePreviewLine(Settings.RoleKind kind, Settings.Channel ch,
+        private string ComposePreviewLine(Settings.RoleKind kind, Settings.Channel ch,
             string aiType, string fallbackLabel, string nameForShow, string sampleText,
             ConfigEntry<bool> showRole, ConfigEntry<bool> showDist)
         {
             string body = Subtitle.Utils.StreamerFilter.Apply(sampleText);
             string result = body;
+            string prefix = null;
 
             if (showRole == null || showRole.Value)
             {
                 string role = Settings.GetRoleLabel(aiType, fallbackLabel);
                 string tag = Settings.ChooseSpeakerLabel(ch, kind == Settings.RoleKind.PmcBear || kind == Settings.RoleKind.PmcUsec,
                     kind == Settings.RoleKind.Scav, role, nameForShow);
-                result = Settings.WrapRoleTag(tag + "：", kind, ch) + result;
+                prefix = Settings.WrapRoleTag(tag + "：", kind, ch);
+                result = prefix + result;
             }
 
+            bool random = !string.IsNullOrEmpty(_lastRandomLine) && string.IsNullOrEmpty(_customText);
+            var plan = _demo.HasValue ? SubtitleEffectPlan.Demo(_demo.Value, body, prefix) :
+                SubtitleEffectRules.Build(prefix, body, aiType, random ? _randomVoice : null,
+                    random ? _randomTrigger : null, random ? _randomId : null,
+                    sourceVoice: random ? _randomVoice : null, sourceId: random ? _randomId : null);
+            if (_panoramic) _hudPlans[(int)ch] = plan;
+            if (plan != null) _renderers[(int)ch].SetPlan(plan, Time.unscaledTime, 23);
             if (showDist != null && showDist.Value)
-                result += " <b>·</b>42m";
+                result += $" <b>·</b>{_previewDistance:0}m";
 
             return result;
         }

@@ -11,6 +11,8 @@
 
 **还没有录音？** 在 F9 → 界面开启「开发者模式」，再到「测试/调试」启用开发者工具。进藏身处或战局按 F8，选声线并点击「导出声线」。等导出结束，把 `BepInEx/plugins/subtitle/VoiceExports/<声线目录>/` 整个交给 AI，保留原文件名。
 
+给已有 Mod 接字幕时，可把[第三方接入技术参考](ai-integration/REFERENCE.md)和目标构建交给 AI。参考页涵盖 Fika、VisitAPI、脚本对白、原生呈现器和自定义特效。
+
 ## 复制给 AI
 
 ```text

@@ -84,6 +84,8 @@ namespace SubtitleSystem
             public SubtitleRawText(System.IntPtr pointer) : base(pointer) { }
 #endif
             public string Value;
+            internal SubtitleEffectRenderer DanmakuEffects;
+            private void OnDisable() => DanmakuEffects?.Clear();
         }
 
         // 超长滚动的几何信息随行复用，重新排版时继续使用该行原来的播放起点。
@@ -114,6 +116,7 @@ namespace SubtitleSystem
             public bool HeightAnimating;
             public bool Exiting;
             internal SubtitleEffectRenderer Effects;
+            private void OnDestroy() => Effects?.Clear();
         }
 
         private long _lineSequence;
@@ -208,7 +211,8 @@ namespace SubtitleSystem
             ApplyStackSettings();
 
             var layout = Subtitle.Config.Settings.BuildSubtitleLayoutSpec();
-            var anchor = ParseLayoutAnchor(layout != null ? layout.anchor : null);
+            bool custom = Subtitle.Config.Settings.SubtitleLayoutAnchor?.Value == Subtitle.Config.Settings.TextAnchorOption.Custom;
+            var anchor = custom ? TextAnchor.MiddleCenter : ParseLayoutAnchor(layout != null ? layout.anchor : null);
 
             float offsetX = 0f;
             float offsetY = 0f;
@@ -247,6 +251,13 @@ namespace SubtitleSystem
                 rt.anchorMax = new Vector2(1f, ay);
                 rt.pivot = new Vector2(0.5f, ay);
                 rt.anchoredPosition = new Vector2(offsetX + safeX, baseY + offsetY + safeY);
+                if (custom)
+                {
+                    var position = Subtitle.SettingsUI.HudLayout.CustomSubtitlePosition();
+                    rt.anchorMin = new Vector2(0f, position.y);
+                    rt.anchorMax = new Vector2(1f, position.y);
+                    rt.anchoredPosition = new Vector2((position.x - .5f) * (selfRt != null ? selfRt.rect.width : Screen.width), 0f);
+                }
 #if GAME_IL2CPP || GAME_4_1
                 _stackNaturalY = rt.anchoredPosition.y;
                 _narrationReserveOffset = 0f;

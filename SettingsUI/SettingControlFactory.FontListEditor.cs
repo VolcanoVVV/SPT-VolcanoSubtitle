@@ -104,7 +104,8 @@ namespace Subtitle.SettingsUI
                         MoveFont(entry, captured, -1); // 首位再上移为无操作
                         rebuildList();
                     });
-                    var del = CreateLayoutButton(row, "Del", "✕", 24f);
+                    var del = CreateLayoutButton(row, "Del", "", 24f);
+                    SettingsWindow.UseButtonIcon(del, "close", iconOnly: true, size: 15);
                     del.onClick.AddManagedListener(delegate
                     {
                         RemoveFont(entry, captured);
@@ -127,9 +128,11 @@ namespace Subtitle.SettingsUI
         {
             var row = CreateInnerRow(parent, 26f);
             CreateLayoutLabel(row, title, 56f, 12, TextAnchor.MiddleLeft, HintGray);
-            var prev = CreateLayoutButton(row, "Prev", "◀", 24f);
+            var prev = CreateLayoutButton(row, "Prev", "", 24f);
+            SettingsWindow.UseButtonIcon(prev, "chevron-right", iconOnly: true, rotation: 180, size: 15);
             var nameLabel = CreateLayoutLabel(row, "", 0f, 13, TextAnchor.MiddleCenter, Color.white);
-            var next = CreateLayoutButton(row, "Next", "▶", 24f);
+            var next = CreateLayoutButton(row, "Next", "", 24f);
+            SettingsWindow.UseButtonIcon(next, "chevron-right", iconOnly: true, size: 15);
             var add = CreateLayoutButton(row, "Add", I18n.Text("FontList.Add", "添加"), 44f);
 
             int idx = 0;

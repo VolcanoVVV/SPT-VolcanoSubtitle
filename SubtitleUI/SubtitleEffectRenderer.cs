@@ -17,23 +17,32 @@ namespace SubtitleSystem
         };
 
         private readonly TextMeshProUGUI _source;
+        private readonly SubtitleEffectChannel _channel;
+        private readonly bool _preview;
+        private CustomEffectPlayback _extensions;
+        private SubtitleTextWarpPatch.GlyphProcessor _processGlyph;
+        private Action _beginGeometry;
+        private int _rewriteFrame = -1;
         private List<KeyValuePair<int, TextMeshProUGUI>> _warpLayers;
         private bool _warping;
         private float _nextWarpUpdate;
-        private TextMeshProUGUI[] _dialogueBlur;
+        private TextMeshProUGUI[] _dialogueBlur, _movingBlur;
+        private int _frame = -1;
         private TextMeshProUGUI[] _statusBlur;
         private RectTransform _motionRoot;
         private SubtitleEffectPlan _plan;
         private TextMeshProUGUI _stable, _shake, _garble, _ghostLeft, _ghostRight;
         private string _paintedSource;
         private bool _shownShake, _shownGarble, _shownStatusBlur, _shownGhost;
-        private bool _containsShake, _containsGarble, _containsBlur, _visible;
+        private bool _containsShake, _containsGarble, _containsBlur, _staticBlur, _visible;
         private float _start;
         private int _seed;
 
-        internal SubtitleEffectRenderer(TextMeshProUGUI source)
+        internal SubtitleEffectRenderer(TextMeshProUGUI source, SubtitleEffectChannel channel = SubtitleEffectChannel.Subtitle, bool preview = false)
         {
             _source = source;
+            _channel = channel;
+            _preview = preview;
         }
 
         internal void SetPlan(SubtitleEffectPlan plan, float now, int seed)
@@ -42,12 +51,17 @@ namespace SubtitleSystem
             _plan = plan;
             _start = now;
             _seed = seed;
-            _containsShake = plan != null && Array.IndexOf(plan.Glyphs, DialogueEffectKind.Shake) >= 0;
-            _containsGarble = plan != null && Array.IndexOf(plan.Glyphs, DialogueEffectKind.Garble) >= 0;
-            _containsBlur = plan != null && Array.IndexOf(plan.Glyphs, DialogueEffectKind.Blur) >= 0;
+            _frame = -1;
+            _containsShake = plan?.NeedsLayer(DialogueEffectKind.Shake) == true;
+            _containsGarble = plan?.NeedsLayer(DialogueEffectKind.Garble) == true;
+            _containsBlur = plan?.NeedsLayer(DialogueEffectKind.Blur) == true;
+            _staticBlur = _containsBlur && plan.NeedsLayer(DialogueEffectKind.Blur, moving: true);
         }
 
         internal void InvalidateStyle() => _paintedSource = null;
+
+        internal void UpdateDialogue(float now) =>
+            Update(now, default, Subtitle.Config.Settings.SubtitleEffectsEnabled?.Value == true);
 
         internal bool UpdatePreview(float started, float now)
         {
@@ -65,12 +79,25 @@ namespace SubtitleSystem
         {
             if (!_source) return;
 
-            float elapsed = now - _start;
-            bool shake = _containsShake && elapsed < .68f;
+            float elapsed = Mathf.Max(0f, now - _start);
+            if (enabled && _plan?.Custom != null && _extensions == null)
+            {
+                if (!_motionRoot) _motionRoot = CreateLayerRect("SubtitleEffects", _source.transform);
+                _extensions = new CustomEffectPlayback(_plan, _motionRoot, _channel, _preview, _seed);
+                _processGlyph = _extensions.Modify;
+                _beginGeometry = _extensions.BeginGeometry;
+            }
+            bool custom = _extensions?.Active == true;
+            var motion = _plan?.Shake;
+            var noise = _plan?.Noise;
+            bool shake = _containsShake && (motion?.Continuous == true || elapsed < .68f);
             bool garble = _containsGarble && elapsed < .52f;
-            if (!enabled || (!shake && !garble && !_containsBlur && !status.HasEffect))
+            int frame = noise != null && (noise.Continuous || elapsed < .52f)
+                ? Mathf.FloorToInt(Mathf.Max(0, elapsed) * noise.Rate) : -1;
+            if (!enabled || (!shake && !garble && !_containsBlur && !status.HasEffect && frame < 0 && _plan?.Style == null && _plan?.HasVertexEffects != true && !custom))
             {
                 if (_visible) RestoreBase();
+                if (!enabled) StopCustomEffects();
                 return;
             }
 
@@ -78,7 +105,12 @@ namespace SubtitleSystem
             bool ghost = status.Ghost > .002f;
             bool repaint = !_visible || _paintedSource != _source.text || shake != _shownShake ||
                 garble != _shownGarble || statusBlur != _shownStatusBlur || ghost != _shownGhost;
-            if (repaint) Repaint(shake, garble, statusBlur, ghost);
+            repaint |= _frame != frame;
+            _frame = frame;
+            int rewriteFrame = _extensions?.RewritesGlyphs == true ? Mathf.FloorToInt(elapsed * 30f) : -1;
+            repaint |= _rewriteFrame != rewriteFrame;
+            _rewriteFrame = rewriteFrame;
+            if (repaint) Repaint(shake, garble, statusBlur, ghost, elapsed);
 
             float textScale = Mathf.Clamp(_source.fontSize / 32f, .75f, 1.35f);
             _motionRoot.anchoredPosition = status.Motion * textScale;
@@ -87,9 +119,11 @@ namespace SubtitleSystem
 
             if (shake)
             {
-                float strength = 2.8f * Mathf.Clamp01(1f - elapsed / .68f);
-                _shake.rectTransform.anchoredPosition = new Vector2(
-                    Mathf.Sin(elapsed * 93f) * strength, Mathf.Sin(elapsed * 131f) * strength * .65f);
+                float strength = (motion?.Amount ?? 2.8f) * (motion?.Continuous == true ? 1f : Mathf.Clamp01(1f - elapsed / .68f));
+                float phase = elapsed * (motion?.Rate ?? 15) * 2f * Mathf.PI;
+                var offset = new Vector2(Mathf.Sin(phase) * strength, Mathf.Sin(phase * 1.41f) * strength * .65f);
+                _shake.rectTransform.anchoredPosition = offset;
+                if (_plan.Overlap && _movingBlur != null) PositionBlur(_movingBlur, offset);
                 SetOpacity(_shake, coreOpacity);
             }
             if (garble) SetOpacity(_garble, coreOpacity);
@@ -115,12 +149,14 @@ namespace SubtitleSystem
                 SetOpacity(_ghostLeft, opacity * .31f);
                 SetOpacity(_ghostRight, opacity * .19f);
             }
+            _extensions?.Draw(elapsed);
             UpdateWarp(now, status.WarpAmplitude * textScale, status.WarpPhase, repaint);
         }
 
         private void UpdateWarp(float now, float amplitude, float phase, bool repaint)
         {
-            if (!(amplitude > .005f))
+            bool custom = _extensions?.Active == true;
+            if (!(amplitude > .005f) && _plan?.HasVertexEffects != true && !custom)
             {
                 ClearWarp();
                 return;
@@ -132,7 +168,8 @@ namespace SubtitleSystem
             foreach (var layer in _warpLayers)
             {
                 if (layer.Value != null && layer.Value.gameObject.activeSelf)
-                    SubtitleTextWarpPatch.Request(layer.Key, layer.Value, amplitude, phase);
+                    SubtitleTextWarpPatch.Request(layer.Key, layer.Value, amplitude, phase, _plan, Mathf.Max(0f, now - _start),
+                        custom ? _processGlyph : null, custom ? _beginGeometry : null, custom && layer.Value == _stable);
                 else
                     SubtitleTextWarpPatch.Forget(layer.Key);
             }
@@ -146,13 +183,15 @@ namespace SubtitleSystem
             {
                 SubtitleTextWarpPatch.Forget(layer.Key);
                 if (layer.Value != null && layer.Value.gameObject.activeSelf)
-                    layer.Value.SetVerticesDirty();
+                    SubtitleTextWarpPatch.Rebuild(layer.Value);
             }
         }
 
-        private void Repaint(bool shake, bool garble, bool statusBlur, bool ghost)
+        private void Repaint(bool shake, bool garble, bool statusBlur, bool ghost, float elapsed)
         {
-            string source = _source.text;
+            string source = _plan == null ? _source.text : SubtitleEffectText.Decorate(_source.text, _plan, _frame, _seed);
+            if (_rewriteFrame >= 0)
+                source = SubtitleEffectText.RewriteGlyphs(source, _plan, (index, glyph) => _extensions.Rewrite(index, glyph, elapsed));
             bool splitDialogue = shake || garble || _containsBlur;
             string stable = splitDialogue
                 ? SubtitleEffectText.Paint(source, _plan, 0, shake, garble, _seed)
@@ -161,21 +200,8 @@ namespace SubtitleSystem
             SetLayer(ref _shake, shake ? SubtitleEffectText.Paint(source, _plan, DialogueEffectKind.Shake, shake, garble, _seed) : null, shake, 1f);
             SetLayer(ref _garble, garble ? SubtitleEffectText.Paint(source, _plan, DialogueEffectKind.Garble, shake, garble, _seed) : null, garble, 1f);
 
-            if (_containsBlur)
-            {
-                string blurred = SubtitleEffectText.Paint(source, _plan, DialogueEffectKind.Blur, shake, garble, _seed);
-                if (_dialogueBlur == null) _dialogueBlur = new TextMeshProUGUI[BlurOffsets.Length];
-                for (int i = 0; i < _dialogueBlur.Length; i++)
-                {
-                    SetLayer(ref _dialogueBlur[i], blurred, true, i == 0 ? .24f : i <= 4 ? .15f : .09f);
-                    _dialogueBlur[i].rectTransform.anchoredPosition = BlurOffsets[i] * (i <= 4 ? 6f : 4.2f);
-                }
-            }
-            else if (_dialogueBlur != null)
-            {
-                foreach (var layer in _dialogueBlur)
-                    if (layer) layer.gameObject.SetActive(false);
-            }
+            SetBlur(ref _dialogueBlur, shake ? _staticBlur : _containsBlur, source, DialogueEffectKind.Blur, shake, garble);
+            SetBlur(ref _movingBlur, shake && _plan.Overlap, source, SubtitleEffectPlan.MovingBlur, shake, garble);
 
             string statusText = null;
             if (statusBlur || ghost)
@@ -194,10 +220,34 @@ namespace SubtitleSystem
             _shownGarble = garble;
             _shownStatusBlur = statusBlur;
             _shownGhost = ghost;
-            _paintedSource = source;
+            _paintedSource = _source.text;
             _visible = true;
             _motionRoot.gameObject.SetActive(true);
             SetOpacity(_source, 0f);
+        }
+
+        private void SetBlur(ref TextMeshProUGUI[] layers, bool active, string source,
+            DialogueEffectKind kind, bool shake, bool garble)
+        {
+            if (!active)
+            {
+                if (layers != null)
+                    foreach (var layer in layers)
+                        if (layer) layer.gameObject.SetActive(false);
+                return;
+            }
+            string blurred = SubtitleEffectText.Paint(source, _plan, kind, shake, garble, _seed);
+            if (layers == null) layers = new TextMeshProUGUI[BlurOffsets.Length];
+            for (int i = 0; i < layers.Length; i++)
+                SetLayer(ref layers[i], blurred, true, i == 0 ? .24f : i <= 4 ? .15f : .09f);
+            PositionBlur(layers, Vector2.zero);
+        }
+
+        private void PositionBlur(TextMeshProUGUI[] layers, Vector2 offset)
+        {
+            float radius = _plan.Blur?.Amount ?? 6;
+            for (int i = 0; i < layers.Length; i++)
+                layers[i].rectTransform.anchoredPosition = offset + BlurOffsets[i] * (i <= 4 ? radius : radius * .7f);
         }
 
         private void SetLayer(ref TextMeshProUGUI layer, string text, bool active, float opacity)
@@ -265,8 +315,18 @@ namespace SubtitleSystem
         internal void Clear()
         {
             if (_visible) RestoreBase();
+            StopCustomEffects();
             _plan = null;
             _containsShake = _containsGarble = _containsBlur = false;
+        }
+
+        private void StopCustomEffects()
+        {
+            _extensions?.Dispose();
+            _extensions = null;
+            _processGlyph = null;
+            _beginGeometry = null;
+            _rewriteFrame = -1;
         }
 
         private void RestoreBase()

@@ -1,3 +1,4 @@
+using Newtonsoft.Json.Linq;
 #if GAME_IL2CPP
 using KeyboardShortcut = BepInEx.Unity.IL2CPP.Configuration.KeyboardShortcut;
 #endif
@@ -19,12 +20,12 @@ namespace Subtitle.SettingsUI
     // partial：*FontFamilyCsv 字体列表编辑器在 SettingControlFactory.FontListEditor.cs
     internal static partial class SettingControlFactory
     {
-        private static readonly Color RowBg = new Color(1f, 1f, 1f, 0.02f);
-        private static readonly Color BtnNormal = new Color(0.25f, 0.25f, 0.25f, 1f);
-        private static readonly Color BtnOn = new Color(0.20f, 0.45f, 0.20f, 1f);
+        private static readonly Color RowBg = new Color(.105f,.13f,.133f,1);
+        private static readonly Color BtnNormal = new Color(.18f,.211f,.215f,1);
+        private static readonly Color BtnOn = new Color(.21f, .37f, .25f, 1f);
         private static readonly Color SliderBg = new Color(0.30f, 0.30f, 0.30f, 1f);
-        private static readonly Color SliderHandle = new Color(0.60f, 0.60f, 0.60f, 1f);
-        private static readonly Color InputBg = new Color(0.16f, 0.16f, 0.16f, 1f);
+        private static readonly Color SliderHandle = UiWidgets.DialogueAccent;
+        private static readonly Color InputBg = new Color(.14f,.166f,.175f,1);
         private static readonly Color HintGray = new Color(0.65f, 0.65f, 0.65f, 1f);
 
         // 键名里冗余的频道前缀，显示时剥掉（仅外观，不改实际 Key）
@@ -39,10 +40,10 @@ namespace Subtitle.SettingsUI
         {
             if (entry == null || entry.Definition == null) return true;
             // 图形化设置入口仍是 F12 的 IMGUI 按钮，不在设置窗口内重复生成。
-            // 注意："99. 测试" 调试区不再整体跳过，作为普通分类进 GUI（显示名见 SettingsWindow.FormatSectionName）。
+            // 注意："99. 测试" 调试区不再整体跳过，作为普通分类进 GUI。
             var attrs = GetCmAttributes(entry);
             if (attrs != null && attrs.CustomDrawer != null) return true;
-            // 以下值由 BuildSpecialRows 的专用行渲染，普通列表里不再生成泛型字符串控件。
+            // 以下值由 布局中的专用行渲染，普通列表里不再生成泛型字符串控件。
             if (ReferenceEquals(entry, Settings.UiLanguage) ||
                 ReferenceEquals(entry, Settings.TextPresetName) ||
                 ReferenceEquals(entry, Settings.SubtitleFontBundleName) ||
@@ -149,8 +150,7 @@ namespace Subtitle.SettingsUI
 
         // ---------- 入口 ----------
 
-        // requestRebuild：仅“子选项组的父开关”行传入 —— 父 bool 被切换/重置后子项组要刷新置灰状态，
-        // 由调用方（SettingsWindow）重建中栏；普通行保持 null，行为不变
+        // requestRebuild updates related rows when a setting changes their state or structure.
         internal static void Build(ConfigEntryBase entry, RectTransform parent, Action<string> setHint, Action requestRebuild = null)
         {
             // 显示名/悬停说明走 I18n；语言表缺失时回落到 剥频道前缀的键 / ConfigDescription 原文
@@ -171,7 +171,7 @@ namespace Subtitle.SettingsUI
             }
             else if (type.IsEnum)
             {
-                BuildEnumCycle(entry, parent, label, tooltip, setHint);
+                BuildEnumPicker(entry, parent, label, tooltip, setHint);
             }
             else if (type == typeof(KeyboardShortcut))
             {
@@ -180,18 +180,18 @@ namespace Subtitle.SettingsUI
             else if (type == typeof(string))
             {
                 if (Settings.IsChannelFontEntry(entry))
-                    BuildFontBundleRow(parent, (ConfigEntry<string>)entry, label, setHint);
+                    BuildFontBundleRow(parent, (ConfigEntry<string>)entry, label, setHint, requestRebuild);
                 else
                 {
                     var list = GetAcceptableList(entry);
-                    if (list != null) BuildListCycle(entry, parent, label, tooltip, setHint, list);
+                    if (list != null) BuildListPicker(entry, parent, label, tooltip, setHint, list);
                     else BuildStringInput(entry, parent, label, tooltip, setHint);
                 }
             }
             else if (type == typeof(int) || type == typeof(float))
             {
                 var list = GetAcceptableList(entry);
-                if (list != null) BuildListCycle(entry, parent, label, tooltip, setHint, list);
+                if (list != null) BuildListPicker(entry, parent, label, tooltip, setHint, list);
                 else BuildNumber(entry, parent, label, tooltip, setHint);
             }
             else
@@ -216,36 +216,9 @@ namespace Subtitle.SettingsUI
         // 记录本次游戏会话中展开的组。相同角色名在不同颜色页各用独立状态。
         private static readonly HashSet<string> s_ExpandedGroups = new HashSet<string>(StringComparer.Ordinal);
 
+        internal static void ExpandLayoutGroup(string id) => s_ExpandedGroups.Add("layout:" + id);
+
         private static string GetCollapseKey(ConfigEntryBase entry) => entry.Definition.ToString();
-
-        internal static void BuildCategoryEntries(string section, IList<ConfigEntryBase> entries, RectTransform parent,
-            Action<string> setHint, Action requestRebuild)
-        {
-#if GAME_4_1 && !GAME_IL2CPP
-            var visitApiSwitch = Settings.ReplaceNativeSubtitles;
-            if (section == Settings.ModIntegrationSection && entries.Contains(visitApiSwitch))
-            {
-                var visitApiEntries = new List<ConfigEntryBase>();
-                var otherEntries = new List<ConfigEntryBase>();
-                foreach (var entry in entries)
-                {
-                    if (ReferenceEquals(entry, visitApiSwitch)) continue;
-                    if (IsVisitApiOption(entry)) visitApiEntries.Add(entry);
-                    else otherEntries.Add(entry);
-                }
-
-                Build(visitApiSwitch, parent, setHint, requestRebuild);
-                var header = parent.GetChild(parent.childCount - 1);
-                var rows = UiWidgets.CreateNestedRows(parent, "VisitApiOptions", 14);
-                BuildGrouped(visitApiEntries, rows, setHint, requestRebuild);
-                var group = new List<GameObject> { rows.gameObject };
-                ApplyGroupGrayState(group, IsGroupOn(visitApiSwitch));
-                AddGroupCollapseButton(header, GetCollapseKey(visitApiSwitch), group);
-                entries = otherEntries;
-            }
-#endif
-            BuildGrouped(entries, parent, setHint, requestRebuild);
-        }
 
 #if GAME_4_1 && !GAME_IL2CPP
         private static bool IsVisitApiOption(ConfigEntryBase entry) =>
@@ -304,143 +277,65 @@ namespace Subtitle.SettingsUI
             return childrenOf;
         }
 
-        private static void BuildGrouped(IList<ConfigEntryBase> entries, RectTransform parent,
-            Action<string> setHint, Action requestRebuild)
-        {
-            if (entries == null || parent == null) return;
-            var childrenOf = FindSettingGroups(entries);
-            bool addedBilingualGroup = false;
-
-            for (int i = 0; i < entries.Count; i++)
-            {
-                var entry = entries[i];
-                if (IsVoiceRangeEntry(entry)) continue;
-                if (IsAiRoleVisibilityOption(entry))
-                {
-                    var catalog = new Dictionary<string, LayoutOption>(StringComparer.Ordinal);
-                    var group = AddAiRoleVisibilityGroup(entries, ref i, catalog);
-                    BuildLayoutRows(new List<LayoutRow> { group }, catalog, parent,
-                        advanced: false, developer: false, hint: setHint, rebuild: requestRebuild);
-                    continue;
-                }
-                if (entry.SettingType == typeof(BilingualMode))
-                {
-                    if (!addedBilingualGroup)
-                    {
-                        var catalog = new Dictionary<string, LayoutOption>(StringComparer.Ordinal);
-                        var group = AddBilingualGroup(entries, catalog);
-                        BuildLayoutRows(new List<LayoutRow> { group }, catalog, parent,
-                            advanced: false, developer: false, hint: setHint, rebuild: requestRebuild);
-                        addedBilingualGroup = true;
-                    }
-                    continue;
-                }
-                bool dynamicHearing = ReferenceEquals(entry, Settings.DynamicHearingRangeEnabled);
-                List<int> kids;
-                if (!childrenOf.TryGetValue(i, out kids))
-                {
-                    Build(entry, parent, setHint, dynamicHearing ? requestRebuild : null);
-                    if (dynamicHearing) BuildVoiceRangeGroup(parent, setHint, requestRebuild);
-                    continue;
-                }
-
-                var head = entries[i];
-                string key = GetCollapseKey(head);
-
-                // 父行：bool 开关，切换/重置后需整栏重建以刷新子项组的置灰状态
-                Build(head, parent, setHint, requestRebuild);
-                var headRow = parent.GetChild(parent.childCount - 1);
-
-                // 子行：始终构建；先按父开关当前值置灰/恢复，再按折叠状态 SetActive 显隐
-                // （两条轴互不干扰：折叠只动 active，置灰挂在 CanvasGroup 上，重建后两者都按最新状态应用）
-                var childRows = new List<GameObject>(kids.Count);
-                for (int k = 0; k < kids.Count; k++)
-                {
-                    int before = parent.childCount;
-                    Build(entries[kids[k]], parent, setHint);
-                    for (int c = before; c < parent.childCount; c++)
-                        childRows.Add(parent.GetChild(c).gameObject);
-                }
-                i = kids[kids.Count - 1];
-
-                ApplyGroupGrayState(childRows, IsGroupOn(head));
-                AddGroupCollapseButton(headRow, key, childRows);
-                if (dynamicHearing) BuildVoiceRangeGroup(parent, setHint, requestRebuild);
-            }
-        }
-
-        // 父项“功能是否开启”：bool 开关取当前值；万一出现非 bool 父项，视为常开（不置灰）
-        private static bool IsGroupOn(ConfigEntryBase head)
-        {
-            var v = head.BoxedValue;
-            return !(v is bool) || (bool)v;
-        }
-
         // 父开关关闭时子项整组置灰：半透明 + 不可交互 + 不接收射线（悬停提示也随之失效，属预期：
         // 功能已关闭，子项不可改也不需要说明）；父开关开启后完全恢复。
         // 折叠按钮在父行上，不在 childRows 里，永远不会被置灰。
         private const float GroupDisabledAlpha = 0.4f;
 
-        private static void ApplyGroupGrayState(List<GameObject> childRows, bool groupOn)
+        private static void ApplyGroupGrayState(RectTransform rows, bool groupOn)
         {
-            for (int c = 0; c < childRows.Count; c++)
-            {
-                var go = childRows[c];
-                if (go == null) continue;
-                var cg = go.GetComponent<CanvasGroup>();
-                if (cg == null) cg = go.AddComponent<CanvasGroup>();
-                cg.alpha = groupOn ? 1f : GroupDisabledAlpha;
-                cg.interactable = groupOn;
-                cg.blocksRaycasts = groupOn;
-            }
+            var group = rows.GetComponent<CanvasGroup>() ?? rows.gameObject.AddComponent<CanvasGroup>();
+            group.alpha = groupOn ? 1f : GroupDisabledAlpha;
+            group.interactable = groupOn;
+            group.blocksRaycasts = groupOn;
         }
 
-        private static void AddGroupCollapseButton(Transform headRow, string key, List<GameObject> childRows,
-            Action<bool> onExpanded = null)
+        private static void AddGroupCollapseButton(Transform header, string key, RectTransform rows)
         {
-            var btn = CreateLayoutButton(headRow as RectTransform, "GroupFold", "", 22f);
-            btn.transform.SetSiblingIndex(0);
-            var img = btn.GetComponent<Image>();
-            if (img != null) img.color = new Color(0.18f, 0.18f, 0.18f, 1f);
-            var txt = btn.GetComponentInChildren<Text>(true);
-            if (txt != null) txt.fontSize = 11;
+            var button = CreateLayoutButton((RectTransform)header, "GroupFold", "", 28f);
+            button.transform.SetSiblingIndex(0);
+            var arrow = SettingsWindow.DrawIcon((RectTransform)button.transform, "chevron-right", 14f, 20f, Color.white);
+            var layout = rows.gameObject.AddComponent<LayoutElement>();
+            var stack = rows.GetComponent<VerticalLayoutGroup>();
+            rows.gameObject.AddComponent<RectMask2D>();
+            var input = rows.gameObject.AddComponent<CanvasGroup>();
 
-            void SetExpanded(bool expanded)
-            {
-                for (int i = 0; i < childRows.Count; i++)
-                    if (childRows[i] != null) childRows[i].SetActive(expanded);
-                if (txt != null) txt.text = expanded ? "▼" : "▶";
-                onExpanded?.Invoke(expanded);
-            }
+            bool expanded = s_ExpandedGroups.Contains(key);
+            rows.gameObject.SetActive(expanded);
+            arrow.localRotation = Quaternion.Euler(0f, 0f, expanded ? -90f : 0f);
 
-            SetExpanded(s_ExpandedGroups.Contains(key));
-            btn.onClick.AddManagedListener(delegate
+            button.onClick.AddManagedListener(() =>
             {
-                bool expanded = s_ExpandedGroups.Add(key);
-                if (!expanded) s_ExpandedGroups.Remove(key);
-                SetExpanded(expanded);
-                if (headRow is RectTransform rect) LayoutRebuilder.MarkLayoutForRebuild(rect);
+                expanded = !expanded;
+                if (expanded) s_ExpandedGroups.Add(key);
+                else s_ExpandedGroups.Remove(key);
+                if (!expanded) SettingsWindow.HideFloatingHint();
+
+                float startHeight = rows.gameObject.activeSelf
+                    ? (layout.preferredHeight >= 0f ? layout.preferredHeight : LayoutUtility.GetPreferredHeight(rows))
+                    : 0f;
+                var startRotation = arrow.localRotation;
+                var endRotation = Quaternion.Euler(0f, 0f, expanded ? -90f : 0f);
+                rows.gameObject.SetActive(true);
+                input.blocksRaycasts = input.interactable = false;
+                LayoutRebuilder.ForceRebuildLayoutImmediate(rows);
+
+                SettingsWindow.Animate(button, SettingsWindow.FoldDuration, progress =>
+                {
+                    float endHeight = expanded ? stack.preferredHeight : 0f;
+                    arrow.localRotation = Quaternion.Slerp(startRotation, endRotation, progress);
+                    if (progress < 1f)
+                    {
+                        layout.minHeight = layout.preferredHeight = Mathf.Lerp(startHeight, endHeight, progress);
+                    }
+                    else
+                    {
+                        layout.minHeight = layout.preferredHeight = -1f;
+                        rows.gameObject.SetActive(expanded);
+                        input.blocksRaycasts = input.interactable = true;
+                    }
+                });
             });
-        }
-
-        private static void BuildVoiceRangeGroup(RectTransform parent, Action<string> setHint, Action requestRebuild)
-        {
-            const string groupKey = "VoiceRange.Group";
-            bool useDynamic = Settings.DynamicHearingRangeEnabled?.Value == true;
-            var head = CreateRow(parent, I18n.Text("VoiceRange.Group", "最大语音接收距离"),
-                I18n.Text("VoiceRange.GroupHint", "分别设置字幕、弹幕和 3D 气泡的接收距离。"), 30f, setHint, out _);
-            int firstRow = parent.childCount;
-            BuildVoiceRangeChannel(parent, I18n.Text("PhraseFilter.Channel.Subtitle", "字幕"),
-                Settings.SubtitleIgnoreDynamicHearing, Settings.SubtitleMaxDistanceMeters, useDynamic, setHint, requestRebuild);
-            BuildVoiceRangeChannel(parent, I18n.Text("PhraseFilter.Channel.Danmaku", "弹幕"),
-                Settings.DanmakuIgnoreDynamicHearing, Settings.DanmakuMaxDistanceMeters, useDynamic, setHint, requestRebuild);
-            BuildVoiceRangeChannel(parent, I18n.Text("PhraseFilter.Channel.World3D", "3D气泡"),
-                Settings.World3DIgnoreDynamicHearing, Settings.World3DMaxDistanceMeters, useDynamic, setHint, requestRebuild);
-
-            var childRows = new List<GameObject>(parent.childCount - firstRow);
-            for (int i = firstRow; i < parent.childCount; i++)
-                childRows.Add(parent.GetChild(i).gameObject);
-            AddGroupCollapseButton(head, groupKey, childRows);
         }
 
         private static void BuildVoiceRangeChannel(RectTransform parent, string channel, ConfigEntry<bool> ignoreDynamic,
@@ -586,23 +481,14 @@ namespace Subtitle.SettingsUI
 
         // ---------- 特殊行（原 F12 CustomDrawer 功能的 GUI 等价物） ----------
 
-        // 构建指定分类顶部的特殊行（在自动生成的控件之前）。
-        // requestRebuild：应用预设后大量 entry 被批量改写，由调用方（SettingsWindow）重建中栏刷新所有控件。
-        internal static void BuildSpecialRows(string section, bool showAdvanced, RectTransform parent,
-            Action<string> setHint, Action requestRebuild)
-        {
-            foreach (var option in GetSpecialLayoutOptions(section))
-                if (option.DefaultTier != LayoutTier.Advanced || showAdvanced)
-                    option.Render(parent, setHint, requestRebuild);
-        }
-
         // 单按钮操作行（台词面板 / 测试按钮）
         private static void BuildActionRow(RectTransform parent, string label, string buttonText, string tooltip,
-            Action<string> setHint, Action onClick, SettingTier tier)
+            Action<string> setHint, Action onClick, SettingTier tier, string icon = null)
         {
             RectTransform area;
             CreateRow(parent, label, tooltip, 30f, setHint, out area, tier: tier);
             var btn = CreateLayoutButton(area, "Action", buttonText, 120f);
+            if (icon != null) SettingsWindow.UseButtonIcon(btn, icon, size: 17);
             if (onClick != null) btn.onClick.AddManagedListener(delegate { onClick(); });
         }
 
@@ -624,74 +510,21 @@ namespace Subtitle.SettingsUI
             }
         }
 
-        // 语言选择行：所有语言以按钮并排显示，每行最多两个；语言增加时自动向下换行。
-        // 每次构建时实时扫描 locales 根目录（ScanLanguages 保证默认语言置顶），
-        // 新增 locales/xx/ 目录后下次打开窗口即出现在可选项里。
-        // 切换写 UiLanguage.Value → SettingChanged 钩子（I18n.Reload + SettingsWindow.RebuildAll）整体重建界面。
         private static void BuildLanguageRow(RectTransform parent, Action<string> setHint)
         {
             var entry = Settings.UiLanguage;
             if (entry == null) return;
-
-            // 一行两个按钮，在最窄的允许窗口宽度下仍能完整显示；更多语言自动增加行高。
             var langs = new List<string>(I18n.ScanLanguages());
-            const int buttonsPerRow = 2;
-            int buttonRows = Math.Max(1, (langs.Count + buttonsPerRow - 1) / buttonsPerRow);
-            float rowHeight = 4f + buttonRows * 24f + (buttonRows - 1) * 4f;
-
-            RectTransform area;
             CreateRow(parent, I18n.SettingName(entry.Definition.Key, "语言"),
-                I18n.SettingDesc(entry.Definition.Key, entry.Description != null ? entry.Description.Description : null),
-                rowHeight, setHint, out area);
-
-            var stackGo = new GameObject("LanguageButtons");
-            stackGo.transform.SetParent(area, false);
-            var stackRt = stackGo.AddComponent<RectTransform>();
-            var stackLe = stackGo.AddComponent<LayoutElement>();
-            stackLe.flexibleWidth = 1f;
-            stackLe.preferredHeight = rowHeight - 4f;
-            var stack = stackGo.AddComponent<VerticalLayoutGroup>();
-            stack.childControlWidth = true;
-            stack.childControlHeight = true;
-            stack.childForceExpandWidth = true;
-            stack.childForceExpandHeight = false;
-            stack.spacing = 4f;
-
-            for (int rowIndex = 0; rowIndex < buttonRows; rowIndex++)
-            {
-                var buttonRow = CreateInnerRow(stackRt, 24f);
-                int first = rowIndex * buttonsPerRow;
-                for (int column = 0; column < buttonsPerRow; column++)
-                {
-                    int languageIndex = first + column;
-                    if (languageIndex >= langs.Count)
-                    {
-                        // 奇数个语言时保留半行空位，使最后一个按钮仍与上方按钮等宽。
-                        var spacerGo = new GameObject("Spacer");
-                        spacerGo.transform.SetParent(buttonRow, false);
-                        spacerGo.AddComponent<RectTransform>();
-                        spacerGo.AddComponent<LayoutElement>().flexibleWidth = 1f;
-                        continue;
-                    }
-
-                    string languageCode = langs[languageIndex];
-                    var button = CreateLayoutButton(buttonRow, "Language_" + languageCode,
-                        LanguageDisplayName(languageCode), 0f);
-                    bool selected = string.Equals(entry.Value, languageCode, StringComparison.OrdinalIgnoreCase) ||
-                        (string.IsNullOrEmpty(entry.Value) && string.Equals(languageCode, I18n.DefaultLanguage, StringComparison.OrdinalIgnoreCase));
-                    var image = button.GetComponent<Image>();
-                    if (image != null) image.color = selected ? BtnOn : BtnNormal;
-
-                    button.onClick.AddManagedListener(delegate
-                    {
-                        if (string.Equals(entry.Value, languageCode, StringComparison.OrdinalIgnoreCase)) return;
-                        entry.Value = languageCode; // 触发 SettingChanged → 所有本地化资源与界面整体重建
-                    });
-                }
-            }
+                I18n.SettingDesc(entry.Definition.Key, entry.Description?.Description), 35f, setHint, out var area);
+            var picker = CreatePicker(area);
+            var options = picker.options;
+            foreach (string code in langs) options.Add(new Dropdown.OptionData(LanguageDisplayName(code)));
+            picker.SetValueWithoutNotify(Math.Max(0, langs.FindIndex(code => string.Equals(code, entry.Value, StringComparison.OrdinalIgnoreCase))));
+            picker.RefreshShownValue();
+            picker.onValueChanged.AddManagedListener<int>(i => { if (i >= 0 && i < langs.Count) entry.Value = langs[i]; });
         }
 
-        // 预设选择行：◀ 名称 ▶ + 刷新 + 应用；显示始终回同步到 TextPresetName.Value
         private static void BuildPresetPickerRow(RectTransform parent, Action<string> setHint, Action requestRebuild)
         {
             RectTransform area;
@@ -701,40 +534,28 @@ namespace Subtitle.SettingsUI
 
             Settings.SyncPresetSelectionToCurrent();
 
-            var prev = CreateLayoutButton(area, "Prev", "◀", 28f);
-            var nameLabel = AddAreaText(area, 0f);
-            var next = CreateLayoutButton(area, "Next", "▶", 28f);
-            var refresh = CreateLayoutButton(area, "Refresh", I18n.Text("BtnRefresh", "刷新"), 56f);
-            var apply = CreateLayoutButton(area, "Apply", I18n.Text("BtnApply", "应用"), 56f);
-
-            Action refreshLabel = delegate
+            var picker = CreatePicker(area);
+            var refresh = CreateLayoutButton(area, "Refresh", I18n.Text("BtnRefresh", "刷新"), 62f);
+            var apply = CreateLayoutButton(area, "Apply", I18n.Text("BtnApply", "应用"), 68f);
+            UiWidgets.SetDialogueRowColor(apply, BtnOn);
+            void Reload()
             {
-                var list = Settings.GetPresetNames();
-                int idx = Settings.GetSelectedPresetIndex();
-                nameLabel.text = (list != null && list.Count > 0 && idx >= 0 && idx < list.Count)
-                    ? Settings.FormatPresetLabel(list[idx]) : I18n.Text("PresetPicker.Empty", "(无预设)");
-            };
-            refreshLabel();
-
-            prev.onClick.AddManagedListener(delegate
-            {
-                Settings.SetSelectedPresetIndex(Settings.GetSelectedPresetIndex() - 1);
-                refreshLabel();
-            });
-            next.onClick.AddManagedListener(delegate
-            {
-                Settings.SetSelectedPresetIndex(Settings.GetSelectedPresetIndex() + 1);
-                refreshLabel();
-            });
-            refresh.onClick.AddManagedListener(delegate
-            {
-                Settings.RefreshPresetList();
-                refreshLabel();
-            });
+                picker.ClearOptions();
+                var options = picker.options;
+                foreach (var name in Settings.GetPresetNames())
+                    options.Add(new Dropdown.OptionData(Settings.FormatPresetLabel(name)));
+                apply.interactable = picker.interactable = options.Count > 0;
+                if (options.Count == 0) options.Add(new Dropdown.OptionData(I18n.Text("PresetPicker.Empty", "(无预设)")));
+                picker.SetValueWithoutNotify(Math.Max(0, Settings.GetSelectedPresetIndex()));
+                picker.RefreshShownValue();
+            }
+            Reload();
+            picker.onValueChanged.AddManagedListener<int>(Settings.SetSelectedPresetIndex);
+            refresh.onClick.AddManagedListener(delegate { Settings.RefreshPresetList(); Reload(); });
             apply.onClick.AddManagedListener(delegate
             {
                 var pick = Settings.ApplySelectedPreset();
-                if (pick == null) return;
+                if (pick == null) { setHint?.Invoke(I18n.Text("PresetShare.Error", "预设操作失败，请查看日志。")); return; }
                 // 预设批量改写了大量 entry：重建当前分类，让中栏已建控件重新读取最新值
                 if (requestRebuild != null) requestRebuild();
             });
@@ -754,31 +575,52 @@ namespace Subtitle.SettingsUI
             var rt = go.AddComponent<RectTransform>();
             var le = go.AddComponent<LayoutElement>();
             le.flexibleWidth = 1f;
-            le.preferredHeight = 24f;
+            le.preferredHeight = 32f;
             var img = go.AddComponent<Image>();
             img.color = InputBg;
 
             var input = go.AddComponent<InputField>();
-            var text = CreateFullChildText(rt, "Text", 13, Color.white);
+            var text = CreateFullChildText(rt, "Text", 16, Color.white);
             text.supportRichText = false;
             var ph = CreateFullChildText(rt, "Placeholder", 13, HintGray);
             ph.text = I18n.Text("SavePreset.Placeholder", "新预设名…");
             input.textComponent = text;
             input.placeholder = ph;
 
-            // 初始建议名与旧抽屉一致：预设选择器当前选中的名字
-            var names = Settings.GetPresetNames();
-            int sel = Settings.GetSelectedPresetIndex();
-            if (names != null && names.Count > 0 && sel >= 0 && sel < names.Count)
-                input.SetTextWithoutNotify(names[sel]);
-
+            string pendingName = null;
             var save = CreateLayoutButton(area, "Save", I18n.Text("SavePreset.Button", "保存为预设"), 84f);
+            var folder = CreateLayoutButton(area, "Folder", I18n.Text("PresetShare.CopyFolder", "复制目录"), 86f);
+            folder.onClick.AddManagedListener(() =>
+            {
+                try
+                {
+                    System.IO.Directory.CreateDirectory(PresetFiles.Styles);
+                    GUIUtility.systemCopyBuffer = PresetFiles.Styles;
+                    setHint?.Invoke(I18n.Format("PresetShare.Drop", "将 JSON 或 JSONC 放到该目录，再刷新列表：{0}", PresetFiles.Styles));
+                }
+                catch (Exception error)
+                {
+                    Plugin.Log?.LogWarning("[Presets] " + error);
+                    setHint?.Invoke(I18n.Text("PresetShare.Error", "预设操作失败，请查看日志。"));
+                }
+            });
+            input.onValueChanged.AddManagedListener(delegate
+            {
+                pendingName = null;
+                save.GetComponentInChildren<Text>(true).text = I18n.Text("SavePreset.Button", "保存为预设");
+            });
             save.onClick.AddManagedListener(delegate
             {
                 var name = input.text != null ? input.text.Trim() : "";
                 if (string.IsNullOrEmpty(name))
                 {
                     if (setHint != null) setHint(I18n.Text("SavePreset.HintEmpty", "请输入预设名。"));
+                    return;
+                }
+                if (pendingName != name && Settings.StylePresetExists(name))
+                {
+                    pendingName = name;
+                    save.GetComponentInChildren<Text>(true).text = I18n.Text("Player.Overwrite", "确认覆盖？");
                     return;
                 }
                 var saved = Settings.SavePresetAs(name);
@@ -793,8 +635,113 @@ namespace Subtitle.SettingsUI
             });
         }
 
-        // 字体包选择行：< 名称 > + 刷新 + 应用（三个渠道各一行，选择索引按 entry 分别记忆）
-        private static void BuildFontBundleRow(RectTransform parent, ConfigEntry<string> entry, string label, Action<string> setHint)
+        private static void BuildShareRows(RectTransform parent, Action<string> hint, bool dialogue)
+        {
+            string folder = dialogue ? PresetFiles.Dialogue : PresetFiles.Filters;
+            string title = dialogue ? I18n.Text("PresetShare.Dialogue", "台词与特效包") : I18n.Text("PresetShare.Filters", "显示规则预设");
+            string description = I18n.Format("PresetShare.Drop", "将 JSON 或 JSONC 放到该目录，再刷新列表：{0}", folder);
+
+            CreateRow(parent, title, description, 47f, hint, out var pickArea);
+            var picker = CreatePicker(pickArea);
+            var refresh = CreateLayoutButton(pickArea, "Refresh", I18n.Text("BtnRefresh", "刷新"), 62);
+            var load = CreateLayoutButton(pickArea, "Load", I18n.Text("PresetShare.Load", "载入"), 82);
+            UiWidgets.SetDialogueRowColor(load, BtnOn);
+
+            CreateRow(parent, I18n.Text("PresetShare.Create", "创建分享文件"), description, 47f, hint, out var saveArea);
+            var name = CreateSettingInput(saveArea, "Name", 0);
+            name.characterLimit = 80;
+            var placeholder = CreateFullChildText((RectTransform)name.transform, "Placeholder", 15, HintGray);
+            placeholder.text = I18n.Text("SavePreset.Placeholder", "新预设名…");
+            placeholder.raycastTarget = false;
+            name.placeholder = placeholder;
+            var save = CreateLayoutButton(saveArea, "Save", I18n.Text("PhraseFilter.Save", "保存"), 72);
+            var copy = CreateLayoutButton(saveArea, "Folder", I18n.Text("PresetShare.CopyFolder", "复制目录"), 86);
+            string[] paths = Array.Empty<string>();
+            string waiting = null;
+            var loadLabel = load.GetComponentInChildren<Text>(true);
+
+            void ClearConfirmation()
+            {
+                waiting = null;
+                loadLabel.text = I18n.Text("PresetShare.Load", "载入");
+            }
+
+            void Reload(string selected = null)
+            {
+                paths = PresetFiles.List(folder);
+                picker.ClearOptions();
+                foreach (string path in paths)
+                {
+                    string fallback = System.IO.Path.GetFileNameWithoutExtension(path);
+                    string label = fallback;
+                    try { label = PresetFiles.Title(PresetFiles.Read(path) as JObject, I18n.CurrentLanguage, fallback); }
+                    catch (Exception error) { Plugin.Log?.LogWarning("[Presets] " + error.Message); }
+                    picker.options.Add(new Dropdown.OptionData(label));
+                }
+                if (paths.Length == 0) picker.options.Add(new Dropdown.OptionData(I18n.Text("PresetPicker.Empty", "(无预设)")));
+                picker.SetValueWithoutNotify(Math.Max(0, Array.IndexOf(paths, selected)));
+                picker.RefreshShownValue();
+                load.interactable = picker.interactable = paths.Length > 0;
+                ClearConfirmation();
+            }
+
+            void Run(Action action)
+            {
+                try { action(); }
+                catch (Exception error)
+                {
+                    Plugin.Log?.LogWarning("[Presets] " + error);
+                    hint?.Invoke(I18n.Text("PresetShare.Error", "预设操作失败，请查看日志。"));
+                }
+            }
+
+            picker.onValueChanged.AddManagedListener<int>(_ => ClearConfirmation());
+            refresh.onClick.AddManagedListener(() => Run(() => Reload()));
+            copy.onClick.AddManagedListener(() => Run(() =>
+            {
+                System.IO.Directory.CreateDirectory(folder);
+                GUIUtility.systemCopyBuffer = folder;
+                hint?.Invoke(description);
+            }));
+            save.onClick.AddManagedListener(() => Run(() =>
+            {
+                string text = name.text.Trim();
+                if (text.Length == 0) { hint?.Invoke(I18n.Text("SavePreset.HintEmpty", "请输入预设名。")); return; }
+                string path = dialogue ? SubtitleEffectRules.Export(text, SubtitleSystem.PhraseSubtitle.ExportEditedLines())
+                    : PhraseFilterManager.ExportShare(text);
+                if (path == null) { hint?.Invoke(I18n.Text("PresetShare.Empty", "没有已保存的台词或特效可分享。")); return; }
+                Reload(path);
+                hint?.Invoke(I18n.Format("Toast.PresetSaved", "已保存预设：{0}", path));
+            }));
+            load.onClick.AddManagedListener(() => Run(() =>
+            {
+                int index = picker.value;
+                if (index < 0 || index >= paths.Length) return;
+                string path = paths[index];
+                if (dialogue)
+                {
+                    var (added, skipped) = SubtitleEffectRules.Import(path, SubtitleSystem.PhraseSubtitle.ExportEditedLines());
+                    hint?.Invoke(I18n.Format("PresetShare.Merged", "新增 {0} 条，保留本地或已载入的 {1} 条。", added, skipped));
+                }
+                else
+                {
+                    if (waiting != path)
+                    {
+                        waiting = path;
+                        loadLabel.text = I18n.Text("Player.Confirm", "确认？");
+                        hint?.Invoke(I18n.Text("PresetShare.FilterConfirm", "再点一次以替换预设包含的频道，原规则会自动备份。"));
+                        return;
+                    }
+                    ClearConfirmation();
+                    PhraseFilterManager.ImportShare(path);
+                    hint?.Invoke(I18n.Text("PhraseFilter.Saved", "修改已保存。"));
+                }
+            }));
+            Run(() => Reload());
+        }
+
+        private static void BuildFontBundleRow(RectTransform parent, ConfigEntry<string> entry, string label,
+            Action<string> setHint, Action requestRebuild)
         {
             if (entry == null) return;
             RectTransform area;
@@ -803,87 +750,171 @@ namespace Subtitle.SettingsUI
                 "字幕本地：BepInEx\\plugins\\subtitle\\Fonts\nVolcano Font Replacer：BepInEx\\plugins\\FontReplace\\Font\nCustom UI Fonts：其 DLL 同级的 Fonts（通常为 BepInEx\\plugins\\CustomUIFonts\\Fonts），读取 .bundle。\n前两个目录也支持 TTF、OTF。留空使用默认字体。");
             CreateRow(parent, I18n.SettingName(entry.Definition.Key, label), tooltip,
                 30f, setHint, out area, tier: GetSettingTier(entry));
-            Settings.GetFontBundleNames(entry); // 确保已扫描
-
-            var prev = CreateLayoutButton(area, "Prev", "<", 28f);
-            var nameLabel = AddAreaText(area, 0f);
-            var next = CreateLayoutButton(area, "Next", ">", 28f);
+            var dropdown = CreatePicker(area);
             var refresh = CreateLayoutButton(area, "Refresh", I18n.Text("BtnRefresh", "刷新"), 56f);
             var apply = CreateLayoutButton(area, "Apply", I18n.Text("BtnApply", "应用"), 56f);
 
-            Action refreshLabel = delegate
+            void ReloadOptions()
             {
-                var list = Settings.GetFontBundleNames(entry);
-                int idx = Settings.GetFontBundleSelection(entry, entry.Value);
-                nameLabel.text = (list != null && list.Count > 0 && idx >= 0 && idx < list.Count)
-                    ? Settings.FormatFontBundleLabel(list[idx]) : I18n.Text("FontBundle.Empty", "(无字体)");
-            };
-            refreshLabel();
+                dropdown.ClearOptions();
+                var options = dropdown.options;
+                foreach (string name in Settings.GetFontBundleNames(entry))
+                    options.Add(new Dropdown.OptionData(Settings.FormatFontBundleLabel(name)));
+                dropdown.SetValueWithoutNotify(Settings.GetFontBundleSelection(entry, entry.Value));
+                dropdown.RefreshShownValue();
+            }
+            ReloadOptions();
+            dropdown.onValueChanged.AddManagedListener<int>(index => Settings.SetFontBundleSelection(entry, index, entry.Value));
 
-            prev.onClick.AddManagedListener(delegate
-            {
-                var list = Settings.GetFontBundleNames(entry);
-                int count = list != null ? list.Count : 0;
-                int idx = Settings.GetFontBundleSelection(entry, entry.Value);
-                if (count > 0) idx = (idx - 1 + count) % count;
-                Settings.SetFontBundleSelection(entry, idx, entry.Value);
-                refreshLabel();
-            });
-            next.onClick.AddManagedListener(delegate
-            {
-                var list = Settings.GetFontBundleNames(entry);
-                int count = list != null ? list.Count : 0;
-                int idx = Settings.GetFontBundleSelection(entry, entry.Value);
-                if (count > 0) idx = (idx + 1) % count;
-                Settings.SetFontBundleSelection(entry, idx, entry.Value);
-                refreshLabel();
-            });
             refresh.onClick.AddManagedListener(delegate
             {
                 Settings.RefreshFontBundles(entry);
-                refreshLabel();
+                // All visible font pickers share the same scan, so rebuild them together.
+                if (requestRebuild != null) requestRebuild();
+                else ReloadOptions();
             });
             apply.onClick.AddManagedListener(delegate
             {
-                // 应用会把选择写入 entry.Value 并触发对应渠道的运行期样式刷新；只改隐藏条目，无需整栏重建
                 Settings.ApplyFontBundleSelection(entry);
-                refreshLabel();
             });
+        }
+
+        internal static Dropdown CreatePicker(RectTransform parent)
+        {
+            const float itemHeight = 32f;
+            const int visibleItems = 8;
+            var root = UiWidgets.CreateRect(parent, "OptionPicker", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            var layout = root.gameObject.AddComponent<LayoutElement>();
+            layout.flexibleWidth = 1f;
+            layout.preferredHeight = itemHeight;
+            var face = root.gameObject.AddComponent<Image>();
+            var dropdown = root.gameObject.AddComponent<Dropdown>();
+            dropdown.targetGraphic = face;
+            var colors = dropdown.colors;
+            face.color = BtnNormal;
+            colors.normalColor = Color.white;
+            colors.highlightedColor = new Color(1.3f, 1.27f, 1.2f, 1f);
+            colors.selectedColor = colors.highlightedColor;
+            colors.pressedColor = InputBg;
+            dropdown.colors = colors;
+            var caption = UiWidgets.CreateText(root, "Caption", "", 16, TextAnchor.MiddleLeft,
+                new Vector2(8f, 0f), new Vector2(-24f, 0f));
+            caption.resizeTextForBestFit = true;
+            caption.resizeTextMinSize = 11;
+            caption.resizeTextMaxSize = 16;
+            caption.raycastTarget = false;
+            caption.supportRichText = false;
+            dropdown.captionText = caption;
+            var arrowSlot = UiWidgets.CreateRect(root, "Arrow", Vector2.right, Vector2.one, new Vector2(-22, 0), Vector2.zero);
+            SettingsWindow.DrawCenteredIcon(arrowSlot, "chevron-right", 16, Color.white, -90);
+
+            var template = UiWidgets.CreateRect(root, "Template", Vector2.zero, Vector2.right,
+                Vector2.zero, Vector2.zero);
+            // Anchor the top edge to the picker before Dropdown resizes the list.
+            template.pivot = new Vector2(.5f, 1f);
+            template.sizeDelta = new Vector2(0f, itemHeight * visibleItems);
+            template.anchoredPosition = Vector2.zero;
+            template.gameObject.AddComponent<Image>().color = InputBg;
+            var scroll = template.gameObject.AddComponent<ScrollRect>();
+            scroll.horizontal = false;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            var viewport = UiWidgets.CreateRect(template, "Viewport", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            viewport.gameObject.AddComponent<RectMask2D>();
+            var content = UiWidgets.CreateRect(viewport, "Content", Vector2.up, Vector2.one,
+                Vector2.zero, Vector2.zero);
+            content.pivot = new Vector2(.5f, 1f);
+            content.sizeDelta = new Vector2(0f, itemHeight);
+            content.anchoredPosition = Vector2.zero;
+            scroll.viewport = viewport;
+            scroll.content = content;
+
+            var item = UiWidgets.CreateRect(content, "Item", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            var itemBackground = item.gameObject.AddComponent<Image>();
+            itemBackground.color = BtnNormal;
+            var toggle = item.gameObject.AddComponent<Toggle>();
+            toggle.targetGraphic = itemBackground;
+            toggle.colors = colors;
+            var selected = UiWidgets.CreateRect(item, "Selected", Vector2.zero, Vector2.up,
+                new Vector2(0f, 3f), new Vector2(3f, -3f)).gameObject.AddComponent<Image>();
+            selected.color = new Color(0.46f, 0.72f, 0.48f, 1f);
+            selected.raycastTarget = false;
+            toggle.graphic = selected;
+            var itemLabel = UiWidgets.CreateText(item, "ItemLabel", "", 15, TextAnchor.MiddleLeft,
+                new Vector2(8f, 0f), new Vector2(-4f, 0f));
+            itemLabel.supportRichText = false;
+            itemLabel.raycastTarget = false;
+            dropdown.template = template;
+            dropdown.itemText = itemLabel;
+            template.gameObject.SetActive(false);
+            return dropdown;
         }
 
         // ---------- 各类型控件 ----------
 
+        // Reusable switch for configuration rows and the dialogue effects editor.
+        internal static Action<bool, bool> BuildSwitchVisual(Button button, bool on)
+        {
+            var text = button.GetComponentInChildren<Text>(true);
+            var background = button.GetComponent<Image>();
+            var thumb = UiWidgets.CreateRect(button.transform, "Thumb", Vector2.one * .5f, Vector2.one * .5f,
+                Vector2.zero, Vector2.zero).gameObject.AddComponent<Image>();
+            thumb.raycastTarget = false;
+            thumb.rectTransform.sizeDelta = new Vector2(18f, 18f);
+            float position = on ? 1f : 0f;
+            bool current = on;
+
+            void Paint(float progress)
+            {
+                position = progress;
+                background.color = Color.Lerp(BtnNormal, BtnOn, progress);
+                thumb.color = Color.Lerp(HintGray, new Color(.83f, .91f, .71f, 1f), progress);
+                thumb.rectTransform.anchorMin = thumb.rectTransform.anchorMax = new Vector2(progress, .5f);
+                thumb.rectTransform.anchoredPosition = new Vector2(Mathf.Lerp(14f, -14f, progress), 0f);
+                text.rectTransform.offsetMin = new Vector2(Mathf.Lerp(23f, 0f, progress), 0f);
+                text.rectTransform.offsetMax = new Vector2(Mathf.Lerp(0f, -23f, progress), 0f);
+            }
+
+            void Label(bool enabled) => text.text = enabled ? I18n.Text("ToggleOn", "开") : I18n.Text("ToggleOff", "关");
+            Label(on);
+            Paint(position);
+            return (enabled, animate) =>
+            {
+                if (current == enabled) return;
+                current = enabled;
+                Label(enabled);
+                float start = position;
+                float end = enabled ? 1f : 0f;
+                SettingsWindow.Animate(thumb, animate ? SettingsWindow.SwitchDuration : 0f,
+                    progress => Paint(Mathf.Lerp(start, end, progress)));
+            };
+        }
+
         private static void BuildBool(ConfigEntryBase entry, RectTransform parent, string label, string tooltip,
             Action<string> setHint, Action requestRebuild = null)
         {
-            RectTransform area;
-            CreateSettingRow(entry, parent, label, tooltip, setHint, out area);
+            CreateSettingRow(entry, parent, label, tooltip, setHint, out var area);
+            var button = CreateLayoutButton(area, "Toggle", "", 92f);
+            var setVisual = BuildSwitchVisual(button, entry.BoxedValue is bool initial && initial);
 
-            var btn = CreateLayoutButton(area, "Toggle", "", 72f);
-            var txt = btn.GetComponentInChildren<Text>(true);
-            var img = btn.GetComponent<Image>();
+            void Refresh()
+            {
+                setVisual(entry.BoxedValue is bool value && value, true);
+                if (entry == Settings.ShowAdvancedOptions || entry == Settings.ShowDeveloperOptions)
+                    SettingsWindow.DeferCategoryRebuild();
 
-            Action refresh = delegate
+                if (requestRebuild == null) return;
+                if (entry == Settings.DynamicHearingRangeEnabled || IsVoiceRangeEntry(entry))
+                    SettingsWindow.Animate(button, SettingsWindow.SwitchDuration, _ => { }, requestRebuild);
+                else
+                    requestRebuild();
+            }
+
+            button.onClick.AddManagedListener(() =>
             {
-                bool v = entry.BoxedValue is bool && (bool)entry.BoxedValue;
-                txt.text = v ? I18n.Text("ToggleOn", "开") : I18n.Text("ToggleOff", "关");
-                img.color = v ? BtnOn : BtnNormal;
-            };
-            refresh();
-            btn.onClick.AddManagedListener(delegate
-            {
-                bool cur = entry.BoxedValue is bool && (bool)entry.BoxedValue;
-                entry.BoxedValue = !cur;
-                refresh();
-                // 组父开关：子项组的置灰状态随开关变化 → 重建中栏（普通行此回调为空，无影响）
-                if (requestRebuild != null) requestRebuild();
+                entry.BoxedValue = !(entry.BoxedValue is bool value && value);
+                Refresh();
             });
-            // 单项重置也可能翻转父开关的 bool 值（如默认开启被关后再重置），同样触发重建刷新置灰
-            AddResetButton(area, entry, delegate
-            {
-                refresh();
-                if (requestRebuild != null) requestRebuild();
-            });
+            AddResetButton(area, entry, Refresh);
         }
 
         private static void BuildNumber(ConfigEntryBase entry, RectTransform parent, string label, string tooltip,
@@ -946,75 +977,48 @@ namespace Subtitle.SettingsUI
             AddResetButton(area, entry, refresh);
         }
 
-        private static void BuildEnumCycle(ConfigEntryBase entry, RectTransform parent, string label, string tooltip, Action<string> setHint)
+        private static void BuildEnumPicker(ConfigEntryBase entry, RectTransform parent, string label, string tooltip, Action<string> setHint)
         {
             RectTransform area;
             CreateSettingRow(entry, parent, label, tooltip, setHint, out area);
 
             bool bilingual = entry.SettingType == typeof(BilingualMode);
             Array values = bilingual ? BilingualSubtitles.Options(BilingualSubtitles.PrimaryLanguage) : Enum.GetValues(entry.SettingType);
-            var btn = CreateLayoutButton(area, "Cycle", "", 160f);
-            var txt = btn.GetComponentInChildren<Text>(true);
-
-            Action refresh = delegate
-            {
-                var cur = entry.BoxedValue;
-                if (bilingual && Array.IndexOf(values, cur) < 0)
-                {
-                    cur = (BilingualMode)cur == BilingualMode.EnglishAndRussian ? values.GetValue(1) : BilingualMode.Off;
-                }
-                // 枚举值显示名走 I18n（Enum.<类型名>.<值名>），语言表缺失时回落到原始枚举名
-                txt.text = cur != null
-                    ? I18n.Text("Enum." + entry.SettingType.Name + "." + cur, cur.ToString())
-                    : "?";
-            };
-            refresh();
-            btn.onClick.AddManagedListener(delegate
-            {
-                // 点击切到下一个枚举值（循环）
-                var cur = entry.BoxedValue;
-                int idx = -1;
-                for (int i = 0; i < values.Length; i++)
-                {
-                    if (Equals(values.GetValue(i), cur)) { idx = i; break; }
-                }
-                if (bilingual && idx < 0 && (BilingualMode)cur == BilingualMode.EnglishAndRussian) idx = 1;
-                idx = (idx + 1) % values.Length;
-                entry.BoxedValue = values.GetValue(idx);
-                refresh();
-            });
-            AddResetButton(area, entry, refresh);
+            if (entry.SettingType == typeof(Settings.TextAnchorOption) && entry != Settings.SubtitleLayoutAnchor)
+                values = Array.FindAll((Settings.TextAnchorOption[])values, option => option != Settings.TextAnchorOption.Custom);
+            BindChoices(entry, area, values, bilingual);
         }
 
-        private static void BuildListCycle(ConfigEntryBase entry, RectTransform parent, string label, string tooltip,
+        private static void BuildListPicker(ConfigEntryBase entry, RectTransform parent, string label, string tooltip,
             Action<string> setHint, object[] values)
         {
-            RectTransform area;
-            CreateSettingRow(entry, parent, label, tooltip, setHint, out area);
+            CreateSettingRow(entry, parent, label, tooltip, setHint, out var area);
+            BindChoices(entry, area, values, false);
+        }
 
-            var btn = CreateLayoutButton(area, "Cycle", "", 160f);
-            var txt = btn.GetComponentInChildren<Text>(true);
-
-            Action refresh = delegate
+        private static void BindChoices(ConfigEntryBase entry, RectTransform area, Array values, bool bilingual)
+        {
+            var picker = CreatePicker(area);
+            var options = picker.options;
+            foreach (object choice in values)
             {
-                var cur = entry.BoxedValue;
-                txt.text = cur != null ? cur.ToString() : "?";
-            };
-            refresh();
-            btn.onClick.AddManagedListener(delegate
+                string name = choice?.ToString() ?? "—";
+                if (entry.SettingType.IsEnum) name = I18n.Text("Enum." + entry.SettingType.Name + "." + name, name);
+                options.Add(new Dropdown.OptionData(name));
+            }
+            void Refresh()
             {
-                // 点击在可选项列表里循环
-                var cur = entry.BoxedValue;
-                int idx = -1;
-                for (int i = 0; i < values.Length; i++)
-                {
-                    if (Equals(values[i], cur)) { idx = i; break; }
-                }
-                idx = (idx + 1) % values.Length;
-                entry.BoxedValue = values[idx];
-                refresh();
+                int index = Array.IndexOf(values, entry.BoxedValue);
+                if (index < 0 && bilingual && (BilingualMode)entry.BoxedValue == BilingualMode.EnglishAndRussian) index = 1;
+                picker.SetValueWithoutNotify(Math.Max(0, index));
+                picker.RefreshShownValue();
+            }
+            Refresh();
+            picker.onValueChanged.AddManagedListener<int>(i =>
+            {
+                if (i >= 0 && i < values.Length) entry.BoxedValue = values.GetValue(i);
             });
-            AddResetButton(area, entry, refresh);
+            AddResetButton(area, entry, Refresh);
         }
 
         private static void BuildStringInput(ConfigEntryBase entry, RectTransform parent, string label, string tooltip, Action<string> setHint)
@@ -1044,13 +1048,13 @@ namespace Subtitle.SettingsUI
             var le = go.AddComponent<LayoutElement>();
             if (width > 0f) le.minWidth = le.preferredWidth = width;
             else le.flexibleWidth = 1f;
-            le.preferredHeight = 24f;
+            le.preferredHeight = 32f;
             var img = go.AddComponent<Image>();
             img.color = InputBg;
 
             var input = go.AddComponent<InputField>();
             input.targetGraphic = img;
-            var text = CreateFullChildText(rt, "Text", 13, Color.white);
+            var text = CreateFullChildText(rt, "Text", 16, Color.white);
             text.supportRichText = false;
             input.textComponent = text;
             return input;
@@ -1081,7 +1085,6 @@ namespace Subtitle.SettingsUI
             var blockGo = new GameObject("ColorBlock");
             blockGo.transform.SetParent(parent, false);
             var blockRt = blockGo.AddComponent<RectTransform>();
-            var le = blockGo.AddComponent<LayoutElement>();
             var bg = blockGo.AddComponent<Image>();
             bg.color = RowBg;
 
@@ -1094,9 +1097,9 @@ namespace Subtitle.SettingsUI
             v.padding = new RectOffset(8 + GetIndentLevel(entry) * IndentPxPerLevel, 8, 2, 2);
 
             // 标题行
-            var head = CreateInnerRow(blockRt, 26f);
+            var head = CreateInnerRow(blockRt, 39f);
             AddSettingTag(head, GetSettingTier(entry));
-            CreateLayoutLabel(head, label, 0f, 14, TextAnchor.MiddleLeft, Color.white);
+            CreateLayoutLabel(head, label, 0f, 17, TextAnchor.MiddleLeft, Color.white);
 
             var swGo = new GameObject("Swatch");
             swGo.transform.SetParent(head, false);
@@ -1112,11 +1115,10 @@ namespace Subtitle.SettingsUI
 
             string[] names = { "R", "G", "B", "A" };
             var refreshChannels = new List<Action>(4);
-            var channelRows = new List<GameObject>(4);
+            var channelRows = UiWidgets.CreateNestedRows(blockRt, "Channels", 0);
             for (int ch = 0; ch < 4; ch++)
             {
-                var row = CreateInnerRow(blockRt, 24f);
-                channelRows.Add(row.gameObject);
+                var row = CreateInnerRow(channelRows, 24f);
                 CreateLayoutLabel(row, names[ch], 20f, 12, TextAnchor.MiddleCenter, HintGray);
 
                 int captured = ch;
@@ -1149,10 +1151,7 @@ namespace Subtitle.SettingsUI
                 });
             }
 
-            AddGroupCollapseButton(head, GetCollapseKey(entry), channelRows, expanded =>
-            {
-                le.minHeight = le.preferredHeight = expanded ? 134f : 30f;
-            });
+            AddGroupCollapseButton(head, GetCollapseKey(entry), channelRows);
 
             // 整块重置（标题行右端）：色板 + 4 条 RGBA 滑条一并回同步到默认值
             AddResetButton(head, entry, delegate
@@ -1189,13 +1188,15 @@ namespace Subtitle.SettingsUI
 
         // ---------- 单项重置 ----------
 
-        // 行最右端 40px 小按钮：把该 entry 恢复默认值（BoxedValue=DefaultValue 触发 SettingChanged → 既有刷新链路），
+        // 行最右端 小按钮：把该 entry 恢复默认值（BoxedValue=DefaultValue 触发 SettingChanged → 既有刷新链路），
         // 再调用 refresh 让本行控件立即显示默认值。单项重置无需确认。
         private static void AddResetButton(RectTransform area, ConfigEntryBase entry, Action refresh)
         {
             if (!Settings.IsResettable(entry)) return;
 
-            var btn = CreateLayoutButton(area, "Reset", I18n.Text("Reset.Option", "重置"), 40f);
+            var btn = CreateLayoutButton(area, "Reset", I18n.Text("Reset.Option", "重置"), 52f);
+            UiWidgets.SetDialogueRowColor(btn, RowBg);
+            btn.GetComponentInChildren<Text>(true).color = new Color(.67f,.72f,.71f,1);
             btn.onClick.AddManagedListener(delegate
             {
                 Settings.ResetEntryToDefault(entry);
@@ -1348,13 +1349,18 @@ namespace Subtitle.SettingsUI
                 label = appearance.Name ?? label;
                 tier = (SettingTier)appearance.Tier;
             }
+            var entry = appearance?.Option.Entry;
+            string note = entry != null && entry == Settings.DynamicHearingRangeEnabled
+                ? I18n.Text("Player.HearingInline", "") : entry != null && entry == Settings.StreamerModeEnabled
+                ? I18n.Text("Player.StreamerInline", "") : "";
+            height = Mathf.Max(height, note.Length > 0 ? 64f : 47f);
             var rowGo = new GameObject("Row");
             rowGo.transform.SetParent(parent, false);
             var rowRt = rowGo.AddComponent<RectTransform>();
             var le = rowGo.AddComponent<LayoutElement>();
             le.preferredHeight = height;
             le.minHeight = height;
-            // 近乎透明的底：只为让整行都能接收悬停事件
+            // 整行接收悬停事件。
             var bg = rowGo.AddComponent<Image>();
             bg.color = RowBg;
 
@@ -1364,18 +1370,38 @@ namespace Subtitle.SettingsUI
             h.childForceExpandWidth = false;
             h.childForceExpandHeight = false;
             h.spacing = 6f;
-            h.padding = new RectOffset(8 + indentLevel * IndentPxPerLevel, 8, 2, 2);
+            h.padding = new RectOffset(18 + indentLevel * IndentPxPerLevel, 12, 3, 3);
             h.childAlignment = TextAnchor.MiddleLeft;
 
             AddSettingTag(rowRt, tier);
-            CreateLayoutLabel(rowRt, label, 0f, 14, TextAnchor.MiddleLeft, Color.white)
-                .GetComponent<LayoutElement>().flexibleWidth = 1f;
+            var labelBox = UiWidgets.CreateRect(rowRt, "Description", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            var titleLayout = labelBox.gameObject.AddComponent<LayoutElement>();
+            titleLayout.flexibleWidth = 1;
+            titleLayout.minWidth = 110;
+            titleLayout.preferredHeight = height - 6;
+            var title = UiWidgets.CreateText(labelBox, "Label", label, 18, TextAnchor.MiddleLeft,
+                new Vector2(0,note.Length > 0 ? 25 : 0), Vector2.zero);
+            title.supportRichText = false;
+            title.resizeTextForBestFit = true;
+            title.resizeTextMinSize = 12;
+            title.resizeTextMaxSize = 18;
+            if (note.Length > 0)
+            {
+                var detail = UiWidgets.CreateText(labelBox, "Summary", note, 14, TextAnchor.MiddleLeft,
+                    Vector2.zero, new Vector2(0,-29));
+                detail.color = new Color(.73f,.77f,.76f,1);
+                detail.resizeTextForBestFit = true;
+                detail.resizeTextMinSize = 11;
+                detail.resizeTextMaxSize = 14;
+                titleLayout.flexibleWidth = 2.6f;
+            }
 
             var areaGo = new GameObject("Controls");
             areaGo.transform.SetParent(rowRt, false);
             controlArea = areaGo.AddComponent<RectTransform>();
             var areaLe = areaGo.AddComponent<LayoutElement>();
-            areaLe.flexibleWidth = 1.2f;
+            areaLe.flexibleWidth = 1.45f;
+            areaLe.preferredWidth = 0;
             var areaLayout = areaGo.AddComponent<HorizontalLayoutGroup>();
             areaLayout.childControlWidth = true;
             areaLayout.childControlHeight = true;
@@ -1453,22 +1479,26 @@ namespace Subtitle.SettingsUI
             {
                 le.flexibleWidth = 1f;
             }
-            le.preferredHeight = 24f;
+            le.preferredHeight = 32f;
 
             var img = go.AddComponent<Image>();
             img.color = BtnNormal;
 
             var btn = go.AddComponent<Button>();
             var colors = btn.colors;
-            colors.highlightedColor = new Color(0.38f, 0.38f, 0.38f, 1f);
+            colors.highlightedColor = new Color(1.3f, 1.27f, 1.2f, 1f);
             colors.pressedColor = new Color(0.20f, 0.20f, 0.20f, 1f);
             btn.colors = colors;
 
-            UiWidgets.CreateText(rt, "Label", label, 13, TextAnchor.MiddleCenter, Vector2.zero, Vector2.zero);
+            btn.targetGraphic = img;
+            var caption = UiWidgets.CreateText(rt, "Label", label, 15, TextAnchor.MiddleCenter, Vector2.zero, Vector2.zero);
+            caption.resizeTextForBestFit = true;
+            caption.resizeTextMinSize = 10;
+            caption.resizeTextMaxSize = 15;
             return btn;
         }
 
-        private static Slider CreateSlider(RectTransform parent, float min, float max, bool wholeNumbers)
+        internal static Slider CreateSlider(RectTransform parent, float min, float max, bool wholeNumbers)
         {
             var go = new GameObject("Slider");
             go.transform.SetParent(parent, false);
@@ -1501,11 +1531,14 @@ namespace Subtitle.SettingsUI
             var handleGo = new GameObject("Handle");
             handleGo.transform.SetParent(areaRt, false);
             var handleRt = handleGo.AddComponent<RectTransform>();
-            handleRt.sizeDelta = new Vector2(14f, 0f);
+            handleRt.sizeDelta = new Vector2(19f, 0f);
             var handleImg = handleGo.AddComponent<Image>();
             handleImg.color = SliderHandle;
 
+            var fill = UiWidgets.CreateRect(bgRt, "Value", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            fill.gameObject.AddComponent<Image>().color = new Color(.79f,.67f,.45f,1);
             var slider = go.AddComponent<Slider>();
+            slider.fillRect = fill;
             slider.handleRect = handleRt;
             slider.targetGraphic = handleImg;
             slider.direction = Slider.Direction.LeftToRight;

@@ -41,7 +41,8 @@ namespace Subtitle.Config
             MiddleRight = 5,
             LowerLeft = 6,
             LowerCenter = 7,
-            LowerRight = 8
+            LowerRight = 8,
+            Custom = 9
         }
 
         public static ConfigFile Config;
@@ -51,7 +52,6 @@ namespace Subtitle.Config
         private static readonly ManualLogSource s_Log = BepInEx.Logging.Logger.CreateLogSource("Subtitle.Settings");
         private static List<string> s_PresetNames = new List<string>();
         private static int s_SelectedPresetIndex = 0; // 仅用于 UI 的“待应用选择”
-        private static string s_PresetsDir;
         private static bool s_PresetListLoaded = false;
         private static Dictionary<string, string> s_UserRoleMapExact;
         private static List<KeyValuePair<string, string>> s_UserRoleMapPrefix; // 前缀匹配（小写）
@@ -205,6 +205,7 @@ namespace Subtitle.Config
 
         // 布局（LayoutSpec）
         public static ConfigEntry<TextAnchorOption> SubtitleLayoutAnchor;
+        internal static ConfigEntry<float> SubtitleCustomPositionX, SubtitleCustomPositionY;
         public static ConfigEntry<float> SubtitleLayoutOffsetX;
         public static ConfigEntry<float> SubtitleLayoutOffsetY;
         public static ConfigEntry<bool> SubtitleLayoutSafeArea;
@@ -540,12 +541,9 @@ namespace Subtitle.Config
             // 若玩家手动改了 cfg 里的值，这里仅校验是否存在，不再自动应用
             TextPresetName.SettingChanged += (s, e) =>
             {
-                if (string.IsNullOrEmpty(s_PresetsDir))
-                    s_PresetsDir = Path.Combine(Application.dataPath, "..", "BepInEx", "plugins", "subtitle", "presets");
-
                 var name = TextPresetName.Value ?? DefaultTextPresetName;
                 var path = GetTextPresetPath(name);
-                if (!File.Exists(path))
+                if (!File.Exists(path) && NormalizeTextPresetName(name) != DefaultTextPresetName)
                 {
                     s_Log.LogWarning($"[Settings] Preset '{name}' not found, keep selection but apply requires valid file.");
                 }
@@ -1356,6 +1354,20 @@ namespace Subtitle.Config
                 new ConfigDescription("锚点（TextAnchor）。", null,
                     new ConfigurationManagerAttributes { IsAdvanced = true }),
                 "SubtitleLayoutAnchor", refreshSubtitleLayout);
+
+            SubtitleCustomPositionX = Reg(
+                SubtitleAdvancedSection, "字幕 自定义位置 X", .5f,
+                new ConfigDescription("自定义字幕在安全区内的水平位置（0~1）。",
+                    new AcceptableValueRange<float>(0f, 1f),
+                    new ConfigurationManagerAttributes { IsAdvanced = true }),
+                "SubtitleCustomPositionX", refreshSubtitleLayout);
+
+            SubtitleCustomPositionY = Reg(
+                SubtitleAdvancedSection, "字幕 自定义位置 Y", .12f,
+                new ConfigDescription("自定义字幕在安全区内从底部起算的垂直位置（0~1）。",
+                    new AcceptableValueRange<float>(0f, 1f),
+                    new ConfigurationManagerAttributes { IsAdvanced = true }),
+                "SubtitleCustomPositionY", refreshSubtitleLayout);
 
             SubtitleLayoutOffsetX = Reg(
                 SubtitleAdvancedSection, "字幕 布局锚点位移（X轴）", 0f,

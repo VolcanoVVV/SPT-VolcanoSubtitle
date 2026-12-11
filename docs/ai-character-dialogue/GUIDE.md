@@ -54,3 +54,5 @@ F8 日志、导出报告或现有台词表：
 给出实际输出或安装路径、每个角色的匹配条件及来源、已覆盖的语言和声线、精确和 `General` 条目数、未确认项与验证结果。说明是否真的进了游戏，是否看到 `CHARACTER` 命中，以及缺少的依赖或文件。给出可复现的一条正例和一条回退检查。只有用户授权了部署才写入游戏目录，其他情况交付可直接合并的目录。
 
 [第三方开发者接口](../CHARACTER_DIALOGUE.md) · [BlackGoons 样例](../../examples/BlackGoons-CharacterDialogue/BepInEx)
+
+[完整格式与匹配规则](REFERENCE.md)

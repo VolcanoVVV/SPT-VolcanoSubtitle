@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using SubtitleSystem;
 using Newtonsoft.Json.Linq;
 using Subtitle.Api;
 
@@ -13,11 +15,12 @@ namespace Subtitle.Utils
         {
             internal string Role, Voice, Trigger, NetId, Language, ModId, LineId;
             internal DialogueEffect Effect;
+            internal bool UseSource, Editor;
 
-            internal bool Matches(string role, string voice, string trigger, string netId, string modId, string lineId)
+            internal bool Matches(string role, string voice, string trigger, string netId, string modId, string lineId, string language)
             {
                 return MatchesField(Role, role) && MatchesField(Voice, voice) && MatchesField(Trigger, trigger) &&
-                       MatchesField(NetId, netId) && MatchesField(Language, I18n.CurrentLanguage) &&
+                       MatchesField(NetId, netId) && MatchesField(Language, language ?? I18n.CurrentLanguage) &&
                        MatchesField(ModId, modId) && MatchesField(LineId, lineId);
             }
 
@@ -28,48 +31,234 @@ namespace Subtitle.Utils
         }
 
         private static List<Rule> s_Rules;
+        private static Dictionary<string, JObject> s_SharedLines;
+
+        private static JObject ReadEditor()
+        {
+            if (!File.Exists(EditorPath)) return NewEditor(new JArray(), new JArray());
+            var token = PresetFiles.Read(EditorPath);
+            if (token is JArray legacy) return NewEditor(legacy, new JArray());
+            var document = token as JObject;
+            ValidateShare(document);
+            return document;
+        }
+
+        private static JObject NewEditor(JArray effects, JArray lines)
+        {
+            var doc = PresetFiles.Document(PresetFiles.DialogueFormat, null, null);
+            doc["effects"] = effects;
+            doc["lines"] = lines;
+            return doc;
+        }
+
+        private static string Key(JObject item) => Key((string)item["language"], (string)item["voiceKey"],
+            (string)item["trigger"], (string)item["netId"]);
+
+        private static string Key(string language, string voice, string trigger, string id) =>
+            string.Join("\u001f", language, voice, trigger, id);
+
+        internal static JObject Line(string language, string voice, string trigger, string id, string text) =>
+            new JObject { ["language"] = language, ["voiceKey"] = voice, ["trigger"] = trigger, ["netId"] = id, ["text"] = text };
+
+        private static void ValidateShare(JObject document)
+        {
+            PresetFiles.RequireVersion(document, PresetFiles.DialogueFormat);
+            if (!(document["effects"] is JArray effects) || !(document["lines"] is JArray lines))
+                throw new InvalidDataException("Missing dialogue preset lists.");
+            void ValidateKey(JObject entry)
+            {
+                if (entry == null) throw new InvalidDataException("Invalid dialogue preset item.");
+                foreach (string field in new[] { "language", "voiceKey", "trigger", "netId" })
+                {
+                    var value = entry[field];
+                    if (value?.Type != JTokenType.String || string.IsNullOrWhiteSpace((string)value) ||
+                        ((string)value).Length > 256 || ((string)value).Any(char.IsControl))
+                        throw new InvalidDataException("Invalid dialogue selector: " + field);
+                }
+            }
+            var unique = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in effects)
+            {
+                var entry = item as JObject;
+                ValidateKey(entry);
+                var rule = ParseRule(entry);
+                if (rule == null || rule.Effect.Occurrence < 0 || !unique.Add(Key(entry) + "\u001f" + (rule.Effect.EffectId ?? rule.Effect.Kind.ToString())) ||
+                    entry["role"] != null || entry["sourceModId"] != null || entry["lineId"] != null)
+                    throw new InvalidDataException("Invalid or duplicate effect on a dialogue line.");
+            }
+            unique.Clear();
+            foreach (var item in lines)
+            {
+                var entry = item as JObject;
+                ValidateKey(entry);
+                if (entry["text"]?.Type != JTokenType.String || string.IsNullOrWhiteSpace((string)entry["text"]) ||
+                    ((string)entry["text"]).Length > CustomDialogueStore.MaxLength || !unique.Add(Key(entry)))
+                    throw new InvalidDataException("Invalid or duplicate text on a dialogue line.");
+            }
+        }
+
+        private static IEnumerable<JObject> SharedLines()
+        {
+            if (s_SharedLines == null)
+            {
+                var lines = new Dictionary<string, JObject>(StringComparer.OrdinalIgnoreCase);
+                try
+                {
+                    foreach (var item in ((JArray)ReadEditor()["lines"]).OfType<JObject>())
+                        lines[Key(item)] = item;
+                }
+                catch (Exception error) { Plugin.Log?.LogWarning("[Subtitle] Could not load shared dialogue: " + error.Message); }
+                s_SharedLines = lines;
+            }
+            return s_SharedLines.Values;
+        }
+
+        internal static string SharedText(string language, string voice, string trigger, string id)
+        {
+            if (s_SharedLines == null) SharedLines();
+            return s_SharedLines.TryGetValue(Key(language, voice, trigger, id), out var line) ? (string)line["text"] : null;
+        }
+
+        internal static IEnumerable<JObject> SharedLines(string language) =>
+            SharedLines().Where(line => string.Equals((string)line["language"], language, StringComparison.OrdinalIgnoreCase));
+
+        internal static void RemoveSharedText(string language, string voice, string trigger, string id)
+        {
+            if (SharedText(language, voice, trigger, id) == null) return;
+            var document = ReadEditor();
+            foreach (var line in FindEditable((JArray)document["lines"], voice, trigger, id, language)) line.Remove();
+            PresetFiles.Write(EditorPath, document);
+            Invalidate();
+        }
+
+        internal static string Export(string title, IEnumerable<JObject> personalLines, string language = null,
+            string voice = null, string trigger = null, string id = null)
+        {
+            var current = ReadEditor();
+            string selected = language == null ? null : Key(language, voice, trigger, id);
+            bool Selected(JObject item) => selected == null || StringComparer.OrdinalIgnoreCase.Equals(selected, Key(item));
+            var effects = new JArray(((JArray)current["effects"]).OfType<JObject>().Where(Selected).Select(item => item.DeepClone()));
+            var texts = new Dictionary<string, JObject>(StringComparer.OrdinalIgnoreCase);
+            foreach (var line in ((JArray)current["lines"]).OfType<JObject>().Concat(personalLines).Where(Selected))
+                texts[Key(line)] = line;
+            if (effects.Count == 0 && texts.Count == 0) return null;
+            var document = PresetFiles.Document(PresetFiles.DialogueFormat, title, I18n.CurrentLanguage);
+            document["effects"] = effects;
+            document["lines"] = new JArray(texts.Values.Select(item => item.DeepClone()));
+            ValidateShare(document);
+            return PresetFiles.SaveNew(PresetFiles.Dialogue, title, document);
+        }
+
+        internal static (int Added, int Skipped) Import(string path, IEnumerable<JObject> personalLines)
+        {
+            var incoming = PresetFiles.Read(path) as JObject;
+            ValidateShare(incoming);
+            var current = ReadEditor();
+            var effects = (JArray)current["effects"];
+            var lines = (JArray)current["lines"];
+            var existingEffects = new HashSet<string>(effects.OfType<JObject>().Select(Key), StringComparer.OrdinalIgnoreCase);
+            var existingLines = new Dictionary<string, JObject>(StringComparer.OrdinalIgnoreCase);
+            foreach (var line in lines.OfType<JObject>().Concat(personalLines))
+                existingLines[Key(line)] = line;
+            var incomingEffects = ((JArray)incoming["effects"]).OfType<JObject>().ToLookup(Key, StringComparer.OrdinalIgnoreCase);
+            var incomingLines = ((JArray)incoming["lines"]).OfType<JObject>().ToDictionary(Key, StringComparer.OrdinalIgnoreCase);
+            int added = 0, skipped = 0;
+            foreach (string key in incomingEffects.Select(group => group.Key).Union(incomingLines.Keys, StringComparer.OrdinalIgnoreCase))
+            {
+                incomingLines.TryGetValue(key, out var incomingLine);
+                bool hasLocal = existingLines.TryGetValue(key, out var localLine);
+                if (existingEffects.Contains(key) || (hasLocal &&
+                    (incomingLine == null || !JToken.DeepEquals(localLine["text"], incomingLine["text"]))))
+                {
+                    skipped++;
+                    continue;
+                }
+                if (incomingLine != null && !hasLocal) lines.Add(incomingLine.DeepClone());
+                foreach (var effect in incomingEffects[key]) effects.Add(effect.DeepClone());
+                if (incomingLine != null && hasLocal && !incomingEffects.Contains(key)) skipped++;
+                else added++;
+            }
+            if (added > 0)
+            {
+                PresetFiles.Write(EditorPath, current);
+                Invalidate();
+                PhraseSubtitle.InvalidateCache();
+            }
+            return (added, skipped);
+        }
         private static readonly Random EffectRandom = new Random();
 
-        private static string EditorPath => Path.Combine(SubtitleUserFiles.DirectoryPath, SubtitleUserFiles.EditorEffectsName);
+        private static string EditorPath => Path.Combine(SubtitleUserFiles.EffectsDirectory, SubtitleUserFiles.EditorEffectsName);
 
-        internal static DialogueEffect GetEditable(string voice, string trigger, string netId)
+        internal static HashSet<string> EditedKeys(string language)
         {
+            var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             try
             {
-                var entry = FindEditable(ReadFile(EditorPath), voice, trigger, netId);
-                return entry == null ? null : ParseRule(entry)?.Effect;
+                foreach (var token in (JArray)ReadEditor()["effects"])
+                    if (token is JObject item && string.Equals((string)item["language"], language, StringComparison.OrdinalIgnoreCase))
+                        result.Add((string)item["voiceKey"] + "|" + (string)item["trigger"] + "|" + (string)item["netId"]);
+            }
+            catch (Exception error) { Plugin.Log?.LogWarning("[Subtitle] Could not list effects: " + error.Message); }
+            return result;
+        }
+
+        internal static DialogueEffect GetEditable(string voice, string trigger, string netId, string language)
+        {
+            var layers = GetLayers(voice, trigger, netId, language);
+            return layers.Count == 0 ? null : layers[0];
+        }
+
+        internal static List<DialogueEffect> GetLayers(string voice, string trigger, string netId, string language)
+        {
+            var layers = new List<DialogueEffect>();
+            try
+            {
+                foreach (var entry in FindEditable((JArray)ReadEditor()["effects"], voice, trigger, netId, language))
+                {
+                    var rule = ParseRule(entry);
+                    if (rule != null) layers.Add(rule.Effect);
+                }
             }
             catch (Exception error)
             {
                 Plugin.Log?.LogWarning("[Subtitle] Could not read effect editor rules: " + error.Message);
-                return null;
             }
+            return layers;
         }
 
-        internal static bool SaveEditable(string voice, string trigger, string netId, DialogueEffect effect)
+        internal static bool SaveEditable(string voice, string trigger, string netId, string language, DialogueEffect effect) =>
+            SaveLayers(voice, trigger, netId, language, effect == null ? new DialogueEffect[0] : new[] { effect });
+
+        internal static bool SaveLayers(string voice, string trigger, string netId, string language, IEnumerable<DialogueEffect> layers)
         {
-            string temp = EditorPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                var rules = ReadFile(EditorPath);
-                FindEditable(rules, voice, trigger, netId)?.Remove();
-                if (effect != null)
+                var document = ReadEditor();
+                var rules = (JArray)document["effects"];
+                foreach (var old in FindEditable(rules, voice, trigger, netId, language)) old.Remove();
+                foreach (var effect in layers)
                 {
                     rules.Add(new JObject
                     {
                         ["voiceKey"] = voice,
                         ["trigger"] = trigger,
                         ["netId"] = netId,
-                        ["language"] = I18n.CurrentLanguage,
-                        ["effect"] = effect.Kind.ToString(),
+                        ["language"] = language,
+                        ["effect"] = effect.EffectId ?? effect.Kind.ToString(),
+                        ["parameters"] = effect.IsCustom ? JObject.Parse(effect.ParametersJson) : null,
                         ["match"] = effect.Match,
-                        ["occurrence"] = effect.Occurrence
+                        ["occurrence"] = effect.Occurrence,
+                        ["continuous"] = effect.Continuous,
+                        ["amount"] = effect.Amount,
+                        ["rate"] = effect.Rate,
+                        ["bold"] = effect.Bold,
+                        ["italic"] = effect.Italic,
+                        ["tint"] = effect.Tint
                     });
                 }
-                Directory.CreateDirectory(SubtitleUserFiles.DirectoryPath);
-                File.WriteAllText(temp, rules.ToString());
-                if (File.Exists(EditorPath)) File.Replace(temp, EditorPath, null);
-                else File.Move(temp, EditorPath);
+                ValidateShare(document);
+                PresetFiles.Write(EditorPath, document);
                 Invalidate();
                 return true;
             }
@@ -78,32 +267,32 @@ namespace Subtitle.Utils
                 Plugin.Log?.LogWarning("[Subtitle] Could not save effect editor rules: " + error.Message);
                 return false;
             }
-            finally
-            {
-                if (File.Exists(temp))
-                    try { File.Delete(temp); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-            }
         }
 
-        private static JObject FindEditable(JArray entries, string voice, string trigger, string netId)
+        private static List<JObject> FindEditable(JArray entries, string voice, string trigger, string netId, string language)
         {
+            var matches = new List<JObject>();
             foreach (var entry in entries)
             {
                 if (!(entry is JObject rule)) continue;
                 if (string.Equals((string)rule["voiceKey"], voice, StringComparison.OrdinalIgnoreCase) &&
                     string.Equals((string)rule["trigger"], trigger, StringComparison.OrdinalIgnoreCase) &&
                     string.Equals((string)rule["netId"], netId, StringComparison.OrdinalIgnoreCase) &&
-                    string.Equals((string)rule["language"], I18n.CurrentLanguage, StringComparison.OrdinalIgnoreCase))
-                    return rule;
+                    string.Equals((string)rule["language"], language, StringComparison.OrdinalIgnoreCase))
+                    matches.Add(rule);
             }
-            return null;
+            return matches;
         }
 
-        internal static void Invalidate() => s_Rules = null;
+        internal static void Invalidate()
+        {
+            s_Rules = null;
+            s_SharedLines = null;
+        }
 
         internal static SubtitleEffectPlan Build(string prefix, string body, string role = null, string voice = null,
             string trigger = null, string netId = null, bool cultist = false, string modId = null,
-            string lineId = null, DialogueEffect[] explicitEffects = null)
+            string lineId = null, DialogueEffect[] explicitEffects = null, string sourceVoice = null, string sourceId = null, string language = null)
         {
             if (Config.Settings.SubtitleEffectsEnabled?.Value != true || string.IsNullOrEmpty(body))
                 return null;
@@ -120,6 +309,8 @@ namespace Subtitle.Utils
             var starts = SubtitleEffectText.VisibleGlyphs(plain);
             if (starts.Count == 0) return null;
             var glyphs = new DialogueEffectKind[starts.Count];
+            int prefixLength = SubtitleEffectText.VisibleGlyphs(SubtitleEffectText.VisibleText(prefix)).Count;
+            var plan = new SubtitleEffectPlan(prefixLength, glyphs);
             bool painted = false;
             if (shake)
             {
@@ -134,23 +325,29 @@ namespace Subtitle.Utils
                 painted = true;
             }
 
+            // Shared editor rules follow the resolved text, never every recording of the event.
+            // Keep manual rules and existing recording-specific overrides keyed by the actual clip.
             foreach (var rule in s_Rules)
-                if (rule.Matches(role, voice, trigger, netId, modId, lineId))
-                    painted |= SubtitleEffectText.Apply(glyphs, plain, starts, rule.Effect);
+            {
+                string key = rule.UseSource ? sourceVoice : voice;
+                string id = rule.UseSource ? sourceId : netId;
+                if (rule.Matches(role, key, trigger, id, modId, lineId, language))
+                    painted |= rule.Editor || rule.Effect.IsCustom || rule.Effect.Kind >= DialogueEffectKind.Style ? plan.Add(plain, starts, rule.Effect)
+                        : SubtitleEffectText.Apply(glyphs, plain, starts, rule.Effect);
+            }
             if (explicitEffects != null)
                 foreach (var effect in explicitEffects)
-                    painted |= SubtitleEffectText.Apply(glyphs, plain, starts, effect);
+                    painted |= effect != null && (effect.IsCustom || effect.Kind >= DialogueEffectKind.Style)
+                        ? plan.Add(plain, starts, effect) : SubtitleEffectText.Apply(glyphs, plain, starts, effect);
 
-            if (!painted) return null;
-            int prefixLength = SubtitleEffectText.VisibleGlyphs(SubtitleEffectText.VisibleText(prefix)).Count;
-            return new SubtitleEffectPlan(prefixLength, glyphs);
+            return painted ? plan : null;
         }
 
         private static List<Rule> Load()
         {
             var result = new List<Rule>();
-            ReadRules(Path.Combine(SubtitleUserFiles.DirectoryPath, SubtitleUserFiles.EffectsName), result);
-            ReadRules(EditorPath, result);
+            ReadRules(Path.Combine(SubtitleUserFiles.EffectsDirectory, SubtitleUserFiles.EffectsName), result);
+            ReadRules(EditorPath, result, editor: true);
             return result;
         }
 
@@ -161,14 +358,19 @@ namespace Subtitle.Utils
                 : new JArray();
         }
 
-        private static void ReadRules(string path, List<Rule> result)
+        private static void ReadRules(string path, List<Rule> result, bool editor = false)
         {
             try
             {
-                foreach (var node in ReadFile(path))
+                var entries = editor ? (JArray)ReadEditor()["effects"] : ReadFile(path);
+                foreach (var node in entries)
                 {
                     var rule = ParseRule(node as JObject);
-                    if (rule != null) result.Add(rule);
+                    if (rule == null) continue;
+                    rule.Editor = editor;
+                    rule.UseSource = editor && (string.Equals(rule.NetId, "General", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(rule.Voice, "Default_Voice", StringComparison.OrdinalIgnoreCase));
+                    result.Add(rule);
                 }
             }
             catch (Exception error)
@@ -179,11 +381,31 @@ namespace Subtitle.Utils
 
         private static Rule ParseRule(JObject rule)
         {
-            if (rule == null ||
-                !Enum.TryParse((string)rule["effect"], true, out DialogueEffectKind kind) ||
-                kind < DialogueEffectKind.Shake || kind > DialogueEffectKind.Blur)
-                return null;
-
+            string id = (string)rule?["effect"];
+            if (string.IsNullOrEmpty(id)) return null;
+            string match = (string)rule["match"];
+            int occurrence = (int?)rule["occurrence"] ?? 0;
+            DialogueEffect effect;
+            if (SubtitleEffects.IsEffectId(id))
+            {
+                var parameters = rule["parameters"];
+                if (parameters != null && !(parameters is JObject)) return null;
+                string json = parameters?.ToString(Newtonsoft.Json.Formatting.None) ?? "{}";
+                if (!SubtitleEffects.IsParameterObject(json)) return null;
+                effect = new DialogueEffect(id, json, match, occurrence);
+            }
+            else
+            {
+                if (!Enum.TryParse(id, true, out DialogueEffectKind kind) ||
+                    kind < DialogueEffectKind.Shake || kind > DialogueEffectKind.Breathe) return null;
+                effect = new DialogueEffect(kind, match, occurrence);
+                effect.Continuous = (bool?)rule["continuous"] ?? false;
+                effect.Amount = Math.Max(1, Math.Min(effect.MaxAmount, (int?)rule["amount"] ?? effect.Amount));
+                effect.Rate = Math.Max(1, Math.Min(effect.MaxRate, (int?)rule["rate"] ?? effect.Rate));
+                effect.Bold = (bool?)rule["bold"] ?? false;
+                effect.Italic = (bool?)rule["italic"] ?? false;
+                effect.Tint = Math.Max(0, Math.Min(SubtitleEffectText.Tints.Length - 1, (int?)rule["tint"] ?? 0));
+            }
             return new Rule
             {
                 Role = (string)rule["role"],
@@ -193,7 +415,7 @@ namespace Subtitle.Utils
                 Language = (string)rule["language"],
                 ModId = (string)rule["sourceModId"],
                 LineId = (string)rule["lineId"],
-                Effect = new DialogueEffect(kind, (string)rule["match"], (int?)rule["occurrence"] ?? 0)
+                Effect = effect
             };
         }
     }

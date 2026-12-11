@@ -63,7 +63,7 @@ python $scriptPath $voiceDir --transcripts $voiceDir --output '.\draft\维尔薇
 3. **触发一次实际语音。** 玩家声线可通过游戏语音菜单触发。AI 声线可在战局中打开 F8 →「让 Bot 播放」，选用该声线的 Bot，再选触发器和 NetId。按「重播上句」可复听；若这次被去重，等上一条结束后再试。二维试听用于听录音，实际语音用于验证完整的字幕流程。
 4. **对照诊断结果。** `VOICE` 表示命中该声线的具体录音，`VOICE GENERAL` 表示命中该声线的通用台词，`DEFAULT` 表示回退到了公共台词表，`CUSTOM` 表示玩家的自定义覆盖生效。命中了正确的文字却没有上屏，再检查要测试的频道开关、距离、过滤和队列状态。 [诊断状态和 Bot 播放说明](DIAGNOSTICS.md)
 
-只想快速试改一句，可以用 **F9 → 通用 → 台词自定义修改界面**。这里保存的是个人覆盖，文件是 `BepInEx/subtitle/Volcano.Subtitle.Dialogue.<语言代码>.json`。制作可分享的声线包时，把确认过的修改同步到声线 JSONC 中。
+只想快速试改一句，可以用 **F9 → 台词管理**。这里保存的是个人覆盖，文件是 `BepInEx/plugins/subtitle/user/dialogue/Volcano.Subtitle.Dialogue.<语言代码>.json`。制作可分享的声线包时，把确认过的修改同步到声线 JSONC 中。
 
 ## 3. 为自制角色手写 JSONC
 

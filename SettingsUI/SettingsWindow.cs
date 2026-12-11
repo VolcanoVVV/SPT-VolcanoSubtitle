@@ -13,7 +13,7 @@ using UnityEngine.UI;
 namespace Subtitle.SettingsUI
 {
     /// <summary>
-    /// 图形化设置窗口：三栏布局 —— 左：分类列表 / 中：设置控件 / 右：实时预览（SettingsPreviewPanel）。
+    /// 图形化设置窗口：全屏双层导航，左侧设置与说明，右侧实时预览。
     /// 数据来源为 Settings.ConfigEntries（Bind 顺序即显示顺序）；控件只读写 entry.Value，
     /// 下游 SettingChanged → 运行期刷新沿用现有链路，F12 ConfigurationManager 不受影响。
     /// </summary>
@@ -24,6 +24,8 @@ namespace Subtitle.SettingsUI
 #endif
         private static SettingsWindow s_instance;
 
+        private static readonly KeyboardShortcut HudBack = new KeyboardShortcut(KeyCode.Escape);
+
         private Canvas _canvas;
         private CanvasScaler _canvasScaler;
         private GameObject _windowRoot;
@@ -31,14 +33,7 @@ namespace Subtitle.SettingsUI
         // 整窗透明度（含全屏暗背景）：对应 Settings.SettingsWindowOpacity，仅视觉透明，不影响射线拦截
         private CanvasGroup _windowCanvasGroup;
 
-        private RectTransform _catContent;
-        private ScrollRect _catScroll;
         private Button _catBtnTpl;
-        private readonly List<Button> _catButtons = new List<Button>();
-        private readonly HashSet<string> _expandedSectionGroups = new HashSet<string>(StringComparer.Ordinal);
-        private readonly Dictionary<string, SectionNavigation> _sectionNavigation =
-            new Dictionary<string, SectionNavigation>(StringComparer.Ordinal);
-
         private RectTransform _centerContent;
         private ScrollRect _centerScroll;
         private Text _hintText;
@@ -76,24 +71,15 @@ namespace Subtitle.SettingsUI
             get { return I18n.Text("HintBarDefault", "将鼠标悬停在设置项上查看说明。"); }
         }
 
-        // 分类：section 原名 + 显示名 + 过滤后的可见条目；切换分类时仅重建中栏
+        // 分类：section 原名 + 显示名 + 过滤后的可见条目；切换分类时仅重建设置栏
         private class Category
         {
             public string Section;
             public string DisplayName;
             public List<ConfigEntryBase> Entries;
-            public LayoutSection Layout;
-            public int SortOrder;
-
+            public List<LayoutRow> Rows = new List<LayoutRow>();
         }
 
-        private class SectionNavigation
-        {
-            public LayoutSection Group;
-            public Button Header;
-            public Text Label;
-            public RectTransform Rows;
-        }
         private readonly List<Category> _categories = new List<Category>();
         private int _currentCategory = -1;
         private bool _showAdvancedOptions;
@@ -103,10 +89,6 @@ namespace Subtitle.SettingsUI
             _showAdvancedOptions != (Settings.ShowAdvancedOptions?.Value == true) ||
             _showDeveloperOptions != (Settings.ShowDeveloperOptions?.Value == true);
 
-
-        private static readonly Color CatNormal = new Color(0.20f, 0.20f, 0.20f, 1f);
-        private static readonly Color CatSelected = new Color(0.40f, 0.40f, 0.40f, 1f);
-        private static readonly Color CatGroup = new Color(0.27f, 0.27f, 0.27f, 1f);
 
         public bool IsVisible
         {
@@ -133,7 +115,6 @@ namespace Subtitle.SettingsUI
             // 诊断：构建失败时窗口会永远打不开（Toggle 因 _windowRoot 为空而静默返回），必须落日志
             try
             {
-                LoadSettingsLayout();
                 BuildCategories();
                 BuildUI();
                 if (_categories.Count > 0) SelectCategory(0);
@@ -148,15 +129,29 @@ namespace Subtitle.SettingsUI
 
         private void OnDestroy()
         {
-            if (s_instance == this) s_instance = null;
+            if (s_instance == this) PhraseFilterPanel.CloseForDialogue();
+            if (s_instance == this)
+            {
+                ReleaseIcons();
+                s_instance = null;
+            }
 
         }
 
         private void Update()
         {
             if (!IsVisible) return;
-            if (SettingVisibilityChanged)
+            if (_hudRoot != null)
+            {
+                if (HudBack.IsDown()) CloseHud();
+                else UpdateHudBackground();
+                return;
+            }
+            UpdateMotions();
+            _tickLibrary?.Invoke();
+            if (SettingVisibilityChanged && Time.unscaledTime >= _categoryRebuildAt)
                 RebuildCategoryNavigation();
+            else if (_searchAt >= 0 && Time.unscaledTime >= _searchAt) SearchSettings();
             // 浮动说明框每帧跟随鼠标（窗口隐藏时它也必然隐藏，无需处理）
             if (_floatingHintRt != null && _floatingHintRt.gameObject.activeSelf)
                 FollowFloatingHint();
@@ -184,6 +179,8 @@ namespace Subtitle.SettingsUI
             }
             if (IsVisible)
             {
+                if (_hudRoot != null) { CloseHud(); return; }
+                if (PhraseFilterPanel.TryReturnToDialogue()) return;
                 if (_canCloseCustomDialogue == null || _canCloseCustomDialogue()) Hide();
             }
             else Show();
@@ -202,16 +199,20 @@ namespace Subtitle.SettingsUI
         {
             DebugTools.DebugPhrasePanel.CloseForSettings();
             _windowRoot.SetActive(true);
+            ApplyScaleInstance();
             // 打开时重新应用一次不透明度（窗口关闭期间若从 F12 改过值也能立即生效）
             ApplyOpacityInstance();
-            // 每次打开都重建一次中栏，让控件读到的 entry.Value 是最新的
+            // 每次打开都重建一次设置栏，让控件读到的 entry.Value 是最新的
             RefreshCurrentCategory();
         }
 
         private void Hide()
         {
+            CloseHud();
+            _resetAllArmedAt = _resetCatArmedAt = -999f;
+            if (_resetAllLabel != null) _resetAllLabel.text = ResetAllText;
+            FinishMotions();
             CloseCustomDialogue();
-            CancelLayoutDrag();
             if (_windowRoot != null) _windowRoot.SetActive(false);
             HideFloatingHintInstance(); // 防御：窗口关闭时浮动说明框一并收起，避免残留
         }
@@ -223,47 +224,7 @@ namespace Subtitle.SettingsUI
             _categories.Clear();
             _showAdvancedOptions = Settings.ShowAdvancedOptions?.Value == true;
             _showDeveloperOptions = Settings.ShowDeveloperOptions?.Value == true;
-            UpdateLayoutEditorButton();
-            if (_appliedLayout != null)
-            {
-                BuildCustomCategories();
-                return;
-            }
-            var entries = Settings.ConfigEntries;
-            if (entries == null) return;
-
-            var bySection = new Dictionary<string, Category>(StringComparer.Ordinal);
-            for (int i = 0; i < entries.Count; i++)
-            {
-                var entry = entries[i];
-                if (SettingControlFactory.ShouldSkip(entry)) continue;
-                var tier = SettingControlFactory.GetSettingTier(entry);
-                if ((tier == SettingControlFactory.SettingTier.Advanced && !_showAdvancedOptions) ||
-                    (tier == SettingControlFactory.SettingTier.Developer && !_showDeveloperOptions)) continue;
-
-                string section = SettingControlFactory.GetDisplaySection(entry);
-                Category cat;
-                if (!bySection.TryGetValue(section, out cat))
-                {
-                    cat = new Category
-                    {
-                        Section = section,
-                        // 显示名走 I18n；语言表缺失时回落到原 FormatSectionName（去数字前缀 + 调试区特判）
-                        DisplayName = I18n.Category(section, FormatSectionName(section)),
-                        Entries = new List<ConfigEntryBase>(),
-                        SortOrder = GetCategorySortOrder(section)
-                    };
-                    bySection.Add(section, cat);
-                    _categories.Add(cat); // 首见顺序即显示顺序
-                }
-                cat.Entries.Add(entry);
-            }
-
-            _categories.Sort(delegate(Category a, Category b)
-            {
-                int byOrder = a.SortOrder.CompareTo(b.SortOrder);
-                return byOrder != 0 ? byOrder : string.Compare(a.Section, b.Section, StringComparison.Ordinal);
-            });
+            BuildPlayerCategories();
         }
 
         private static int GetCategorySortOrder(string section)
@@ -294,18 +255,6 @@ namespace Subtitle.SettingsUI
             return 9000;
         }
 
-        private static string FormatSectionName(string section)
-        {
-            // 调试区现在进 GUI，给一个更明确的显示名
-            if (string.Equals(section, "99. 测试", StringComparison.Ordinal)) return "测试/调试";
-            // 去掉排序用的数字前缀："2.1 字幕 - 进阶" → "字幕 - 进阶"
-            if (string.IsNullOrEmpty(section)) return I18n.Text("Category.Other", "其他");
-            int i = 0;
-            while (i < section.Length && (char.IsDigit(section[i]) || section[i] == '.')) i++;
-            while (i < section.Length && section[i] == ' ') i++;
-            return i > 0 && i < section.Length ? section.Substring(i) : section;
-        }
-
         private void RebuildCategoryNavigation()
         {
             string selectedSection = _currentCategory >= 0 && _currentCategory < _categories.Count
@@ -314,119 +263,33 @@ namespace Subtitle.SettingsUI
             BuildCategoryList();
 
             int index = _categories.FindIndex(c => c.Section == selectedSection);
-            if (index < 0) index = _categories.FindIndex(c => c.Section == Settings.InterfaceSection);
-            SelectCategory(Math.Max(0, index));
-        }
-
-        private void BuildCategoryList()
-        {
-            UiWidgets.ClearChildren(_catContent);
-            _catButtons.Clear();
-            _sectionNavigation.Clear();
-
-            var layout = _appliedLayout;
-            if (layout == null)
+            if (_categories.Count == 0)
             {
-                layout = new SettingsLayout();
-                foreach (var category in _categories)
-                    layout.Sections.Add(new LayoutSection { Id = category.Section });
-                GroupDefaultSections(layout);
+                _currentCategory = -1;
+                _currentCategoryTitle.text = PlayerText("NoResults");
+                UiWidgets.ClearChildren(_centerContent);
+                _resetCatLabel.transform.parent.gameObject.SetActive(false);
             }
-            var groups = new Dictionary<string, LayoutSection>(StringComparer.Ordinal);
-            foreach (var group in layout.Sections)
-                if (group.Children != null)
-                    foreach (var child in group.Children) groups.Add(child.Id, group);
-
-            for (int i = 0; i < _categories.Count; i++)
-            {
-                var category = _categories[i];
-                var parent = _catContent;
-                string name = category.DisplayName;
-                if (groups.TryGetValue(category.Section, out var group))
-                {
-                    parent = GetSectionGroupRows(group);
-                    if (category.Layout?.Name == null && DefaultSectionGroupId(category.Section) == group.Id)
-                    {
-                        int separator = name.IndexOf(" - ", StringComparison.Ordinal);
-                        if (separator < 0) separator = name.IndexOf(" — ", StringComparison.Ordinal);
-                        if (separator >= 0) name = name.Substring(separator + 3);
-                    }
-                }
-
-                var btn = UiWidgets.InstantiateButton(_catBtnTpl, parent, name,
-                    new Vector2(8f, 0f), new Vector2(-6f, 0f), true, 0f);
-                btn.GetComponentInChildren<Text>(true).supportRichText = false;
-                _catButtons.Add(btn);
-                int captured = i;
-                btn.onClick.AddManagedListener(delegate { SelectCategory(captured); });
-            }
-            LayoutRebuilder.ForceRebuildLayoutImmediate(_catContent);
+            else SelectCategory(Math.Max(0, index));
         }
 
-        private RectTransform GetSectionGroupRows(LayoutSection section)
-        {
-            if (_sectionNavigation.TryGetValue(section.Id, out var group)) return group.Rows;
-
-            var header = UiWidgets.InstantiateButton(_catBtnTpl, _catContent, "",
-                new Vector2(8f, 0f), new Vector2(-6f, 0f), true, 0f);
-            group = new SectionNavigation
-            {
-                Group = section,
-                Header = header,
-                Label = header.GetComponentInChildren<Text>(true),
-                Rows = UiWidgets.CreateNestedRows(_catContent, "SectionGroupCategories", 12)
-            };
-            group.Label.supportRichText = false;
-            _sectionNavigation.Add(section.Id, group);
-            UpdateSectionGroupFold(group);
-            header.onClick.AddManagedListener(delegate
-            {
-                if (!_expandedSectionGroups.Add(section.Id)) _expandedSectionGroups.Remove(section.Id);
-                UpdateSectionGroupFold(group);
-                UpdateCategoryHighlight();
-                LayoutRebuilder.ForceRebuildLayoutImmediate(_catContent);
-            });
-            return group.Rows;
-        }
-
-        private void UpdateSectionGroupFold(SectionNavigation group)
-        {
-            bool expanded = _expandedSectionGroups.Contains(group.Group.Id);
-            group.Rows.gameObject.SetActive(expanded);
-            if (group.Label != null) group.Label.text = (expanded ? "▼  " : "▶  ") + LayoutSectionName(group.Group);
-        }
-
-        private void SelectCategory(int index)
+        private void SelectCategory(int index, bool animate = false)
         {
             if (index < 0 || index >= _categories.Count) return;
+            _resetCatArmedAt = -999f;
+            _resetCatLabel.text = ResetCategoryText;
+            _resetCatLabel.transform.parent.gameObject.SetActive(true);
             _currentCategory = index;
             UpdateCategoryHighlight();
             if (_currentCategoryTitle != null)
                 _currentCategoryTitle.text = _categories[index].DisplayName;
-            RebuildCenter(_categories[index]);
+            if (!string.IsNullOrWhiteSpace(_settingsSearch.text)) SearchSettings();
+            else RebuildCenter(_categories[index]);
+            if (animate) FadePage(_centerContent);
             SetHint(null);
         }
 
-        private void UpdateCategoryHighlight()
-        {
-            for (int i = 0; i < _catButtons.Count; i++)
-                SetButtonBg(_catButtons[i], i == _currentCategory ? CatSelected : CatNormal);
-
-            string selected = _currentCategory >= 0 && _currentCategory < _categories.Count
-                ? _categories[_currentCategory].Section : null;
-            foreach (var group in _sectionNavigation.Values)
-                SetButtonBg(group.Header, !group.Rows.gameObject.activeSelf &&
-                    group.Group.Children.Exists(child => child.Id == selected) ? CatSelected : CatGroup);
-        }
-
-        private static void SetButtonBg(Button btn, Color c)
-        {
-            if (btn == null) return;
-            var img = btn.GetComponent<Image>();
-            if (img != null) img.color = c;
-        }
-
-        // ---------- 中栏 ----------
+        // ---------- 设置栏 ----------
 
         private void RebuildCenter(Category cat)
         {
@@ -434,25 +297,14 @@ namespace Subtitle.SettingsUI
             UiWidgets.ClearChildren(_centerContent);
             if (cat == null || cat.Entries == null) return;
 
-            if (cat.Layout != null)
-            {
-                SettingControlFactory.BuildLayoutRows(cat.Layout.Rows, _layoutOptions, _centerContent,
-                    _showAdvancedOptions, _showDeveloperOptions, SetHint, RefreshCurrentCategoryKeepScroll);
-            }
-            else
-            {
-                SettingControlFactory.BuildSpecialRows(cat.Section, _showAdvancedOptions, _centerContent, SetHint, RefreshCurrentCategory);
-
-                SettingControlFactory.BuildCategoryEntries(cat.Section, cat.Entries,
-                    _centerContent, SetHint, RefreshCurrentCategoryKeepScroll);
-            }
-
+            if (cat.Section != "EffectDemo") _previewPanel.SetDemo(null);
+            BuildPlayerPage(cat);
             LayoutRebuilder.ForceRebuildLayoutImmediate(_centerContent);
             if (_centerScroll != null) _centerScroll.verticalNormalizedPosition = 1f;
             Canvas.ForceUpdateCanvases();
         }
 
-        // 应用预设后大量 entry 被批量改写：重建当前分类中栏，让已建控件重新读取最新值
+        // 应用预设后大量 entry 被批量改写：重建当前分类设置栏，让已建控件重新读取最新值
         internal void RefreshCurrentCategory()
         {
             if (SettingVisibilityChanged)
@@ -491,7 +343,7 @@ namespace Subtitle.SettingsUI
         // 全部重置：所有 section 的可重置条目恢复默认值。
         // 语言条目被重置时会触发其 SettingChanged 钩子（I18n 重载 + RebuildAll 整体重建），
         // 循环结束后再统一 ApplyChromeTexts + RefreshCurrentCategory 收尾，
-        // 保证中栏/标题栏显示的是全部重置完成后的最终状态（不会产生额外的重复重建）。
+        // 保证设置栏/标题栏显示的是全部重置完成后的最终状态（不会产生额外的重复重建）。
         private void ResetAllEntries()
         {
             var entries = Settings.ConfigEntries;
@@ -509,7 +361,7 @@ namespace Subtitle.SettingsUI
         }
 
         /// <summary>
-        /// 整体重建（语言切换时调用）：标题栏文本 + 分类列表 + 当前分类中栏全部按最新语言表重建。
+        /// 整体重建（语言切换时调用）：标题栏文本 + 分类列表 + 当前分类设置栏全部按最新语言表重建。
         /// </summary>
         public static void RebuildAll()
         {
@@ -546,26 +398,6 @@ namespace Subtitle.SettingsUI
             float scale = Settings.InterfaceScale == null ? 1f : Mathf.Clamp(Settings.InterfaceScale.Value, 0.75f, 1.30f);
             _canvasScaler.referenceResolution = new Vector2(1920f / scale, 1080f / scale);
             Canvas.ForceUpdateCanvases();
-            ClampWindowToScreen();
-        }
-
-        private void ClampWindowToScreen()
-        {
-            if (_windowRt == null || _canvas == null) return;
-            float scale = _canvas.scaleFactor <= 0f ? 1f : _canvas.scaleFactor;
-            float screenW = Screen.width / scale;
-            float screenH = Screen.height / scale;
-            Vector2 size = _windowRt.sizeDelta;
-            size.x = Mathf.Min(size.x, screenW);
-            size.y = Mathf.Min(size.y, screenH);
-            _windowRt.sizeDelta = size;
-
-            float maxX = Mathf.Max(0f, (screenW - size.x) * 0.5f);
-            float maxY = Mathf.Max(0f, (screenH - size.y) * 0.5f);
-            Vector2 pos = _windowRt.anchoredPosition;
-            pos.x = Mathf.Clamp(pos.x, -maxX, maxX);
-            pos.y = Mathf.Clamp(pos.y, -maxY, maxY);
-            _windowRt.anchoredPosition = pos;
         }
 
         private void RebuildAllInstance()
@@ -631,7 +463,7 @@ namespace Subtitle.SettingsUI
             if (_floatingHintRt != null) _floatingHintRt.gameObject.SetActive(false);
         }
 
-        // 每帧跟随：屏幕坐标 ÷ scaleFactor 换算成画布单位（与标题栏拖拽同一套换算）；
+        // 每帧跟随：屏幕坐标 ÷ scaleFactor 换算成画布单位；
         // 默认在光标右下方，靠近屏幕右/下边缘时翻转到左/上方，最终钳制在屏幕内
         private void FollowFloatingHint()
         {
@@ -683,7 +515,9 @@ namespace Subtitle.SettingsUI
         // 标题栏/说明栏等界面文本按当前语言表重刷（语言切换时由 RebuildAll 调用）
         private void ApplyChromeTexts()
         {
-            if (_titleText != null) _titleText.text = I18n.Text("WindowTitle", "火山家的实时字幕 · 设置");
+            SyncLanguageShortcut();
+            RefreshShellLabels();
+            if (_titleText != null) _titleText.text = PlayerText("Brand");
             if (_closeLabel != null) _closeLabel.text = I18n.Text("Close", "关闭");
             if (_previewTitleText != null) _previewTitleText.text = I18n.Text("PreviewTitle", "预览");
             // 两个重置按钮的文案也随语言重刷，并顺带解除可能挂着的二次确认状态
@@ -708,7 +542,7 @@ namespace Subtitle.SettingsUI
             _canvasScaler = goCanvas.AddComponent<CanvasScaler>();
             _canvasScaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             _canvasScaler.referenceResolution = new Vector2(1920f, 1080f);
-            _canvasScaler.matchWidthOrHeight = 0.5f;
+            _canvasScaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
             ApplyScaleInstance();
             goCanvas.AddComponent<GraphicRaycaster>();
 
@@ -726,209 +560,12 @@ namespace Subtitle.SettingsUI
             _windowCanvasGroup = _windowRoot.AddComponent<CanvasGroup>();
             ApplyOpacity();
 
-            // 窗口本体：1400×800（参考分辨率），居中，可拖拽
-            var winGo = new GameObject("Window");
-            winGo.transform.SetParent(_windowRoot.transform, false);
-            _windowRt = winGo.AddComponent<RectTransform>();
-            _windowRt.anchorMin = new Vector2(0.5f, 0.5f);
-            _windowRt.anchorMax = new Vector2(0.5f, 0.5f);
-            _windowRt.pivot = new Vector2(0.5f, 0.5f);
-            _windowRt.sizeDelta = new Vector2(1400f, 800f);
-            _windowRt.anchoredPosition = Vector2.zero;
-            var winImg = winGo.AddComponent<Image>();
-            winImg.color = new Color(0.1f, 0.1f, 0.1f, 0.95f);
-
-            BuildTitleBar(winGo.transform);
-            BuildBody(_windowRt);
-            BuildResizeHandle(winGo.transform);
+            _windowRt = UiWidgets.CreateRect(rootRt, "Window", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            _windowRt.gameObject.AddComponent<Image>().color = ShellBase;
+            BuildShell();
             BuildCategoryList();
-            // 浮动说明框最后创建：Canvas 直接子节点 + 同级顺序最高 → 始终渲染在窗口之上且不受整窗透明度影响
             BuildFloatingHint(goCanvas.transform);
             ApplyScaleInstance();
-        }
-
-        private void BuildTitleBar(Transform parent)
-        {
-            var top = UiWidgets.CreateRect(parent, "TitleBar",
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -40f), Vector2.zero);
-            var topImg = top.gameObject.AddComponent<Image>();
-            topImg.color = new Color(0.15f, 0.15f, 0.15f, 1f);
-
-            _titleText = UiWidgets.CreateText(top, "Title", I18n.Text("WindowTitle", "火山字幕 · 设置"), 18, TextAnchor.MiddleLeft, Vector2.zero, Vector2.zero);
-            var titleRt = _titleText.rectTransform;
-            titleRt.anchorMin = new Vector2(0f, 0f);
-            titleRt.anchorMax = new Vector2(0.85f, 1f);
-            titleRt.offsetMin = new Vector2(12f, 0f);
-            titleRt.offsetMax = Vector2.zero;
-
-            // “全部重置”（关闭按钮左侧，右锚定固定宽）：二次确认后把所有条目恢复默认值
-            var resetAll = UiWidgets.CreateButton(top, "ResetAll", ResetAllText,
-                new Vector2(1f, 0.15f), new Vector2(1f, 0.85f),
-                new Color(0.25f, 0.25f, 0.25f, 1f), 13, true);
-            var resetAllRt = (RectTransform)resetAll.transform;
-            resetAllRt.offsetMin = new Vector2(-180f, 0f);
-            resetAllRt.offsetMax = new Vector2(-84f, 0f);
-            _resetAllLabel = resetAll.GetComponentInChildren<Text>(true);
-            resetAll.onClick.AddManagedListener(delegate
-            {
-                if (Time.unscaledTime - _resetAllArmedAt <= ConfirmWindowSec)
-                {
-                    _resetAllArmedAt = -999f;
-                    if (_resetAllLabel != null) _resetAllLabel.text = ResetAllText;
-                    ResetAllEntries();
-                }
-                else
-                {
-                    _resetAllArmedAt = Time.unscaledTime;
-                    if (_resetAllLabel != null) _resetAllLabel.text = ResetAllConfirmText;
-                }
-            });
-
-            BuildLayoutEditorButton(top);
-            var close = UiWidgets.CreateButton(top, "Close", I18n.Text("Close", "关闭"),
-                new Vector2(0.945f, 0.15f), new Vector2(0.995f, 0.85f),
-                new Color(0.25f, 0.25f, 0.25f, 1f), 13, true);
-            _closeLabel = close.GetComponentInChildren<Text>(true);
-            close.onClick.AddManagedListener(Hide);
-
-            // 标题栏拖拽移动窗口（Drag 事件沿层级向上传递，子控件不处理时会到这里）
-            var trigger = top.gameObject.AddComponent<EventTrigger>();
-            var drag = new EventTrigger.Entry { eventID = EventTriggerType.Drag };
-            drag.callback.AddManagedListener(delegate (BaseEventData data)
-            {
-                var ped = data as PointerEventData;
-                if (ped == null || _windowRt == null || _canvas == null) return;
-                float scale = _canvas.scaleFactor;
-                if (scale <= 0f) scale = 1f;
-                _windowRt.anchoredPosition += ped.delta / scale;
-            });
-            trigger.triggers.Add(drag);
-        }
-
-        // 窗口尺寸钳制：下限 900×550（参考分辨率单位），上限为当前屏幕（拖拽时按 scaleFactor 换算）
-        private static readonly Vector2 MinWindowSize = new Vector2(900f, 550f);
-
-        // 右下角 24×24 拖拽手柄：拖动改变窗口 sizeDelta（与标题栏拖拽同一套 EventTrigger 方案）。
-        // 窗口 pivot 居中：往右拖增宽、往下拖增高；三栏均为锚点比例布局，会随 sizeDelta 自适应。
-        private void BuildResizeHandle(Transform parent)
-        {
-            var grip = UiWidgets.CreateRect(parent, "ResizeGrip",
-                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-24f, 2f), new Vector2(-2f, 24f));
-            var gripImg = grip.gameObject.AddComponent<Image>();
-            gripImg.color = new Color(0.2f, 0.2f, 0.2f, 0.9f);
-
-            var hint = UiWidgets.CreateText(grip, "Hint", "◢", 14, TextAnchor.LowerRight, Vector2.zero, new Vector2(-3f, 1f));
-            hint.color = new Color(0.6f, 0.6f, 0.6f, 1f);
-            hint.raycastTarget = false;
-            hint.horizontalOverflow = HorizontalWrapMode.Overflow;
-            hint.verticalOverflow = VerticalWrapMode.Overflow;
-
-            var trigger = grip.gameObject.AddComponent<EventTrigger>();
-            var drag = new EventTrigger.Entry { eventID = EventTriggerType.Drag };
-            drag.callback.AddManagedListener(delegate (BaseEventData data)
-            {
-                var ped = data as PointerEventData;
-                if (ped == null || _windowRt == null || _canvas == null) return;
-                float scale = _canvas.scaleFactor;
-                if (scale <= 0f) scale = 1f;
-                Vector2 delta = ped.delta / scale;
-                Vector2 size = _windowRt.sizeDelta + new Vector2(delta.x, -delta.y);
-                Vector2 maxSize = new Vector2(Screen.width / scale, Screen.height / scale);
-                size.x = Mathf.Clamp(size.x, MinWindowSize.x, maxSize.x);
-                size.y = Mathf.Clamp(size.y, MinWindowSize.y, maxSize.y);
-                _windowRt.sizeDelta = size;
-            });
-            trigger.triggers.Add(drag);
-        }
-
-        private void BuildBody(RectTransform windowRt)
-        {
-            var body = UiWidgets.CreateRect(windowRt, "Body",
-                Vector2.zero, Vector2.one, new Vector2(8f, 8f), new Vector2(-8f, -46f));
-
-            // —— 左：分类列表（约 15%） ——
-            var left = UiWidgets.CreateRect(body, "Left",
-                new Vector2(0f, 0f), new Vector2(0.15f, 1f), Vector2.zero, new Vector2(-4f, 0f));
-            var leftImg = left.gameObject.AddComponent<Image>();
-            leftImg.color = new Color(0.12f, 0.12f, 0.12f, 1f);
-            UiWidgets.MakeScrollWithContent(left, out _catScroll, out _catContent, true);
-            _catBtnTpl = UiWidgets.CreateFlatButtonTemplate(windowRt, "CatBtnTpl", 28f, CatNormal, true,
-                new Color(0.38f, 0.38f, 0.38f, 1f), new Color(0.20f, 0.20f, 0.20f, 1f),
-                14, "", new Vector2(8f, 0f), new Vector2(-6f, 0f), true);
-
-            // —— 中：设置控件（约 50%）+ 底部说明栏 ——
-            var center = UiWidgets.CreateRect(body, "Center",
-                new Vector2(0.15f, 0f), new Vector2(0.65f, 1f), new Vector2(4f, 0f), new Vector2(-4f, 0f));
-            var centerImg = center.gameObject.AddComponent<Image>();
-            centerImg.color = new Color(0.12f, 0.12f, 0.12f, 1f);
-
-            // 中栏顶部标题行：右侧“重置本板块”（二次确认，3 秒内再点才执行）
-            var centerHead = UiWidgets.CreateRect(center, "CenterHeader",
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(2f, -32f), new Vector2(-2f, -2f));
-            var headImg = centerHead.gameObject.AddComponent<Image>();
-            headImg.color = new Color(0.15f, 0.15f, 0.15f, 1f);
-
-            _currentCategoryTitle = UiWidgets.CreateText(centerHead, "CurrentCategory", "", 14,
-                TextAnchor.MiddleCenter, new Vector2(10f, 0f), new Vector2(-114f, 0f));
-
-            var catReset = UiWidgets.CreateButton(centerHead, "ResetCategory", ResetCategoryText,
-                new Vector2(1f, 0.1f), new Vector2(1f, 0.9f), new Color(0.25f, 0.25f, 0.25f, 1f), 12, false);
-            var catResetRt = (RectTransform)catReset.transform;
-            catResetRt.offsetMin = new Vector2(-104f, 0f);
-            catResetRt.offsetMax = new Vector2(-6f, 0f);
-            _resetCatLabel = catReset.GetComponentInChildren<Text>(true);
-            catReset.onClick.AddManagedListener(delegate
-            {
-                if (Time.unscaledTime - _resetCatArmedAt <= ConfirmWindowSec)
-                {
-                    _resetCatArmedAt = -999f;
-                    if (_resetCatLabel != null) _resetCatLabel.text = ResetCategoryText;
-                    ResetCurrentCategoryEntries();
-                }
-                else
-                {
-                    _resetCatArmedAt = Time.unscaledTime;
-                    if (_resetCatLabel != null) _resetCatLabel.text = ResetCategoryConfirmText;
-                }
-            });
-
-            var scrollWrap = UiWidgets.CreateRect(center, "ScrollWrap",
-                Vector2.zero, Vector2.one, new Vector2(2f, 36f), new Vector2(-2f, -34f));
-            UiWidgets.MakeScrollWithContent(scrollWrap, out _centerScroll, out _centerContent, true);
-
-            var hintBar = UiWidgets.CreateRect(center, "HintBar",
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(2f, 2f), new Vector2(-2f, 32f));
-            var hintImg = hintBar.gameObject.AddComponent<Image>();
-            hintImg.color = new Color(0.15f, 0.15f, 0.15f, 1f);
-            _hintText = UiWidgets.CreateText(hintBar, "Hint", DefaultHint, 12, TextAnchor.MiddleLeft,
-                new Vector2(8f, 0f), new Vector2(-8f, 0f));
-            _hintText.horizontalOverflow = HorizontalWrapMode.Wrap;
-            _hintText.verticalOverflow = VerticalWrapMode.Truncate;
-
-            // —— 右：实时预览（约 35%） ——
-            var right = UiWidgets.CreateRect(body, "Right",
-                new Vector2(0.65f, 0f), new Vector2(1f, 1f), new Vector2(4f, 0f), Vector2.zero);
-            var rightImg = right.gameObject.AddComponent<Image>();
-            rightImg.color = new Color(0.12f, 0.12f, 0.12f, 1f);
-
-            _previewTitleText = UiWidgets.CreateText(right, "PreviewTitle", I18n.Text("PreviewTitle", "预览"), 16, TextAnchor.MiddleLeft,
-                new Vector2(10f, -32f), new Vector2(-10f, -2f));
-            var prevTitleRt = _previewTitleText.rectTransform;
-            prevTitleRt.anchorMin = new Vector2(0f, 1f);
-            prevTitleRt.anchorMax = new Vector2(1f, 1f);
-
-            // 实时预览：字幕/弹幕/3D气泡 三通道样例，随 Config.SettingChanged 实时刷新。
-            // 根节点名必须固定为 SubtitlePreviewPane：FontReplace 模组按此祖先名跳过字体替换，勿改名。
-            // RectMask2D 把样例裁剪在面板内，防止弹幕/长文本溢出面板与屏幕。
-            var previewGo = new GameObject("SubtitlePreviewPane");
-            previewGo.transform.SetParent(right, false);
-            var previewRt = previewGo.AddComponent<RectTransform>();
-            previewRt.anchorMin = Vector2.zero;
-            previewRt.anchorMax = Vector2.one;
-            previewRt.offsetMin = new Vector2(10f, 10f);
-            previewRt.offsetMax = new Vector2(-10f, -40f);
-            previewGo.AddComponent<RectMask2D>();
-            _previewPanel = previewGo.AddComponent<SettingsPreviewPanel>();
         }
     }
 }

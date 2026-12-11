@@ -8,13 +8,13 @@ namespace Subtitle.Config
     // 这里把差异全部参数化，保证两边视觉效果与原来完全一致。
     internal static class UiWidgets
     {
-        internal static readonly Color DialogueWindow = new Color(.10f, .10f, .10f, 1f);
-        internal static readonly Color DialoguePanel = new Color(.12f, .12f, .12f, 1f);
-        internal static readonly Color DialogueHeader = new Color(.15f, .15f, .15f, 1f);
-        internal static readonly Color DialogueButton = new Color(.25f, .25f, .25f, 1f);
-        internal static readonly Color DialogueRow = new Color(.20f, .20f, .20f, 1f);
-        internal static readonly Color DialogueSelected = new Color(.34f, .34f, .34f, 1f);
-        internal static readonly Color DialogueAccent = new Color(.28f, .62f, .82f, 1f);
+        internal static readonly Color DialogueWindow = new Color(.085f,.094f,.09f,1f);
+        internal static readonly Color DialoguePanel = new Color(.115f,.125f,.12f,1f);
+        internal static readonly Color DialogueHeader = new Color(.16f,.176f,.16f,1f);
+        internal static readonly Color DialogueButton = new Color(.225f,.245f,.225f,1f);
+        internal static readonly Color DialogueRow = new Color(.148f,.16f,.15f,1f);
+        internal static readonly Color DialogueSelected = new Color(.32f,.27f,.18f,1f);
+        internal static readonly Color DialogueAccent = new Color(.87f,.755f,.525f,1f);
 
         internal static RectTransform CreateDialogueGroupRow(RectTransform parent)
         {
@@ -30,13 +30,13 @@ namespace Subtitle.Config
 
         internal static Button CreateDialogueFoldButton(Button template, RectTransform row, bool expanded, Color accent)
         {
-            var button = InstantiateButton(template, row, expanded ? "▼" : "▶", Vector2.zero, Vector2.zero, true, 28f);
+            var button = InstantiateButton(template, row, "", Vector2.zero, Vector2.zero, true, 28f);
             button.name = "TriggerFold";
             var size = button.GetComponent<LayoutElement>();
             size.preferredWidth = size.minWidth = 30f;
             SetDialogueRowColor(button, Color.Lerp(DialogueHeader, accent, expanded ? .28f : .08f));
-            var label = button.GetComponentInChildren<Text>(true);
-            label.alignment = TextAnchor.MiddleCenter;
+            Subtitle.SettingsUI.SettingsWindow.UseButtonIcon(button, "chevron-right", iconOnly: true,
+                rotation: expanded ? -90f : 0f, size: 17);
             return button;
         }
 
@@ -47,6 +47,12 @@ namespace Subtitle.Config
             if (background == null) return;
             button.targetGraphic = background;
             background.color = color;
+            var tint = button.colors;
+            tint.normalColor = Color.white;
+            tint.highlightedColor = new Color(1.28f, 1.25f, 1.18f, 1f);
+            tint.pressedColor = new Color(.8f, .8f, .8f, 1f);
+            tint.fadeDuration = .11f;
+            button.colors = tint;
         }
 
         internal static RectTransform CreateNestedRows(RectTransform parent, string name, int indent)

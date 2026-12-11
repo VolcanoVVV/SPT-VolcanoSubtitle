@@ -1,5 +1,15 @@
 # 更新记录
 
+## 2.4.0
+
+- 重做 F9 设置界面。分区管理常规、显示样式、台词、动效与预设，并提供场景预览、HUD 定位及应用设置。
+- 台词管理支持跨声线搜索、最近出现、个人修改和通用候选预览。语音触发器可在保留单条过滤规则的情况下切换为只显示通用台词。
+- 普通字幕、弹幕和 TMP 3D 气泡支持逐句、逐词特效。新增可预览的内置动效和 C# 自定义特效注册接口，附墨滴示例。
+- F9 可分享与载入样式、台词与特效包、三频道过滤规则。个人数据迁入 `BepInEx/plugins/subtitle/user/`，冲突的旧副本归档。
+- 更新中英俄界面资源。精简开发者接入文档，详细格式和排查步骤移至 AI 指南。
+
+[GitHub 发布说明](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/tag/2.4.0)
+
 ## 2.3.0
 
 - 字幕、弹幕和 3D 气泡分别增加可折叠的 AI 角色开关。普通 Scav、Boss 小弟等类型可单独隐藏。
@@ -9,7 +19,7 @@
 - 插件 GUID 改为 `com.volcano.subtitle`，保留旧依赖入口。玩家台词覆盖、布局和特效规则迁往 `BepInEx/subtitle/`。F12 仅在中文界面语言下显示中文。
 - GitHub 安装包以英文为新配置默认语言，保留中英俄切换。首页、开发者接入和 AI 使用文档提供中英两版。
 
-[英文发布说明](docs/RELEASE_NOTES_2.3.0.en.md)
+[英文发布说明](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/tag/v2.3.0)
 
 ## 2.2.1
 
@@ -17,7 +27,7 @@
 - 修复打开背包或 ESC 后返回战局时正在显示的普通字幕丢失的问题。界面重建后从原播放进度接续，已播完的字幕会跳过，离开战局时清空记录。
 - 新增火山字幕扩展教程、音频与台词 JSONC 的 AI 说明书和操作指南，以及将 F8 导出 WAV 或同名 TXT/SRT 整理成台词 JSONC 和校对表的脚本。
 
-[完整发布说明](docs/RELEASE_NOTES_2.2.1.md)
+[完整发布说明](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/tag/2.2.1)
 
 ## 2.2.0
 
@@ -28,7 +38,7 @@
 - 单语和双语长句按语音时长同步滚动，重排字幕后保留播放进度。5.0 BE 修正高清气泡头部跟随和升采样投影。
 - 5.0 BE 新增对话接口 v5，可分别交付主字幕与原文，保留旧回调方式。
 
-[完整发布说明](docs/RELEASE_NOTES_2.2.0.md)
+[完整发布说明](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/tag/2.2.0)
 
 ## 2.1.0
 
@@ -44,7 +54,7 @@
 - 同一声语音的三个显示渠道共用选词结果。修正预览中的 PMC 与 Scav 名称开关，并隐藏不适用的阴影与广播色彩选项。
 - 5.0 BE 实验包更新到 EFT `1.3.5.1-48982-6fb17acb` 与 .NET 10 环境。
 
-[完整发布说明](docs/RELEASE_NOTES_2.1.0.md)
+[完整发布说明](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/tag/2.1.0)
 
 ## 2.0.2
 

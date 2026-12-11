@@ -9,19 +9,65 @@ namespace Subtitle.Api
     {
         Shake = 1,
         Garble = 2,
-        Blur = 3
+        Blur = 3,
+        Style = 4,
+        Wave = 5,
+        Jitter = 6,
+        Pulse = 7,
+        Breathe = 8
     }
 
     public sealed class DialogueEffect
     {
         public DialogueEffectKind Kind { get; }
-        public string Match { get; }
-        public int Occurrence { get; }
+        public string EffectId { get; }
+        public string ParametersJson { get; }
+        internal bool IsCustom => EffectId != null;
+
+        public DialogueEffect(string effectId, string parametersJson = "{}", string match = null, int occurrence = 0)
+        {
+            if (!SubtitleEffects.IsEffectId(effectId)) throw new ArgumentException("Use a namespaced effect ID.", nameof(effectId));
+            if (!SubtitleEffects.IsParameterObject(parametersJson)) throw new ArgumentException("Expected a JSON object.", nameof(parametersJson));
+            EffectId = effectId;
+            ParametersJson = parametersJson;
+            Match = match;
+            Occurrence = occurrence;
+        }
+
+        public string Match { get; internal set; }
+        public int Occurrence { get; internal set; }
+        internal bool Continuous, Bold, Italic;
+        internal int Amount, Rate, Tint;
+
+        // Slow cycles use tenths of a hertz so the editor can offer sub-Hz animation.
+        internal bool SlowCycle => Kind == DialogueEffectKind.Wave || Kind == DialogueEffectKind.Pulse || Kind == DialogueEffectKind.Breathe;
+        internal float Frequency => SlowCycle ? Rate * .1f : Rate;
+        internal int MaxRate => Kind == DialogueEffectKind.Jitter ? 24 : SlowCycle ? 30 : 40;
+        internal int MaxAmount => Kind == DialogueEffectKind.Garble ? 100 : Kind == DialogueEffectKind.Pulse ? 35 :
+            Kind == DialogueEffectKind.Breathe ? 85 : 10;
+
+        internal DialogueEffect Copy() => (DialogueEffect)MemberwiseClone();
+
+        internal bool SameAs(DialogueEffect other) => other != null && Kind == other.Kind &&
+            string.Equals(EffectId, other.EffectId, StringComparison.OrdinalIgnoreCase) &&
+            ParametersJson == other.ParametersJson &&
+            (Match ?? "") == (other.Match ?? "") && Occurrence == other.Occurrence &&
+            Continuous == other.Continuous && Amount == other.Amount && Rate == other.Rate &&
+            Bold == other.Bold && Italic == other.Italic && Tint == other.Tint;
 
         // An empty match targets the whole line. Occurrence is one-based, or zero for all matches.
         public DialogueEffect(DialogueEffectKind kind, string match = null, int occurrence = 0)
         {
+            Amount = kind == DialogueEffectKind.Garble ? 100 : kind == DialogueEffectKind.Blur ? 6 : 3;
+            Rate = kind == DialogueEffectKind.Garble ? 20 : 15;
             Kind = kind;
+            switch (kind)
+            {
+                case DialogueEffectKind.Wave: Amount = 4; Rate = 8; break;
+                case DialogueEffectKind.Jitter: Amount = 2; Rate = 12; break;
+                case DialogueEffectKind.Pulse: Amount = 16; Rate = 12; break;
+                case DialogueEffectKind.Breathe: Amount = 50; Rate = 6; break;
+            }
             Match = match;
             Occurrence = occurrence;
         }
@@ -34,8 +80,119 @@ namespace Subtitle.Utils
 
     internal sealed class SubtitleEffectPlan
     {
-        internal int PrefixLength { get; }
+        internal int PrefixLength { get; private set; }
+
+        // Finished plans share the same body masks across channels. Only the speaker label differs.
+        internal SubtitleEffectPlan WithPrefix(string prefix)
+        {
+            int length = string.IsNullOrEmpty(prefix) ? 0 :
+                SubtitleEffectText.VisibleGlyphs(SubtitleEffectText.VisibleText(prefix)).Count;
+            if (PrefixLength == length) return this;
+            var copy = (SubtitleEffectPlan)MemberwiseClone();
+            copy.PrefixLength = length;
+            return copy;
+        }
         internal DialogueEffectKind[] Glyphs { get; }
+
+        internal const DialogueEffectKind MovingBlur = (DialogueEffectKind)(-1);
+        internal static SubtitleEffectPlan Demo(DialogueEffectKind kind, string body, string prefix)
+        {
+            var plain = SubtitleEffectText.VisibleText(body);
+            var starts = SubtitleEffectText.VisibleGlyphs(plain);
+            if (starts.Count == 0) return null;
+            var plan = new SubtitleEffectPlan(0, new DialogueEffectKind[starts.Count]);
+            var effect = new DialogueEffect(kind) { Continuous = true };
+            if (kind == DialogueEffectKind.Style) { effect.Bold = true; effect.Tint = 1; }
+            return plan.Add(plain, starts, effect) ? plan.WithPrefix(prefix) : null;
+        }
+
+        internal const int LayerCount = (int)DialogueEffectKind.Breathe;
+        internal bool HasVertexEffects { get; private set; }
+        internal string PlainText { get; private set; }
+        private List<(DialogueEffect Effect, DialogueEffectKind[] Mask)> _custom;
+        internal IReadOnlyList<(DialogueEffect Effect, DialogueEffectKind[] Mask)> Custom => _custom;
+        internal readonly DialogueEffect[] Layers = new DialogueEffect[LayerCount + 1];
+        private readonly DialogueEffectKind[][] _masks = new DialogueEffectKind[LayerCount + 1][];
+        internal DialogueEffect Shake => Layers[(int)DialogueEffectKind.Shake];
+        internal DialogueEffect Noise => Layers[(int)DialogueEffectKind.Garble];
+        internal DialogueEffect Blur => Layers[(int)DialogueEffectKind.Blur];
+        internal DialogueEffect Style => Layers[(int)DialogueEffectKind.Style];
+        internal bool Overlap { get; private set; }
+        internal bool NeedsLayer(DialogueEffectKind kind, bool moving = false)
+        {
+            for (int i = 0; i < Glyphs.Length; i++)
+            {
+                if (Glyphs[i] != kind && !Has(i, kind)) continue;
+                if (kind == DialogueEffectKind.Garble && Has(i, kind)) continue;
+                if (kind == DialogueEffectKind.Blur && moving && Has(i, DialogueEffectKind.Shake)) continue;
+                return true;
+            }
+            return false;
+        }
+        internal bool Has(int i, DialogueEffectKind kind) => _masks[(int)kind]?[i] == kind;
+
+        internal bool Add(string plain, List<int> starts, DialogueEffect effect)
+        {
+            var mask = new DialogueEffectKind[Glyphs.Length];
+            if (effect.IsCustom)
+            {
+                // Keep target masks independent of the built-in paint layers.
+                if (!SubtitleEffectText.Apply(mask, plain, starts, new DialogueEffect(DialogueEffectKind.Shake, effect.Match, effect.Occurrence)))
+                    return false;
+                PlainText = plain;
+                if (_custom == null) _custom = new List<(DialogueEffect, DialogueEffectKind[])>();
+                int previous = _custom.FindIndex(item => string.Equals(item.Effect.EffectId, effect.EffectId, StringComparison.OrdinalIgnoreCase));
+                if (previous >= 0) _custom[previous] = (effect, mask);
+                else _custom.Add((effect, mask));
+                return true;
+            }
+            if (!SubtitleEffectText.Apply(mask, plain, starts, effect)) return false;
+            int slot = (int)effect.Kind;
+            Layers[slot] = effect;
+            HasVertexEffects |= effect.Kind >= DialogueEffectKind.Wave;
+            _masks[slot] = mask;
+            for (int i = 0; i < mask.Length; i++)
+            {
+                if (mask[i] == 0) continue;
+                // A style or a signal edit must not replace an existing motion layer.
+                if (Glyphs[i] == 0 || effect.Kind == DialogueEffectKind.Shake || effect.Kind == DialogueEffectKind.Blur)
+                    Glyphs[i] = effect.Kind;
+                if (Has(i, DialogueEffectKind.Shake) && Has(i, DialogueEffectKind.Blur)) Overlap = true;
+            }
+            return true;
+        }
+
+        // Compute once per visible character, then transform its four vertices around their center.
+        internal void Animate(int at, float seconds, out float dx, out float dy, out float scale, out float opacity)
+        {
+            dx = dy = 0f;
+            scale = opacity = 1f;
+            if (at < 0 || at >= Glyphs.Length || !HasVertexEffects) return;
+            const double turn = Math.PI * 2;
+            if (Has(at, DialogueEffectKind.Wave))
+            {
+                var wave = Layers[(int)DialogueEffectKind.Wave];
+                dy = wave.Amount * (float)Math.Sin(seconds * wave.Frequency * turn - at * .78);
+            }
+            if (Has(at, DialogueEffectKind.Jitter))
+            {
+                var jitter = Layers[(int)DialogueEffectKind.Jitter];
+                double phase = seconds * jitter.Frequency;
+                uint seed = unchecked((uint)(at * 7919 + 97));
+                dx = jitter.Amount * SubtitleStatusAnimation.GhostNoise(phase, seed);
+                dy += jitter.Amount * SubtitleStatusAnimation.GhostNoise(phase, seed + 23);
+            }
+            if (Has(at, DialogueEffectKind.Pulse))
+            {
+                var pulse = Layers[(int)DialogueEffectKind.Pulse];
+                scale += pulse.Amount * .005f * (1f - (float)Math.Cos(seconds * pulse.Frequency * turn));
+            }
+            if (Has(at, DialogueEffectKind.Breathe))
+            {
+                var breath = Layers[(int)DialogueEffectKind.Breathe];
+                opacity -= breath.Amount * .005f * (1f - (float)Math.Cos(seconds * breath.Frequency * turn));
+            }
+        }
 
         internal SubtitleEffectPlan(int prefixLength, DialogueEffectKind[] glyphs)
         {
@@ -76,9 +233,32 @@ namespace Subtitle.Utils
             return indices;
         }
 
+        // Use the same non-overlapping, case-insensitive matches in the editor and the renderer.
+        private static int NextMatch(string plain, string match, ref int search)
+        {
+            int at = plain.IndexOf(match, search, StringComparison.OrdinalIgnoreCase);
+            if (at >= 0) search = at + match.Length;
+            return at;
+        }
+
+        internal static int CountMatches(string plain, string match, int selectionStart, out int selected)
+        {
+            selected = 0;
+            if (string.IsNullOrWhiteSpace(match)) return 0;
+            int count = 0, search = 0;
+            while (search < plain.Length)
+            {
+                int at = NextMatch(plain, match, ref search);
+                if (at < 0) break;
+                count++;
+                if (at == selectionStart) selected = count;
+            }
+            return count;
+        }
+
         internal static bool Apply(DialogueEffectKind[] glyphs, string plain, List<int> starts, DialogueEffect effect)
         {
-            if (effect == null || effect.Kind < DialogueEffectKind.Shake || effect.Kind > DialogueEffectKind.Blur ||
+            if (effect == null || effect.Kind < DialogueEffectKind.Shake || effect.Kind > DialogueEffectKind.Breathe ||
                 effect.Occurrence < 0)
                 return false;
             if (string.IsNullOrEmpty(effect.Match))
@@ -92,9 +272,8 @@ namespace Subtitle.Utils
             bool painted = false;
             while (search < plain.Length)
             {
-                int at = plain.IndexOf(effect.Match, search, StringComparison.OrdinalIgnoreCase);
+                int at = NextMatch(plain, effect.Match, ref search);
                 if (at < 0) break;
-                search = at + effect.Match.Length;
                 occurrence++;
                 if (effect.Occurrence > 0 && occurrence != effect.Occurrence) continue;
 
@@ -109,9 +288,105 @@ namespace Subtitle.Utils
             return painted;
         }
 
+        internal static string RewriteGlyphs(string source, SubtitleEffectPlan plan, Func<int, string, string> rewrite)
+        {
+            var output = new StringBuilder(source.Length);
+            int index = -plan.PrefixLength;
+            for (int i = 0; i < source.Length;)
+            {
+                int end = RichTagEnd(source, i);
+                if (end >= 0)
+                {
+                    output.Append(source, i, end - i + 1);
+                    i = end + 1;
+                    continue;
+                }
+                string element = StringInfo.GetNextTextElement(source, i);
+                i += element.Length;
+                if (char.IsWhiteSpace(element, 0))
+                {
+                    output.Append(element);
+                    continue;
+                }
+
+                int at = index++;
+                if (at >= 0 && at < plan.Glyphs.Length &&
+                    !(element == "…" && i == source.Length && at + 1 < plan.Glyphs.Length))
+                {
+                    string replacement = rewrite(at, element);
+                    if (!string.IsNullOrEmpty(replacement) && replacement.Length <= 16 &&
+                        replacement.IndexOfAny(GlyphMarkupCharacters) < 0 &&
+                        StringInfo.ParseCombiningCharacters(replacement).Length == 1 &&
+                        !char.IsWhiteSpace(replacement, 0))
+                        element = replacement;
+                }
+                output.Append(element);
+            }
+            return output.ToString();
+        }
+
+        private static readonly char[] GlyphMarkupCharacters = { '<', '>', '\r', '\n', '\0' };
+
+        internal static readonly string[] Tints = { "", "#E7C47D", "#F38778", "#98D6BD", "#91C4F5", "#C4A5EA" };
+
+        // Decorate the shared source once so that all motion and blur passes have identical advances.
+        internal static string Decorate(string source, SubtitleEffectPlan plan, int frame, int seed)
+        {
+            var style = plan.Style;
+            if (style == null && (plan.Noise == null || frame < 0)) return source;
+            string open = "", close = "";
+            if (style != null)
+            {
+                if (style.Bold) { open += "<b>"; close = "</b>" + close; }
+                if (style.Italic) { open += "<i>"; close = "</i>" + close; }
+                if (style.Tint > 0) { open += "<color=" + Tints[style.Tint] + ">"; close = "</color>" + close; }
+            }
+            var output = new StringBuilder(source.Length + 32);
+            int glyph = -plan.PrefixLength;
+            bool styled = false;
+            for (int i = 0; i < source.Length;)
+            {
+                int end = RichTagEnd(source, i);
+                if (end >= 0)
+                {
+                    if (styled) { output.Append(close); styled = false; }
+                    output.Append(source, i, end - i + 1);
+                    i = end + 1;
+                    continue;
+                }
+                string element = StringInfo.GetNextTextElement(source, i);
+                i += element.Length;
+                if (char.IsWhiteSpace(element, 0)) { output.Append(element); continue; }
+                int at = glyph++;
+                bool body = at >= 0 && at < plan.Glyphs.Length &&
+                    !(element == "…" && i == source.Length && at + 1 < plan.Glyphs.Length);
+                bool next = body && plan.Has(at, DialogueEffectKind.Style);
+                if (next != styled) { output.Append(next ? open : close); styled = next; }
+                if (body && frame >= 0 && plan.Has(at, DialogueEffectKind.Garble))
+                {
+                    uint hash = unchecked((uint)(seed + at * 73856093 + frame * 19349663));
+                    hash = unchecked((hash ^ (hash >> 16)) * 0x7feb352du);
+                    hash ^= hash >> 15;
+                    if (hash % 100 < plan.Noise.Amount)
+                    {
+                        var symbols = element[0] >= 0x2e80 && !char.IsSurrogate(element[0]) ? GarbleCjk : GarbleLatin;
+                        output.Append(symbols[(hash / 100) % (uint)symbols.Length]);
+                        continue;
+                    }
+                }
+                output.Append(element);
+            }
+            if (styled) output.Append(close);
+            return output.ToString();
+        }
+
+        // In the idle editor preview, tint the same glyphs the base layer hides during playback.
+        internal static string HighlightTargets(string source, SubtitleEffectPlan plan) =>
+            Paint(source, plan, 0, true, true, 0, mask: "<color=#E7C47D>");
+
         // Keep the original rich tags and invisible glyph advances so all effect layers wrap together.
         internal static string Paint(string source, SubtitleEffectPlan plan, DialogueEffectKind layer,
-            bool shake, bool garble, int seed, bool mergeVisibleLayers = false)
+            bool shake, bool garble, int seed, bool mergeVisibleLayers = false, string mask = Hidden)
         {
             var output = new StringBuilder(source.Length + 32);
             bool hidden = false;
@@ -122,7 +397,7 @@ namespace Subtitle.Utils
                 int endTag = RichTagEnd(source, i);
                 if (endTag >= 0)
                 {
-                    SetHidden(output, ref hidden, false);
+                    SetMasked(output, ref hidden, false, mask);
                     output.Append(source, i, endTag - i + 1);
                     i = endTag + 1;
                     continue;
@@ -140,10 +415,18 @@ namespace Subtitle.Utils
                 bool body = bodyIndex >= 0 && bodyIndex < plan.Glyphs.Length &&
                     !(element == "…" && i == source.Length && sourceGlyphCount < plan.PrefixLength + plan.Glyphs.Length);
                 DialogueEffectKind effect = body ? plan.Glyphs[bodyIndex] : 0;
+                if (body && mask == Hidden)
+                {
+                    if (plan.Has(bodyIndex, DialogueEffectKind.Blur))
+                        effect = shake && plan.Has(bodyIndex, DialogueEffectKind.Shake) ? SubtitleEffectPlan.MovingBlur : DialogueEffectKind.Blur;
+                    else if (plan.Has(bodyIndex, DialogueEffectKind.Shake)) effect = DialogueEffectKind.Shake;
+                    else if (effect >= DialogueEffectKind.Style ||
+                        (effect == DialogueEffectKind.Garble && plan.Has(bodyIndex, DialogueEffectKind.Garble))) effect = 0;
+                }
                 if (effect == DialogueEffectKind.Shake && !shake || effect == DialogueEffectKind.Garble && !garble)
                     effect = 0;
-                bool show = effect == layer || (mergeVisibleLayers && effect != DialogueEffectKind.Blur);
-                SetHidden(output, ref hidden, !show);
+                bool show = effect == layer || (mergeVisibleLayers && effect != DialogueEffectKind.Blur && effect != SubtitleEffectPlan.MovingBlur);
+                SetMasked(output, ref hidden, !show, mask);
                 if (show && effect == DialogueEffectKind.Garble)
                 {
                     int ch = element[0];
@@ -156,14 +439,14 @@ namespace Subtitle.Utils
                     output.Append(element);
                 }
             }
-            SetHidden(output, ref hidden, false);
+            SetMasked(output, ref hidden, false, mask);
             return output.ToString();
         }
 
-        private static void SetHidden(StringBuilder output, ref bool current, bool hidden)
+        private static void SetMasked(StringBuilder output, ref bool current, bool hidden, string mask)
         {
             if (hidden == current) return;
-            output.Append(hidden ? Hidden : EndColor);
+            output.Append(hidden ? mask : EndColor);
             current = hidden;
         }
 
@@ -180,6 +463,10 @@ namespace Subtitle.Utils
             {
                 case "b":
                 case "i":
+                case "u":
+                case "s":
+                case "mark":
+                case "alpha":
                 case "color":
                 case "size":
                 case "material":

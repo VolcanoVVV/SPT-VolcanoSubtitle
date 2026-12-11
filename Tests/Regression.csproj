@@ -9,6 +9,9 @@
     <Reference Include="Newtonsoft.Json" HintPath="$(MSBuildSDKsPath)/../Newtonsoft.Json.dll" />
     <Compile Include="Regression.cs" />
     <Compile Include="Stubs.cs" />
+    <Compile Include="TextMeshStubs.cs" />
+    <Compile Include="../Patch/SubtitleTextWarpPatch.cs" />
+    <Compile Include="../Config/TriggerFilter.cs" />
     <Compile Include="../Utils/JsoncUtils.cs" />
     <Compile Include="../Utils/LogThrottle.cs" />
     <Compile Include="../Utils/StreamerFilter.cs" />
@@ -20,6 +23,9 @@
     <Compile Include="../Utils/DynamicHearingRange.cs" />
     <Compile Include="../Utils/World3DBubbleRules.cs" />
     <Compile Include="../Utils/SubtitleEffectText.cs" />
+    <Compile Include="../Utils/CustomSubtitleEffects.cs" />
+    <Compile Include="../Utils/SubtitleEffectRules.cs" />
+    <Compile Include="../Utils/PresetFiles.cs" />
     <Compile Include="../Utils/SubtitleStatusAnimation.cs" />
     <Compile Include="../Utils/SubtitleMarqueeTiming.cs" />
     <Compile Include="../Utils/I18n.cs" />
@@ -34,6 +40,6 @@
     <Compile Include="../IL2CPP/NativeNarrationReferences.cs" />
     <Compile Include="../MonoCompatibility/SubtitleReveal.cs" />
     <Compile Include="../SettingsUI/NumericSettingValue.cs" />
-    <Compile Include="../SettingsUI/SettingsLayout.cs" />
+    <Compile Include="../SettingsUI/PreviewGeometry.cs" />
   </ItemGroup>
 </Project>

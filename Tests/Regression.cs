@@ -11,6 +11,7 @@ using Subtitle.Config;
 using Subtitle.MonoCompatibility;
 using Subtitle.SettingsUI;
 using Subtitle.Api;
+using Subtitle.Patch;
 using Subtitle.Utils;
 using SubtitleSystem;
 
@@ -29,89 +30,215 @@ internal static class Regression
             .Invoke(null, new object[] { new QueuePlayer(), new UnityEngine.AudioClip { name = name } });
     }
 
-    private static void CheckSettingsLayout()
+    private static void CheckSharedLineRules()
     {
-        var general = new LayoutSection { Id = "general" };
-        var interfaceSection = new LayoutSection { Id = "interface", Name = "我的界面" };
-        var group = new LayoutRow { Id = "group:style", Name = "样式" };
-        var toggle = new LayoutRow { Id = "setting:interface/show", Tier = LayoutTier.Developer, Name = "可见性" };
-        var color = new LayoutRow { Id = "setting:general/color" };
-        var unknown = new LayoutRow { Id = "setting:new-version/option" };
-        general.Rows.AddRange(new[] { color, group });
-        interfaceSection.Rows.AddRange(new[] { toggle, unknown });
-        var layout = new SettingsLayout { Sections = { general, interfaceSection } };
-        Check(layout.Move(toggle, general, group, after: false, inside: true) &&
-            group.Children.Single() == toggle && interfaceSection.Rows.Single() == unknown,
-            "layout drag moves an option to a group in a different section");
-        Check(!layout.Move(group, general, toggle, after: false, inside: true) &&
-            general.Rows.Contains(group), "layout drag refuses to place a group inside itself or its descendants");
-        Check(layout.Move(color, general, group, after: true, inside: false) &&
-            general.Rows.SequenceEqual(new[] { group, color }) &&
-            layout.Move(interfaceSection, general, after: false) && layout.Sections.First() == interfaceSection,
-            "layout drag reorders both rows and sections by relative position");
+        var ids = new[] { "General", "1", "2" };
+        var rule = new TriggerFilter { DefaultAllow = true };
+        rule.NetIds["General"] = false;
+        rule.NetIds["1"] = false;
+        rule.SetGeneralOnly(true, ids);
+        Check(rule.Allows("General", false) && !rule.Allows("1", true) && !rule.Allows("2", true),
+            "shared-only mode allows shared lines and suppresses exact recordings");
+        rule.SetGeneralOnly(false, ids);
+        Check(!rule.Allows("General", true) && !rule.Allows("1", true) && rule.Allows("2", true),
+            "leaving shared-only mode preserves individual choices and inheritance");
+        rule.SetLine("General", true, ids);
+        Check(rule.Allows("General", false) && !rule.Allows("1", true) && rule.Allows("2", true),
+            "enabling a fallback does not change recording rules");
+        rule.GeneralOnly = true;
+        rule.NetIds["General"] = rule.NetIds["2"] = false;
+        rule.NetIdsBackup = new Dictionary<string, bool> { ["1"] = true };
+        rule.SetGeneralOnly(false, ids);
+        Check(rule.NetIds["1"] && !rule.NetIds.ContainsKey("2") && rule.NetIdsBackup == null,
+            "legacy shared-only backups restore per-recording rules");
+    }
 
-        var reopened = SettingsLayout.Parse(layout.ToJson());
-        Check(reopened.Sections.First().Name == "我的界面" &&
-            reopened.AllRows().Single(r => r.Id == toggle.Id).Tier == LayoutTier.Developer &&
-            reopened.AllRows().Single(r => r.Id == toggle.Id).Name == "可见性",
-            "JSON layout round trip retains display names, tier, and nesting");
+    private static void CheckEffectMesh()
+    {
+        var target = new TMPro.TextMeshProUGUI();
+        SubtitleTextWarpPatch.Attach(target);
+        int id = target.GetInstanceID();
+        foreach (DialogueEffectKind kind in Enum.GetValues(typeof(DialogueEffectKind)))
+        {
+            var demo = SubtitleEffectPlan.Demo(kind, "台词", "<b>A：</b>");
+            Check(demo.PrefixLength == 2 && demo.Has(0, kind) && demo.Has(1, kind),
+                "preview targets the body of " + kind);
+        }
+        var body = new SubtitleEffectPlan(0, new DialogueEffectKind[2]);
+        foreach (var kind in new[] { DialogueEffectKind.Wave, DialogueEffectKind.Jitter, DialogueEffectKind.Pulse, DialogueEffectKind.Breathe })
+            body.Add("原文", SubtitleEffectText.VisibleGlyphs("原文"), new DialogueEffect(kind, "文"));
+        foreach (var channel in new[] { Settings.Channel.Subtitle, Settings.Channel.Danmaku, Settings.Channel.World3D })
+        {
+            string prefix = channel == Settings.Channel.Subtitle ? "PMC：" : channel == Settings.Channel.Danmaku ? "" : "A：";
+            var plan = body.WithPrefix("<color=#ffffff>" + prefix + "</color>");
+            string text = prefix + "原\n文 42m\nOriginal";
+            int at = text.IndexOf('文') * 4;
+            TMPro.TMP_TextInfo Frame(float time)
+            {
+                var info = new TMPro.TMP_TextInfo(text);
+                SubtitleTextWarpPatch.Request(id, target, 0, 0, plan, time);
+                target.Render(info);
+                return info;
+            }
+            var a = Frame(0).meshInfo[1];
+            var b = Frame(.36f).meshInfo[1];
+            Check(plan.PrefixLength == prefix.Length && body.PrefixLength == 0 &&
+                b.vertices[at].y != a.vertices[at].y && b.vertices[at+2].x - b.vertices[at].x > 2 &&
+                b.colors32[at].a < a.colors32[at].a, channel + " regenerates moving fallback-font glyphs on unchanged text");
+            Check(b.colors32[at-8].a == 200 && b.vertices[at-8].x == -1 &&
+                b.colors32.Take(at).Concat(b.colors32.Skip(at+4)).All(c => c.a == 0 || c.a == 200) &&
+                Frame(.4f).meshInfo[0].colors32.All(c => c.a == 0 || c.a == 200),
+                channel + " leaves names, unselected words, distance and translation alone");
+            SubtitleTextWarpPatch.Forget(id);
+            SubtitleTextWarpPatch.Rebuild(target);
+            var recycled = new TMPro.TMP_TextInfo(text);
+            target.Render(recycled);
+            Check(recycled.meshInfo[1].colors32[at].a == 200 && recycled.meshInfo[1].vertices[at].y == -1,
+                channel + " clears the previous effect before reuse");
+        }
+    }
 
-        var newDefault = new SettingsLayout { Sections = {
-            new LayoutSection { Id = "general", Rows = {
-                new LayoutRow { Id = color.Id }, new LayoutRow { Id = "setting:general/new-version" } } },
-            new LayoutSection { Id = "interface", Rows = { new LayoutRow { Id = toggle.Id } } }
-        } };
-        reopened.AddMissingOptions(newDefault);
-        reopened.AddMissingOptions(newDefault);
-        Check(reopened.AllRows().Count(r => r.Id == toggle.Id) == 1 &&
-            reopened.Sections.Last().Rows.Last().Id == "setting:general/new-version" &&
-            reopened.Sections.First().Rows.Single().Id == unknown.Id,
-            "template upgrade adds future options once and preserves moved and cross-version options");
-        var restoredGroup = reopened.AllRows().Single(r => r.Id == group.Id);
-        reopened.Ungroup(restoredGroup);
-        Check(reopened.Sections.Last().Rows.First().Id == toggle.Id && !reopened.AllRows().Contains(restoredGroup),
-            "dissolving a group preserves all child settings");
+    private static void CheckPreviewGeometry()
+    {
+        Check(PreviewGeometry.Position(1000, 400, 14, 0, 5) == -281 &&
+            PreviewGeometry.Position(1000, 400, 14, 1, -5) == 281,
+            "edge anchors apply small inward offsets immediately");
+        Check(PreviewGeometry.Position(1000, 400, 14, .5f, 20) == 20 &&
+            PreviewGeometry.Position(1000, 400, 14, .5f, -2000) == -286,
+            "center offsets and extreme positions respect the scene margin");
+        Check(PreviewGeometry.Position(300, 400, 14, 1, 20) == 0,
+            "oversized sample stays centered for clipping");
+        foreach (float aspect in new[] { 4f / 3, 16f / 9, 21f / 9, 32f / 9 })
+        {
+            var (w, h) = PreviewGeometry.Crop(900 * aspect, 900, 1586, 992);
+            Check(w > 0 && h > 0 && w <= 1 && h <= 1 && (w == 1 || h == 1) &&
+                Math.Abs(w * 1586 / (h * 992) - aspect) < .0001f,
+                "scene crop fills without stretching at aspect " + aspect);
+        }
+    }
 
-        var sectionGroup = new LayoutSection { Id = "section-group:channels", Name = "频道设置" };
-        var hierarchy = new SettingsLayout { Sections = { sectionGroup, general, interfaceSection } };
-        Check(hierarchy.Move(interfaceSection, sectionGroup, after: false, inside: true) &&
-            hierarchy.Move(general, sectionGroup, after: false, inside: true) &&
-            hierarchy.Move(general, interfaceSection, after: false) &&
-            sectionGroup.Children.SequenceEqual(new[] { general, interfaceSection }) &&
-            !hierarchy.Move(sectionGroup, general, after: false),
-            "sections can nest and reorder without nesting section groups");
-        var groupedLayout = SettingsLayout.Parse(hierarchy.ToJson());
-        var savedGroup = groupedLayout.Sections.Single();
-        Check(savedGroup.Name == sectionGroup.Name && groupedLayout.AllSections().Count() == 2 &&
-            groupedLayout.AllRows().Count(r => r.Id == toggle.Id) == 1,
-            "section hierarchy round trip retains child settings");
-        var savedSection = savedGroup.Children[0];
-        Check(groupedLayout.Move(savedSection, savedGroup, after: false) && groupedLayout.Sections[0] == savedSection,
-            "dragging to the edge of a section group puts the section outside it");
-        groupedLayout.Ungroup(savedGroup);
-        Check(groupedLayout.Sections.Select(section => section.Id).SequenceEqual(new[] { general.Id, interfaceSection.Id }),
-            "dissolving a section group preserves section order and content");
-        Check(SettingsLayout.Parse("{\"version\":1,\"sections\":[{\"id\":\"general\",\"rows\":[]}]}").AllSections().Count() == 1,
-            "version one flat templates remain readable");
+    private sealed class TestExtension : CustomSubtitleEffect { }
 
-        string file = SettingsLayoutStore.TemplatePath("我的布局");
-        SettingsLayoutStore.Write(file, layout);
-        SettingsLayoutStore.Write(file, reopened);
-        Check(SettingsLayoutStore.Read(file).Sections.Last().Rows.First().Id == toggle.Id &&
-            !File.Exists(SettingsLayoutStore.ActivePath),
-            "export atomically updates a named template without changing the active layout");
+    private static void CheckCustomEffects(string root)
+    {
+        const string id = "example.test-effect";
+        const string missing = "example.not-installed";
+        Check(SubtitleEffects.Register(id, _ => new TestExtension(),
+                new Dictionary<string, string> { ["en"] = "Example", ["ch"] = "示例" }, "{\"speed\":2}") &&
+            !SubtitleEffects.Register("EXAMPLE.TEST-EFFECT", _ => new TestExtension()) &&
+            !SubtitleEffects.Register("bad id", _ => new TestExtension()) &&
+            SubtitleEffects.DisplayName(id, "ch") == "示例",
+            "custom effects register by namespace, reject duplicate IDs and localize");
+        var plan = new SubtitleEffectPlan(0, new DialogueEffectKind[3]);
+        var selection = new DialogueEffect(id, "{\"speed\":2}", "字", 2);
+        Check(plan.Add("字中字", SubtitleEffectText.VisibleGlyphs("字中字"), selection) &&
+            plan.Custom.Count == 1 && plan.Custom[0].Mask[0] == 0 && plan.Custom[0].Mask[2] != 0,
+            "custom targets use the same occurrence selection as built-in effects");
+
+        var prefixed = plan.WithPrefix("<b>A：</b>");
+        string original = "<b>A：</b>字中<u>字</u> 42m\nTranslation";
+        string changed = SubtitleEffectText.RewriteGlyphs(original, prefixed,
+            (at, glyph) => prefixed.Custom[0].Mask[at] == 0 ? glyph : "※");
+        Check(changed == "<b>A：</b>字中<u>※</u> 42m\nTranslation" &&
+            SubtitleEffectText.RewriteGlyphs(original, prefixed, (_, glyph) => "<b>") == original,
+            "extension glyph rewriting preserves speaker, rich tags, translation and distance");
+
+        var target = new TMPro.TextMeshProUGUI();
+        SubtitleTextWarpPatch.Attach(target);
+        var mesh = new TMPro.TMP_TextInfo("A：字中字");
+        int frames = 0, modified = 0;
+        void Transform(ref SubtitleEffectGlyph glyph, float elapsed, bool capture)
+        {
+            if (prefixed.Custom[0].Mask[glyph.Index] == 0) return;
+            glyph.BottomLeft += new UnityEngine.Vector3(0, elapsed, 0);
+            glyph.BottomLeftColor.a = 40;
+            if (capture) modified++;
+        }
+        SubtitleTextWarpPatch.Request(target.GetInstanceID(), target, 0, 0, prefixed, .5f, Transform, () => frames++, true);
+        target.Render(mesh);
+        Check(frames == 1 && modified == 1 && mesh.meshInfo[1].vertices[16].y == -.5f &&
+            mesh.meshInfo[1].colors32[16].a == 40 && mesh.meshInfo[1].colors32[8].a == 200,
+            "registered effects can modify one TMP glyph and capture it for overlay drawing");
+        SubtitleTextWarpPatch.Forget(target.GetInstanceID());
+
+        var previous = BepInEx.Paths.PluginPath;
+        BepInEx.Paths.PluginPath = Path.Combine(root, "extension-share");
+        SubtitleEffectRules.Invalidate();
         try
         {
-            SettingsLayoutStore.TemplatePath("../unsafe");
-            Check(false, "invalid template filenames are rejected");
+            var unavailable = new DialogueEffect(missing, "{\"amount\":3}");
+            Check(SubtitleEffectRules.SaveLayers("voice", "OnFight", "1", "ch", new[] { selection, unavailable }),
+                "effects can be saved even if the receiving installation lacks their registration");
+            var restored = SubtitleEffectRules.GetLayers("voice", "OnFight", "1", "ch");
+            Check(restored.Count == 2 && restored[0].SameAs(selection) && restored[1].SameAs(unavailable),
+                "extension IDs, targets and JSON parameters round trip without turning into built-in effects");
         }
-        catch (ArgumentException) { Check(true, "invalid template filenames are rejected"); }
+        finally
+        {
+            BepInEx.Paths.PluginPath = previous;
+            SubtitleEffectRules.Invalidate();
+        }
+    }
+
+    private static void CheckPresetSharing(string root)
+    {
+        var names = PresetFiles.Document(PresetFiles.DialogueFormat, "中文", "ch");
+        names["name"]["en"] = "English";
+        names["name"]["ru"] = "Русский";
+        Check(PresetFiles.Title(names, "RU", "file") == "Русский" &&
+            PresetFiles.Title(names, "fr", "file") == "English" &&
+            PresetFiles.Title(new JObject(), "ch", "legacy-file") == "legacy-file",
+            "preset names localize independently of the filename and keep legacy fallback");
+
+        var data = Path.Combine(root, "preset-sharing");
+        var previous = BepInEx.Paths.PluginPath;
+        BepInEx.Paths.PluginPath = Path.Combine(data, "author");
         try
         {
-            SettingsLayout.Parse("{\"version\":1,\"sections\":[{\"id\":\"general\",\"rows\":[{\"id\":\"a\"},{\"id\":\"a\"}]}]}");
-            Check(false, "invalid template structure is rejected");
+            string active = Path.Combine(SubtitleUserFiles.EffectsDirectory, SubtitleUserFiles.EditorEffectsName);
+            Directory.CreateDirectory(Path.GetDirectoryName(active));
+            File.WriteAllText(active, "[{\"language\":\"ch\",\"voiceKey\":\"test\",\"trigger\":\"OnFight\",\"netId\":\"1\",\"effect\":\"Wave\"}]");
+            var current = SubtitleEffectRules.GetLayers("test", "OnFight", "1", "ch");
+            Check(current.Count == 1 && current[0].Kind == DialogueEffectKind.Wave &&
+                SubtitleEffectRules.SaveLayers("test", "OnFight", "1", "ch", current) &&
+                (string)((JObject)PresetFiles.Read(active))["format"] == PresetFiles.DialogueFormat,
+                "legacy editor arrays load and save as versioned shareable JSON");
+            var local = new[] { SubtitleEffectRules.Line("ch", "test", "OnFight", "1", "我的台词") };
+            string file = SubtitleEffectRules.Export("Shared", local, "ch", "test", "OnFight", "1");
+            string secondExport = SubtitleEffectRules.Export("Shared", local, "ch", "test", "OnFight", "1");
+            Check(File.Exists(file) && File.Exists(secondExport) && file != secondExport, "duplicate exports keep both files");
+            BepInEx.Paths.PluginPath = Path.Combine(data, "receiver");
+            SubtitleEffectRules.Invalidate();
+            var imported = SubtitleEffectRules.Import(file, Array.Empty<JObject>());
+            Check(imported.Added == 1 && imported.Skipped == 0 &&
+                PhraseSubtitle.GetEditorText("ch", "test", "OnFight", "1").Edited == "我的台词" &&
+                SubtitleEffectRules.GetLayers("test", "OnFight", "1", "ch")[0].Kind == DialogueEffectKind.Wave,
+                "shared JSON installs the custom line and effect together");
+            Check(SubtitleEffectRules.Import(file, Array.Empty<JObject>()) == (0, 1),
+                "loading the same dialogue file twice is idempotent");
+            string installed = Path.Combine(SubtitleUserFiles.EffectsDirectory, SubtitleUserFiles.EditorEffectsName);
+            string before = File.ReadAllText(installed);
+            var malformed = (JObject)PresetFiles.Read(file);
+            malformed["version"] = 99;
+            string bad = Path.Combine(data, "bad.json");
+            PresetFiles.Write(bad, malformed);
+            bool rejected = false;
+            try { SubtitleEffectRules.Import(bad, Array.Empty<JObject>()); }
+            catch (InvalidDataException) { rejected = true; }
+            Check(rejected && File.ReadAllText(installed) == before, "unsupported shares leave active data untouched");
+
+            BepInEx.Paths.PluginPath = Path.Combine(data, "other");
+            SubtitleEffectRules.Invalidate();
+            Check(SubtitleEffectRules.Import(file,
+                new[] { SubtitleEffectRules.Line("ch", "test", "OnFight", "1", "本地内容优先") }) == (0, 1) &&
+                SubtitleEffectRules.SharedText("ch", "test", "OnFight", "1") == null,
+                "import preserves an existing custom text and does not attach mismatched effects");
         }
-        catch (InvalidDataException) { Check(true, "invalid template structure is rejected"); }
+        finally
+        {
+            BepInEx.Paths.PluginPath = previous;
+            SubtitleEffectRules.Invalidate();
+        }
     }
 
     public static void Main(string[] args)
@@ -127,7 +254,9 @@ internal static class Regression
         I18n.Reload("ch");
         try
         {
-            CheckSettingsLayout();
+            CheckSharedLineRules();
+        CheckPreviewGeometry();
+        CheckEffectMesh();
             string fontPlugins = Path.Combine(temp, "font-plugins");
             string subtitleFonts = Path.Combine(fontPlugins, "subtitle", "Fonts");
             string replacerFonts = Path.Combine(fontPlugins, "FontReplace", "Font");
@@ -405,6 +534,13 @@ internal static class Regression
                 World3DBubbleRules.SmoothOpacity(.25f) < .25f &&
                 World3DBubbleRules.SmoothOpacity(1.5f) == 1f,
                 "bubble opacity eases into and out of its endpoints");
+            Check(World3DBubbleRules.IsScaledInputViewport(0f, 0f, .6667f, .6667f, 2f / 3f) &&
+                World3DBubbleRules.IsScaledInputViewport(0f, 0f, .5f, .5f, .5f) &&
+                !World3DBubbleRules.IsScaledInputViewport(0f, 0f, .5f, 1f, .5f) &&
+                !World3DBubbleRules.IsScaledInputViewport(.25f, .25f, .5f, .5f, .5f) &&
+                !World3DBubbleRules.IsScaledInputViewport(0f, 0f, 1f, 1f, 2f) &&
+                !World3DBubbleRules.IsScaledInputViewport(0f, 0f, 1f, 1f, 1f),
+                "bubble projection expands a scaled SSAA input without expanding native or partial viewports");
 
             Check(SubtitleStatusAnimation.TremorTail(0f) == 1f &&
                 Math.Abs(SubtitleStatusAnimation.TremorTail(.24f) - .5f) < .001f &&
@@ -442,8 +578,31 @@ internal static class Regression
                     new DialogueEffect(DialogueEffectKind.Shake, "过来", 2)) &&
                 glyphEffects[0] == 0 && glyphEffects[3] == 0 && glyphEffects[4] == DialogueEffectKind.Shake,
                 "word rules can target one occurrence in a localized line");
+            Check(SubtitleEffectText.CountMatches(dialogue, "过来", dialogue.LastIndexOf("过来", StringComparison.Ordinal),
+                out int selectedMatch) == 2 && selectedMatch == 2, "dragging over the second occurrence targets only that match");
+            Check(SubtitleEffectText.CountMatches("Go, go! GO", "go", 4, out int middleMatch) == 3 && middleMatch == 2 &&
+                SubtitleEffectText.CountMatches("аааа", "аа", 2, out int lastPair) == 2 && lastPair == 2,
+                "match counts ignore case and skip overlapping occurrences");
+            Check(SubtitleEffectText.CountMatches("甲 乙", " ", 1, out _) == 0 &&
+                SubtitleEffectText.CountMatches(dialogue, "", 0, out _) == 0 &&
+                SubtitleEffectText.CountMatches(dialogue, "未找到", -1, out _) == 0,
+                "empty, whitespace and absent word targets have no matches");
+            Check(!SubtitleEffectText.Apply(new DialogueEffectKind[glyphStarts.Count], dialogue, glyphStarts,
+                new DialogueEffect(DialogueEffectKind.Blur, "过来", 3)), "a missing occurrence never falls back to the whole line");
+            var alternatives = new[] { "来，来", "来", "走" };
+            Check(alternatives.Count(line => SubtitleEffectText.CountMatches(line, "来", -1, out _) >= 2) == 1 &&
+                alternatives.Count(line => SubtitleEffectText.CountMatches(line, "来", -1, out _) >= 1) == 2,
+                "variant coverage counts each matching line once for the chosen occurrence");
             var painting = new SubtitleEffectPlan(2, glyphEffects);
             string composed = "<color=#FFFF00>头：</color>过来 過來\n过来";
+            string highlighted = SubtitleEffectText.HighlightTargets(composed, painting);
+            Check(SubtitleEffectText.VisibleText(highlighted) == SubtitleEffectText.VisibleText(composed) &&
+                highlighted.StartsWith("<color=#FFFF00>头：</color>过来") && highlighted.EndsWith("<color=#E7C47D>过来</color>"),
+                "idle preview marks only the selected occurrence and preserves existing font tags");
+            Check(SubtitleEffectText.HighlightTargets("abc", new SubtitleEffectPlan(0,
+                    new[] { DialogueEffectKind.Garble, (DialogueEffectKind)0, DialogueEffectKind.Blur })) ==
+                "<color=#E7C47D>a</color>b<color=#E7C47D>c</color>",
+                "idle targeting keeps garbled and blurred characters readable");
             string stableText = SubtitleEffectText.Paint(composed, painting, 0, true, false, 3);
             Check(SubtitleEffectText.VisibleText(stableText) == SubtitleEffectText.VisibleText(composed) &&
                 stableText.EndsWith("<color=#00000000>过来</color>"),
@@ -619,6 +778,98 @@ internal static class Regression
                 "disabled channels do not choose the shared voice source");
             PhraseFilterManager.Filter = null;
 
+            PhraseSubtitle.ResolveEvent("missing", "OnFight", "1", true, false, false, null, out var exactRecent);
+            PhraseSubtitle.Remember(exactRecent);
+            PhraseSubtitle.Remember(exactRecent);
+            Check(PhraseSubtitle.RecentLines().Length == 1 && exactRecent.Id == "1" && exactRecent.Text == "原文",
+                "recent lines deduplicate an accepted exact recording");
+            PhraseSubtitle.ResolveEvent("missing", "OnFight", "7", true, false, false, null, out var sharedRecent);
+            Check(sharedRecent.Id == "General" && sharedRecent.Voice == "missing", "history edits the resolved general entry");
+            PhraseSubtitle.ResolveEvent("no_such_voice", "OnFight", "1", true, false, false, null, out var fallbackRecent);
+            Check(fallbackRecent.Voice == "Default_Voice" && fallbackRecent.Speaker == "no_such_voice",
+                "fallback history distinguishes speaker from editable source");
+            SubtitleEffectPlan PlanFor(PhraseSubtitle.RecentLine line, string clip) =>
+                SubtitleEffectRules.Build(null, line.Text, voice: line.Speaker, trigger: line.Trigger, netId: clip,
+                    sourceVoice: line.Voice, sourceId: line.Id);
+            Check(SubtitleEffectRules.SaveEditable("missing", "OnFight", "General", "ch",
+                    new DialogueEffect(DialogueEffectKind.Blur)) &&
+                PlanFor(sharedRecent, "7")?.Glyphs.All(g => g == DialogueEffectKind.Blur) == true &&
+                PlanFor(exactRecent, "1") == null && PlanFor(fallbackRecent, "1") == null,
+                "shared editor effects follow the resolved source and leave other lines untouched");
+            Check(SubtitleEffectRules.SaveEditable(fallbackRecent.Voice, fallbackRecent.Trigger, fallbackRecent.Id, "ch",
+                    new DialogueEffect(DialogueEffectKind.Garble)) &&
+                PlanFor(fallbackRecent, "1")?.Glyphs[0] == DialogueEffectKind.Garble && PlanFor(exactRecent, "1") == null,
+                "default voice effects apply to speakers using that fallback");
+            Check(SubtitleEffectRules.SaveEditable("missing", "OnFight", "1", "ch",
+                    new DialogueEffect(DialogueEffectKind.Shake, "文", 1)) &&
+                SubtitleEffectRules.GetEditable("missing", "OnFight", "1", "ch")?.Occurrence == 1 &&
+                PlanFor(exactRecent, "1")?.Glyphs[1] == DialogueEffectKind.Shake &&
+                SubtitleEffectRules.EditedKeys("ch").Count == 3 && SubtitleEffectRules.EditedKeys("en").Count == 0,
+                "recording effects preserve their match and appear only in the edited language");
+            Settings.SubtitleEffectsEnabled.Value = false;
+            Check(PlanFor(sharedRecent, "7") == null, "global effects switch still suppresses editor rules");
+            Settings.SubtitleEffectsEnabled.Value = true;
+            Check(SubtitleEffectRules.SaveEditable("missing", "OnFight", "General", "ch", null) &&
+                PlanFor(sharedRecent, "7") == null && PlanFor(exactRecent, "1") != null,
+                "removing a shared effect does not remove recording rules");
+            var studio = new[] {
+                new DialogueEffect(DialogueEffectKind.Shake, "文") { Continuous = true, Rate = 22, Amount = 5 },
+                new DialogueEffect(DialogueEffectKind.Garble) { Continuous = true, Rate = 28, Amount = 100 },
+                new DialogueEffect(DialogueEffectKind.Blur, "文") { Amount = 4 },
+                new DialogueEffect(DialogueEffectKind.Style, "原") { Bold = true, Italic = true, Tint = 2 }
+            };
+            Check(SubtitleEffectRules.SaveLayers("missing", "OnFight", "1", "ch", studio) &&
+                SubtitleEffectRules.GetLayers("missing", "OnFight", "1", "ch").Select((r, i) => r.SameAs(studio[i])).Count(x => x) == 4,
+                "studio saves independent targets, motion, rate and text styles together");
+            var stacked = PlanFor(exactRecent, "1");
+            Check(stacked.Overlap && stacked.Shake.Continuous && stacked.Noise.Rate == 28 && stacked.Blur.Amount == 4,
+                "studio renderer receives the overlapping motion and blur settings");
+            Check(!stacked.NeedsLayer(DialogueEffectKind.Garble) && !stacked.NeedsLayer(DialogueEffectKind.Blur, moving: true)
+                && stacked.NeedsLayer(DialogueEffectKind.Blur),
+                "studio avoids a redundant garble layer and a second blur stack when all blurred glyphs move");
+            string styled = SubtitleEffectText.Decorate("原文", stacked, -1, 3);
+            Check(styled == "<b><i><color=#F38778>原</color></i></b>文" && SubtitleEffectText.VisibleText(styled) == "原文",
+                "styling is confined to the target and preserves the original text");
+            var frames = Enumerable.Range(0, 25).Select(frame =>
+                SubtitleEffectText.VisibleText(SubtitleEffectText.Decorate("原文", stacked, frame, 23))).ToArray();
+            Check(frames.Distinct().Count() >= 8 && frames.All(f => f.Length == 2),
+                "glitch frames vary at runtime while preserving character count");
+            Check(SubtitleEffectText.Paint(styled, stacked, SubtitleEffectPlan.MovingBlur, true, false, 0).EndsWith("文") &&
+                SubtitleEffectText.Paint(styled, stacked, DialogueEffectKind.Blur, false, false, 0).EndsWith("文"),
+                "overlapping blur follows motion and stays visible after a short shake");
+            var motion = new[] {
+                new DialogueEffect(DialogueEffectKind.Wave, "文") { Amount = 5, Rate = 10 },
+                new DialogueEffect(DialogueEffectKind.Jitter, "文") { Amount = 2, Rate = 16 },
+                new DialogueEffect(DialogueEffectKind.Pulse, "文") { Amount = 25, Rate = 10 },
+                new DialogueEffect(DialogueEffectKind.Breathe, "文") { Amount = 65, Rate = 10 }
+            };
+            var fullSet = studio.Concat(motion).ToArray();
+            Check(SubtitleEffectRules.SaveLayers("missing", "OnFight", "1", "ch", fullSet) &&
+                SubtitleEffectRules.GetLayers("missing", "OnFight", "1", "ch")
+                    .Select((rule, i) => rule.SameAs(fullSet[i])).Count(ok => ok) == SubtitleEffectPlan.LayerCount,
+                "all eight layers and independent targets round-trip through editor JSON");
+            var motionPlan = PlanFor(exactRecent, "1");
+            motionPlan.Animate(0, .5f, out var untouchedX, out var untouchedY, out var originalScale, out var originalAlpha);
+            Check(motionPlan.HasVertexEffects && untouchedX == 0 && untouchedY == 0 && originalScale == 1 && originalAlpha == 1,
+                "non-target characters keep their position, size and transparency");
+            motionPlan.Animate(1, .5f, out var jitterX, out var waveY, out var enlarged, out var faded);
+            Check(Math.Abs(enlarged - 1.25f) < .001f && Math.Abs(faded - .35f) < .001f && Math.Abs(jitterX) <= 2 &&
+                Math.Abs(waveY) <= 7 && Math.Abs(waveY) > 1,
+                "wave, jitter, pulse and fading combine at the selected frequency without exceeding their bounds");
+            motionPlan.Animate(1, 1f, out float nextX, out _, out float resetScale, out float resetAlpha);
+            Check(nextX != jitterX && Math.Abs(resetScale - 1) < .001f && Math.Abs(resetAlpha - 1) < .001f,
+                "jitter moves independently while a full cycle restores size and opacity");
+            var solo = new SubtitleEffectPlan(0, new DialogueEffectKind[2]);
+            Check(solo.Add("原文", SubtitleEffectText.VisibleGlyphs("原文"), motion[0]) &&
+                SubtitleEffectText.Paint("原文", solo, 0, false, false, 3) == "原文" &&
+                SubtitleEffectText.HighlightTargets("原文", solo).EndsWith("<color=#E7C47D>文</color>"),
+                "vertex-only effects remain visible alongside split layers and retain the preview selection");
+            Check(SubtitleEffectRules.SaveLayers("missing", "OnFight", "1", "ch", Array.Empty<DialogueEffect>()) &&
+                PlanFor(exactRecent, "1") == null && PlanFor(fallbackRecent, "1") != null,
+                "clearing a stack preserves unrelated editor rules");
+            PhraseSubtitle.ResolveEvent("missing", "OnFight", "1", false, false, false, null, out var hiddenRecent);
+            PhraseSubtitle.Remember(hiddenRecent);
+            Check(PhraseSubtitle.RecentLines().Length == 1, "filtered events do not enter history");
             string characterDir = Path.Combine(temp, "ch", "characters", "drmei.blackgoons");
             Directory.CreateDirectory(characterDir);
             string exampleDir = Path.Combine(root, "examples", "BlackGoons-CharacterDialogue", "BepInEx", "plugins",
@@ -691,6 +942,16 @@ internal static class Regression
                 PhraseSubtitle.GetSubtitleForChannel("Subtitle", "missing", "OnFight", "42") == "新增台词" &&
                 PhraseSubtitle.GetSubtitleForChannel("Subtitle", "missing", "OnFight", "43") == "自定义通用",
                 "Chinese exact and general overrides survive reloading");
+            var randomEntry = PhraseSubtitle.GetEditorText("ch", "missing", "OnFight", "General");
+            Check(randomEntry.Original.Count == 3 && randomEntry.Edited == "自定义通用",
+                "an override preserves all three numbered original choices");
+            int choicesBefore = UnityEngine.Random.Calls;
+            Check(PhraseSubtitle.SaveEditorText("ch", "missing", "OnFight", "General", "第一行\n第二行") &&
+                PhraseSubtitle.GetSubtitleForChannel("Subtitle", "missing", "OnFight", "43") == "第一行\n第二行" &&
+                UnityEngine.Random.Calls == choicesBefore, "a multiline override stays one fixed caption");
+            Check(PhraseSubtitle.SaveEditorText("ch", "missing", "OnFight", "General", null) &&
+                randomEntry.Original.Contains(PhraseSubtitle.GetSubtitleForChannel("Subtitle", "missing", "OnFight", "43")) &&
+                UnityEngine.Random.Calls == choicesBefore + 1, "restoring general lines resumes random selection");
             string englishDir = Path.Combine(temp, "en", "voices");
             Directory.CreateDirectory(englishDir);
             File.WriteAllText(Path.Combine(englishDir, "missing.jsonc"), "{\"OnFight\":{\"1\":[\"English original\"]}}");
@@ -802,6 +1063,25 @@ internal static class Regression
                         if (tables["ch"]["Common"][key] == null) throw new Exception("Missing UI key: " + source + ": " + key);
                     }
             Check(true, "all literal UI text keys exist");
+            var declarations = File.ReadAllText(Path.Combine(root, "Config", "Setting.cs"));
+            var settingKeys = Regex.Matches(declarations, @"\b(?:Reg|Config\.Bind)\(\s*(?:\w+|""[^""]+"")\s*,\s*""([^""]+)""")
+                .Select(match => match.Groups[1].Value).Distinct();
+            var hudSource = File.ReadAllText(Path.Combine(root, "SettingsUI", "SettingsWindow.Hud.cs"));
+            var hudKeys = Regex.Matches(hudSource, @"\bHudText\(""([^""]+)""").Select(match => "Hud." + match.Groups[1].Value).Distinct();
+            foreach (var table in tables)
+            {
+                foreach (string key in settingKeys)
+                {
+                    var setting = table.Value["Settings"][key];
+                    if (string.IsNullOrWhiteSpace((string)setting?["Name"]) || string.IsNullOrWhiteSpace((string)setting?["Desc"]))
+                        throw new Exception("Missing setting translation: " + table.Key + "/" + key);
+                }
+                foreach (string key in hudKeys)
+                    if (string.IsNullOrWhiteSpace((string)table.Value["Common"][key]))
+                        throw new Exception("Missing HUD translation: " + table.Key + "/" + key);
+            }
+            Check(true, "all declared settings and HUD controls have localized labels and help");
+
             PhraseFilterManager.Root = Path.Combine(root, "locales");
             foreach (var lang in new[] { "ch", "en", "ru" })
             {
@@ -851,21 +1131,40 @@ internal static class Regression
             var newConfig = Path.Combine(oldConfig, "com.volcano.subtitle.cfg");
             File.WriteAllText(Path.Combine(oldConfig, "Volcano.Subtitle.Dialogue.ru.json"), "{}");
             File.WriteAllText(Path.Combine(oldConfig, SubtitleUserFiles.EffectsName), "[]");
-            File.WriteAllText(Path.Combine(oldConfig, SubtitleUserFiles.LayoutName), "older layout");
-            File.WriteAllText(SettingsLayoutStore.ActivePath, "current layout");
-            var oldLayouts = Path.Combine(oldConfig, SubtitleUserFiles.LayoutsName);
+            File.WriteAllText(Path.Combine(oldConfig, "Volcano.Subtitle.Layout.json"), "older layout");
+            var installedLayouts = Path.Combine(SubtitleUserFiles.DirectoryPath, "layouts");
+            Directory.CreateDirectory(installedLayouts);
+            var installedLayout = Path.Combine(installedLayouts, "Volcano.Subtitle.Layout.json");
+            File.WriteAllText(installedLayout, "current layout");
+            var oldLayouts = Path.Combine(oldConfig, "Volcano.Subtitle.Layouts");
             Directory.CreateDirectory(oldLayouts);
             File.WriteAllText(Path.Combine(oldLayouts, "Shared.json"), "layout template");
+            string previous = Path.Combine(temp, "subtitle");
+            Directory.CreateDirectory(previous);
+            File.WriteAllText(Path.Combine(previous, "Volcano.Subtitle.Dialogue.ru.json"), "previous dialogue");
+            File.WriteAllText(Path.Combine(previous, "unrelated.json"), "leave me alone");
+            File.WriteAllText(Path.Combine(previous, SubtitleUserFiles.EditorEffectsName), "previous effects");
+            string oldArchive = Path.Combine(previous, "legacy-config");
+            Directory.CreateDirectory(oldArchive);
+            File.WriteAllText(Path.Combine(oldArchive, "Volcano.Subtitle.Layout.json"), "archived layout");
             Check(SubtitleUserFiles.Migrate(newConfig) && File.ReadAllText(newConfig) == "previous settings" &&
                 File.Exists(SubtitleUserFiles.DialoguePath("ru")) &&
-                File.Exists(Path.Combine(SubtitleUserFiles.DirectoryPath, SubtitleUserFiles.EffectsName)) &&
-                File.Exists(SettingsLayoutStore.TemplatePath("Shared")) && !Directory.Exists(oldLayouts),
+                File.Exists(Path.Combine(SubtitleUserFiles.EffectsDirectory, SubtitleUserFiles.EffectsName)) &&
+                File.ReadAllText(Path.Combine(oldLayouts, "Shared.json")) == "layout template",
                 "GUID migration copies old settings and moves subtitle JSON to the new data directory");
+            var user = Path.Combine(temp, "plugins", "subtitle", "user");
+            Check(File.ReadAllText(Path.Combine(user, "dialogue", "Volcano.Subtitle.Dialogue.ru.json")) == "previous dialogue" &&
+                File.ReadAllText(Path.Combine(user, "archive", "config", "dialogue", "Volcano.Subtitle.Dialogue.ru.json")) == "{}" &&
+                File.ReadAllText(Path.Combine(user, "archive", "subtitle", "effects", SubtitleUserFiles.EditorEffectsName)) == "previous effects" &&
+                File.ReadAllText(Path.Combine(oldArchive, "Volcano.Subtitle.Layout.json")) == "archived layout" &&
+                File.ReadAllText(installedLayout) == "current layout" &&
+                File.Exists(Path.Combine(previous, "unrelated.json")) && File.Exists(Path.Combine(oldConfig, "Volcano.Subtitle.cfg")),
+                "migration groups known data by purpose, preserves collisions, and leaves unrelated files and CFGs intact");
             File.WriteAllText(newConfig, "new settings");
             Check(!SubtitleUserFiles.Migrate(newConfig) && File.ReadAllText(newConfig) == "new settings" &&
-                File.ReadAllText(SettingsLayoutStore.ActivePath) == "current layout" &&
-                File.ReadAllText(Path.Combine(SubtitleUserFiles.DirectoryPath, "legacy-config", SubtitleUserFiles.LayoutName)) == "older layout",
-                "repeated migration preserves new settings and archives old conflicting JSON");
+                File.ReadAllText(installedLayout) == "current layout" &&
+                File.ReadAllText(Path.Combine(oldConfig, "Volcano.Subtitle.Layout.json")) == "older layout",
+                "repeated migration preserves new settings and leaves retired layouts in place");
             BepInEx.Paths.ConfigPath = temp;
 
             Directory.CreateDirectory(Path.Combine(temp, "bad"));
@@ -873,6 +1172,8 @@ internal static class Regression
             PhraseFilterManager.Root = temp;
             I18n.Reload("bad");
             Check(I18n.Format("broken", "Fallback {0}", "ok") == "Fallback ok", "malformed translation format falls back safely");
+            CheckPresetSharing(temp);
+            CheckCustomEffects(temp);
             Console.WriteLine("All " + checks + " regression checks passed; UI keys and format placeholders verified.");
         }
         finally { Directory.Delete(temp, true); }
