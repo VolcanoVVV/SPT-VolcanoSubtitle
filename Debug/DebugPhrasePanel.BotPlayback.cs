@@ -109,7 +109,7 @@ namespace Subtitle.DebugTools
             int count = 0;
             if (players != null)
             {
-                var main = world.MainPlayer as IPlayer;
+                var observer = SubtitleObserver.Read();
                 for (int i = 0; i < players.Count; i++)
                 {
                     IPlayer player = players[i];
@@ -118,7 +118,8 @@ namespace Subtitle.DebugTools
                     if (speaker == null) continue;
 
                     count++;
-                    string distance = main == null ? "?" : Mathf.RoundToInt(Vector3.Distance(main.Position, player.Position)).ToString() + "m";
+                    float? meters = observer.DistanceTo(player);
+                    string distance = meters.HasValue ? Mathf.RoundToInt(meters.Value) + "m" : "?";
                     var target = new BotTarget
                     {
                         World = world,

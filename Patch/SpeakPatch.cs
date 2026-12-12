@@ -431,15 +431,15 @@ public static class SubtitlePatch
         string fullDm = string.IsNullOrEmpty(textDm) ? null : (showRoleDm ? (roleColoredDm + textDm) : textDm);
         string fullW3d = string.IsNullOrEmpty(textW3d) ? null : (showRoleW3d ? (roleColoredW3d + textW3d) : textW3d);
 
-        // 仅对“非本地玩家/AI”应用距离过滤
-        float? distMeters = (!isLocalSpeaker) ? ComputeDistanceMeters(speakerPlayer, mainPlayer) : (float?)null;
-        if (!localPlayPath && speakerPlayer == null)
+        // In freecam even the local body can be far from the observer.
+        var observer = SubtitleObserver.Read();
+        bool measureSource = !isLocalSpeaker || observer.UsesCamera;
+        float? distMeters = measureSource ? observer.DistanceTo(speakerPlayer) : null;
+        if (measureSource && !distMeters.HasValue && speakerPlayer == null && (!localPlayPath || observer.UsesCamera))
         {
             var track = speakerInstance.TrackTransform?.Original;
-            if (track == null || mainPlayer == null) return;
-            float distance = Vector3.Distance(track.position, mainPlayer.Position);
-            if (float.IsNaN(distance) || float.IsInfinity(distance)) return;
-            distMeters = distance;
+            if (track != null) distMeters = observer.DistanceTo(track.position);
+            if (!localPlayPath && !distMeters.HasValue) return;
         }
         bool allowSubtitle = !string.IsNullOrEmpty(textSub);
         bool allowDanmaku = !string.IsNullOrEmpty(textDm);
@@ -461,20 +461,20 @@ public static class SubtitlePatch
             reasonW3d = "FILTER: local player hidden";
         }
 
-        if (isLocalSpeaker && nearW3d > 0f)
+        if (!measureSource && nearW3d > 0f)
         {
             allowWorld3d = false;
             reasonW3d = "FILTER: near distance";
         }
 
-        // —— 距离过滤：只在“非本地且拿到距离”时调整 allowXxx ——
-        if (!isLocalSpeaker && distMeters.HasValue)
+        if (distMeters.HasValue)
         {
             float d = distMeters.Value;
             bool fixedSub = Settings.SubtitleIgnoreDynamicHearing?.Value == true;
             bool fixedDm = Settings.DanmakuIgnoreDynamicHearing?.Value == true;
             bool fixedW3d = Settings.World3DIgnoreDynamicHearing?.Value == true;
-            float? dynamicLimit = fixedSub && fixedDm && fixedW3d ? null : GetDynamicHearingRange(mainPlayer, clip);
+            float? dynamicLimit = !observer.UseDynamicHearing || (fixedSub && fixedDm && fixedW3d)
+                ? null : GetDynamicHearingRange(mainPlayer, clip);
             limitSub = DynamicHearingRange.ResolveChannelLimit(limitSub, dynamicLimit, fixedSub);
             limitDm = DynamicHearingRange.ResolveChannelLimit(limitDm, dynamicLimit, fixedDm);
             if (!fixedW3d) dynamicLimitW3d = dynamicLimit;
@@ -499,7 +499,7 @@ public static class SubtitlePatch
                         + " sub<=" + limitSub
                         + " dm<=" + limitDm
                         + " w3d<=" + limitW3d
-                        + " mode=" + mode);
+                        + " origin=" + (observer.UsesCamera ? "camera" : "player") + " mode=" + mode);
                 }
                 catch { }
             }
@@ -576,9 +576,9 @@ public static class SubtitlePatch
             return;
         }
 
-        // —— 距离文本后缀（仅非本地、且对应通道仍允许时附加）——
+        // 距离数字与本次语音过滤共用同一份观察位置。
         string distanceSuffix = null;
-        if (!isLocalSpeaker && distMeters.HasValue)
+        if (distMeters.HasValue)
         {
             int m = Mathf.RoundToInt(distMeters.Value);
             if (m != 0) distanceSuffix = " <b>·</b>" + m + "m";
@@ -1309,7 +1309,7 @@ public static class SubtitlePatch
 
     private static float? GetDynamicHearingRange(IPlayer mainPlayer, TaggedClip clip)
     {
-        if (Settings.DynamicHearingRangeEnabled?.Value != true || mainPlayer == null || clip == null)
+        if (mainPlayer == null || clip == null)
             return null;
 
         try
@@ -1323,17 +1323,6 @@ public static class SubtitlePatch
             var listener = audio != null ? audio.ListenerPlayer : null;
             if (listener == null || !listener.IsYourPlayer || listener.ProfileId != mainPlayer.ProfileId)
                 return null;
-
-#if !GAME_IL2CPP
-            var world = Singleton<GameWorld>.Instance;
-            var spectatorState = FikaFreeCamera.IsActive;
-            if (world != null && spectatorState != null)
-            {
-                var controller = world.GetComponent(spectatorState.DeclaringType);
-                if (controller != null && (bool)spectatorState.GetValue(controller))
-                    return null;
-            }
-#endif
 
             var headset = audio.CurrentHeadphonesTemplate;
             float effectMultiplier = 1f;
@@ -1354,43 +1343,6 @@ public static class SubtitlePatch
                 s_Log.LogWarning("[SubtitleDbg] dynamic hearing range unavailable: " + e.Message);
             return null;
         }
-    }
-
-#if !GAME_IL2CPP
-    // Fika is optional. Its controller lives on the GameWorld and reports both free and follow camera.
-    private static class FikaFreeCamera
-    {
-        internal static readonly PropertyInfo IsActive =
-            AccessTools.TypeByName("Fika.Core.Main.FreeCamera.FreeCameraController")?.GetProperty("IsScriptActive");
-    }
-#endif
-
-    private static float? ComputeDistanceMeters(IPlayer speaker, IPlayer main)
-    {
-        if (speaker == null || main == null) return null;
-
-        // 强类型：IPlayer.Position（4.1.x）
-        try
-        {
-            float d = Vector3.Distance(speaker.Position, main.Position);
-            if (float.IsNaN(d) || float.IsInfinity(d)) return null;
-            return d; // 米
-        }
-        catch { }
-
-        // 反射兜底：Transform.position
-        try
-        {
-            var trS = Traverse.Create(speaker).Property("Transform")?.GetValue();
-            var trM = Traverse.Create(main).Property("Transform")?.GetValue();
-            if (trS == null || trM == null) return null;
-            var sp = (Vector3)Traverse.Create(trS).Property("position").GetValue();
-            var mp = (Vector3)Traverse.Create(trM).Property("position").GetValue();
-            float d = Vector3.Distance(sp, mp);
-            if (float.IsNaN(d) || float.IsInfinity(d)) return null;
-            return d;
-        }
-        catch { return null; }
     }
 
     // ========== 正式补丁：统一捕捉“远端复刻语音”的播放入口 ==========

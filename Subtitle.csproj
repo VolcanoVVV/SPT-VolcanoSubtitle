@@ -249,6 +249,7 @@
     <Compile Include="SubtitleUI\CharacterDialogue.cs" />
     <Compile Include="SubtitleUI\CustomDialogueStore.cs" />
     <Compile Include="SubtitleUI\SubtitleComponent.cs" />
+    <Compile Include="SubtitleUI\SubtitleCanvas.cs" />
     <Compile Include="SubtitleUI\SubtitleCombatVisibility.cs" />
     <Compile Include="Config\ConfigurationManagerAttributes.cs" />
     <Compile Include="Plugin.cs" />
@@ -260,6 +261,8 @@
     <Compile Include="SubtitleUI\SubtitleMonoFont.cs" />
     <Compile Include="Utils\FriendlyUtils.cs" />
     <Compile Include="Utils\DynamicHearingRange.cs" />
+    <Compile Include="Utils\DistanceOrigin.cs" />
+    <Compile Include="Utils\SubtitleObserver.cs" />
     <Compile Include="Utils\World3DBubbleRules.cs" />
     <Compile Include="Utils\ListenerHearingEffects.cs" />
     <Compile Include="Utils\ListenerSubtitleStatus.cs" />

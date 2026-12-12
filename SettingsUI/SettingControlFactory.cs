@@ -342,32 +342,35 @@ namespace Subtitle.SettingsUI
             ConfigEntry<float> fixedDistance, bool useDynamic, Action<string> setHint, Action requestRebuild)
         {
             bool worldBubbles = ReferenceEquals(fixedDistance, Settings.World3DMaxDistanceMeters);
+            var origin = Settings.DistanceOrigin.Value;
+            useDynamic &= origin != DistanceOriginMode.Camera;
             if (useDynamic)
             {
                 BuildBool(ignoreDynamic, parent,
                     I18n.Format("VoiceRange.ChannelOverride", "{0} · 无视动态听力限制", channel),
-                    I18n.Text("VoiceRange.OverrideHint", "该频道始终使用自己的固定距离。关闭后跟随动态听力。"),
+                    I18n.Text("VoiceRange.OverrideHint", "开启后始终使用该频道的固定距离。关闭后，仅在以玩家为基准时应用动态听力。"),
                     setHint, requestRebuild);
-                if (!ignoreDynamic.Value)
+                if (!ignoreDynamic.Value && origin == DistanceOriginMode.Player)
                 {
                     if (worldBubbles) BuildWorld3DRange(parent, false, setHint, 2);
                     return;
                 }
             }
+            bool cameraOnly = useDynamic && !ignoreDynamic.Value;
             if (worldBubbles)
             {
-                BuildWorld3DRange(parent, true, setHint, useDynamic ? 2 : 1);
+                BuildWorld3DRange(parent, true, setHint, useDynamic ? 2 : 1, cameraOnly);
                 return;
             }
 
-            string label = useDynamic
-                ? I18n.Text("VoiceRange.FixedDistance", "固定距离（米）")
+            string label = cameraOnly ? I18n.Text("VoiceRange.CameraDistance", "摄像机固定距离（米）")
+                : useDynamic ? I18n.Text("VoiceRange.FixedDistance", "固定距离（米）")
                 : I18n.Format("VoiceRange.ChannelDistance", "{0} · 固定距离（米）", channel);
             string tooltip = I18n.SettingDesc(fixedDistance.Definition.Key, fixedDistance.Description.Description);
             BuildNumber(fixedDistance, parent, label, tooltip, setHint, useDynamic ? 2 : 1);
         }
 
-        private static void BuildWorld3DRange(RectTransform parent, bool fixedMaximum, Action<string> setHint, int indent)
+        private static void BuildWorld3DRange(RectTransform parent, bool fixedMaximum, Action<string> setHint, int indent, bool cameraOnly = false)
         {
             var minimum = Settings.World3DMinDistanceMeters;
             var maximum = Settings.World3DMaxDistanceMeters;
@@ -377,7 +380,8 @@ namespace Subtitle.SettingsUI
             string label = fixedMaximum
                 ? I18n.Text("VoiceRange.BubbleRange", "3D气泡 · 显示范围（米）")
                 : I18n.Text("VoiceRange.BubbleNear", "3D气泡 · 近距离隐藏（米）");
-            string hint = fixedMaximum
+            string hint = cameraOnly ? I18n.Text("VoiceRange.CameraBubbleHint", "最近距离对两种基准都生效。使用摄像机时，最远距离由右侧手柄控制。")
+                : fixedMaximum
                 ? I18n.Text("VoiceRange.BubbleRangeHint", "两个手柄分别控制最近与最远距离。最近距离为 0 时不隐藏近处气泡。")
                 : I18n.Text("VoiceRange.BubbleNearHint", "远端跟随动态听力。近端为 0 时不限制；当听力上限低于近端时不显示气泡。");
             CreateRow(parent, label, hint, 30f, setHint, out var area, indent);
@@ -1351,7 +1355,9 @@ namespace Subtitle.SettingsUI
             }
             var entry = appearance?.Option.Entry;
             string note = entry != null && entry == Settings.DynamicHearingRangeEnabled
-                ? I18n.Text("Player.HearingInline", "") : entry != null && entry == Settings.StreamerModeEnabled
+                ? Settings.DistanceOrigin.Value == DistanceOriginMode.Camera
+                    ? I18n.Text("Player.HearingCamera", "摄像机模式使用固定距离，暂不应用动态听力。")
+                    : I18n.Text("Player.HearingInline", "") : entry != null && entry == Settings.StreamerModeEnabled
                 ? I18n.Text("Player.StreamerInline", "") : "";
             height = Mathf.Max(height, note.Length > 0 ? 64f : 47f);
             var rowGo = new GameObject("Row");

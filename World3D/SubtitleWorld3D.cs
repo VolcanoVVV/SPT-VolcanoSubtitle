@@ -100,16 +100,16 @@ namespace SubtitleSystem
             int maxCharacters = GetWorld3DMaxVisibleCharacters();
             if (maxCharacters <= 0 || _world3dBubbles.Count < maxCharacters) return true;
 
-            var cam = GetWorld3DCamera();
+            var origin = SubtitleObserver.Read().Position;
             int furthestKey;
             World3DBubbleGroup furthestGroup;
             float furthestDistance;
-            if (!TryFindFurthestWorld3DGroup(cam, out furthestKey, out furthestGroup, out furthestDistance))
+            if (!TryFindFurthestWorld3DGroup(origin, out furthestKey, out furthestGroup, out furthestDistance))
                 return false;
 
-            if (cam != null && incomingAnchor.Transform != null)
+            if (origin.HasValue && incomingAnchor.Transform != null)
             {
-                float incomingDistance = (incomingAnchor.Position - cam.transform.position).sqrMagnitude;
+                float incomingDistance = (incomingAnchor.Position - origin.Value).sqrMagnitude;
                 if (incomingDistance >= furthestDistance) return false;
             }
 
@@ -120,19 +120,19 @@ namespace SubtitleSystem
         private void TrimWorld3DCharacterLimit()
         {
             int maxCharacters = GetWorld3DMaxVisibleCharacters();
-            if (maxCharacters <= 0) return;
-            var cam = GetWorld3DCamera();
+            if (maxCharacters <= 0 || _world3dBubbles.Count <= maxCharacters) return;
+            var origin = SubtitleObserver.Read().Position;
             while (_world3dBubbles.Count > maxCharacters)
             {
                 int furthestKey;
                 World3DBubbleGroup furthestGroup;
                 float furthestDistance;
-                if (!TryFindFurthestWorld3DGroup(cam, out furthestKey, out furthestGroup, out furthestDistance)) break;
+                if (!TryFindFurthestWorld3DGroup(origin, out furthestKey, out furthestGroup, out furthestDistance)) break;
                 RecycleWorld3DGroup(furthestKey, furthestGroup);
             }
         }
 
-        private bool TryFindFurthestWorld3DGroup(Camera cam, out int key, out World3DBubbleGroup group, out float distance)
+        private bool TryFindFurthestWorld3DGroup(Vector3? origin, out int key, out World3DBubbleGroup group, out float distance)
         {
             key = 0;
             group = null;
@@ -141,8 +141,8 @@ namespace SubtitleSystem
             {
                 var current = kv.Value;
                 if (current == null || current.Anchor.Transform == null) continue;
-                float currentDistance = cam != null
-                    ? (current.Anchor.Position - cam.transform.position).sqrMagnitude
+                float currentDistance = origin.HasValue
+                    ? (current.Anchor.Position - origin.Value).sqrMagnitude
                     : current.Anchor.Position.sqrMagnitude;
                 if (group == null || currentDistance > distance)
                 {
@@ -176,7 +176,7 @@ namespace SubtitleSystem
         internal bool TryAddWorld3D(IPlayer speaker, string text, Color color, float durationSec,
             float? dynamicLimit = null, bool ignoreDistance = false, SubtitleEffectPlan effects = null)
         {
-            if (speaker == null || string.IsNullOrEmpty(text)) return false;
+            if (_hudHidden || speaker == null || string.IsNullOrEmpty(text)) return false;
             if (Subtitle.Config.Settings.EnableWorld3D != null && !Subtitle.Config.Settings.EnableWorld3D.Value) return false;
 
             RefreshWorld3DSnapshot(); // 每条语音刷新一次设置快照
@@ -231,8 +231,11 @@ namespace SubtitleSystem
             }
 
             float now = Time.unscaledTime;
-            var cam = GetWorld3DCamera();
-            var overlay = _w3dSnap.UseOverlay ? GetWorld3DOverlay() : null;
+            bool render = !_hudHidden && _combatVisibility.World3DOpacity > 0f;
+            var cam = render ? GetWorld3DCamera() : null;
+            var overlay = render && _w3dSnap.UseOverlay ? GetWorld3DOverlay() : null;
+            if (!render && _world3dOverlay != null && _world3dOverlay.enabled)
+                _world3dOverlay.enabled = false;
             OverlayProjection projection = default;
             if (overlay != null)
             {
@@ -244,9 +247,9 @@ namespace SubtitleSystem
             float fixedMaximum = Subtitle.Config.Settings.World3DMaxDistanceMeters?.Value ?? float.MaxValue;
             float nearDistance = World3DBubbleRules.ClampNearDistance(
                 Subtitle.Config.Settings.World3DMinDistanceMeters?.Value ?? 0f, fixedMaximum);
-            bool useDynamic = Subtitle.Config.Settings.DynamicHearingRangeEnabled?.Value == true &&
+            var observer = SubtitleObserver.Read();
+            bool useDynamic = observer.UseDynamicHearing &&
                 Subtitle.Config.Settings.World3DIgnoreDynamicHearing?.Value != true;
-            var listener = (IPlayer)Singleton<GameWorld>.Instance?.MainPlayer;
 
             _world3dRemoveIds.Clear();
             float stackOffset = _w3dSnap.StackOffsetY; // 循环不变量，提到组循环外
@@ -259,8 +262,7 @@ namespace SubtitleSystem
                     continue;
                 }
 
-                float? sourceDistance = listener != null && group.Speaker != null
-                    ? (float?)Vector3.Distance(group.Speaker.Position, listener.Position) : null;
+                float? sourceDistance = observer.DistanceTo(group.Speaker);
                 for (int i = group.Bubbles.Count - 1; i >= 0; i--)
                 {
                     var bubble = group.Bubbles[i];
@@ -271,14 +273,20 @@ namespace SubtitleSystem
                     }
                     else
                     {
-                        bubble.UpdateEffects(now);
+                        if (render) bubble.UpdateEffects(now);
                         bubble.UpdateDistanceOpacity(sourceDistance, nearDistance, fixedMaximum, useDynamic,
                             _combatVisibility.World3DOpacity);
+                        if (!render) bubble.HideOverlay();
                     }
                 }
 
                 if (group.Bubbles.Count == 0)
                     _world3dRemoveIds.Add(kv.Key);
+                else if (!render)
+                {
+                    group.OverlayCamera = null;
+                    group.NextOcclusionCheck = 0f;
+                }
                 else if (overlay != null)
                     UpdateWorld3DOverlayGroup(group, cam, projection, now);
                 else
@@ -388,18 +396,20 @@ namespace SubtitleSystem
             return IsWorld3DView(camera) && camera.targetTexture == null ? camera : null;
         }
 
+        internal static Camera GetGameplayCamera()
+        {
+            // The managed gameplay camera can render into an upscaler texture.
+            // Never fall back to an arbitrary scope, preview or other off-screen camera.
+            var gameCamera = WorldCameraManager.Instance?.Camera;
+            if (IsWorld3DView(gameCamera)) return gameCamera;
+            var camera = Camera.main;
+            return IsWorld3DView(camera) && camera.targetTexture == null ? camera : null;
+        }
+
         private Camera GetWorld3DCamera()
         {
-            // The camera manager owns the player view. MainCamera can be another scene camera.
-            var gameCamera = WorldCameraManager.Instance?.Camera;
-            if (IsWorld3DView(gameCamera))
-                return gameCamera;
-            var camera = Camera.main;
-            if (IsWorld3DView(camera) && camera.targetTexture == null)
-                return camera;
-
-            if (IsWorld3DView(camera))
-                return camera;
+            var camera = GetGameplayCamera();
+            if (camera != null) return camera;
             if (IsWorld3DView(_world3dCamera))
                 return _world3dCamera;
 
@@ -1299,13 +1309,12 @@ namespace SubtitleSystem
                 activeTextRt.anchoredPosition = Vector2.zero;
                 activeTextRt.sizeDelta = new Vector2(maxWidth, 0f);
 
-                LayoutRebuilder.ForceRebuildLayoutImmediate(activeTextRt);
+                // Both renderers measure directly. The text node has no layout controller.
                 float preferredWidth;
                 float preferredHeight;
                 if (_useTMP)
                 {
-                    _tmpText.ForceMeshUpdate();
-                    Vector2 preferred = _tmpText.GetPreferredValues(_tmpText.text, maxWidth, 0f);
+                    Vector2 preferred = _tmpText.GetPreferredValues(_tmpText.text, maxWidth, float.PositiveInfinity);
                     preferredWidth = preferred.x;
                     preferredHeight = preferred.y;
                 }

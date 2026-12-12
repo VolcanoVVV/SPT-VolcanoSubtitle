@@ -367,6 +367,7 @@ public sealed class BackgroundSpec
         }
 
         private static TMP_FontAsset _chineseGameFont;
+        private static float _retryChineseFontAt;
 
         internal static TMP_FontAsset FindChineseGameFont()
         {
@@ -374,6 +375,11 @@ public sealed class BackgroundSpec
             var font = TMP_Settings.defaultFontAsset;
             if (font != null && font.HasCharacter('中', true, false))
                 return _chineseGameFont = font;
+            // A non-CJK install may have no fallback at all. Avoid a global resource
+            // scan for every channel and every line, but allow fonts loaded later.
+            float now = Time.realtimeSinceStartup;
+            if (now < _retryChineseFontAt) return null;
+            _retryChineseFontAt = now + 10f;
             var assets = Resources.FindObjectsOfTypeAll<TMP_FontAsset>();
             foreach (var candidate in assets)
             {
@@ -387,6 +393,7 @@ public sealed class BackgroundSpec
         // 强制下次解析重新从磁盘加载（定向失效，不影响游戏字体缓存）
         public static void InvalidateBundleFontCache()
         {
+            _retryChineseFontAt = 0f;
             if (_bundleFontCache != null) _bundleFontCache.Clear();
             if (_bundleTmpFontCache != null) _bundleTmpFontCache.Clear();
             if (_bundleFontMissCache != null) _bundleFontMissCache.Clear();

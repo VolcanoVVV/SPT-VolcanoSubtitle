@@ -42,8 +42,8 @@ namespace SubtitleSystem
             float maxWidth = float.PositiveInfinity)
         {
             var chinese = Settings.GetChannelChineseFont(channel);
-            var defaultSpec = Settings.GetLegacyChannelFontSpec(channel);
-            var font = SubtitleFontLoader.ResolveChannelFontFile(chinese) ?? SubtitleFontLoader.ResolveTMPFont(defaultSpec);
+            var font = SubtitleFontLoader.ResolveChannelFontFile(chinese) ??
+                SubtitleFontLoader.ResolveTMPFont(Settings.GetLegacyChannelFontSpec(channel));
             if (font == null || !font.HasCharacter('中', true, true))
                 font = SubtitleFontLoader.FindChineseGameFont() ?? font;
             text.text = AlignBilingual(text, MixText(StripFontMarkup(content), GetFontTag(font, text.font)), maxWidth);

@@ -476,6 +476,24 @@ internal static class Regression
             Check(reveal.Update("second", true, 40f, 20f) == 1,
                 "a cue that repeats after the surface was hidden starts revealing from the beginning");
 
+            var tracker = new DistanceOriginTracker();
+            Check(!tracker.Observe(1f, 100f, false) && !tracker.Observe(1.2f, 100f, false) &&
+                !tracker.Observe(1.3f, 0f, false), "a brief camera jump never selects the observer");
+            Check(!tracker.Observe(2f, 25f, false) && tracker.Observe(2.4f, 25f, false) &&
+                tracker.Observe(2.5f, 9f, false) && !tracker.Observe(2.6f, 1f, false),
+                "sustained freecam separation switches once and returning to the player restores hearing");
+            Check(tracker.Observe(3f, 0f, true) && !tracker.Observe(3.1f, 0f, false),
+                "explicit freecam takes effect immediately even at the player's head");
+            Check(!tracker.Observe(4f, float.NaN, false) && !tracker.Observe(5f, float.PositiveInfinity, false),
+                "invalid camera poses do not enable automatic freecam");
+            Check(!DistanceOriginTracker.UseCamera(DistanceOriginMode.Auto, false, true) &&
+                DistanceOriginTracker.UseCamera(DistanceOriginMode.Auto, true, true) &&
+                !DistanceOriginTracker.UseCamera(DistanceOriginMode.Player, true, true) &&
+                DistanceOriginTracker.UseCamera(DistanceOriginMode.Camera, false, true),
+                "manual origins override automatic spectator detection");
+            Check(!DistanceOriginTracker.UseCamera(DistanceOriginMode.Auto, true, false) &&
+                !DistanceOriginTracker.UseCamera(DistanceOriginMode.Camera, true, false),
+                "camera modes fall back to the player when no gameplay view is available");
             Check(DynamicHearingRange.Calculate(30, 0f, 1f, 0) == 30f,
                 "dynamic hearing preserves base falloff at neutral skill and headset");
             Check(DynamicHearingRange.Calculate(40, 0.25f, 1.2f, 5) is float withHeadset &&
@@ -761,6 +779,24 @@ internal static class Regression
             Check(PhraseSubtitle.GetSubtitleForChannel("Subtitle", "broken", "OnFight", "1") == "fallback", "invalid file cached until reload");
             PhraseSubtitle.InvalidateCache();
             Check(PhraseSubtitle.GetSubtitleForChannel("Subtitle", "broken", "OnFight", "1") == "repaired", "reload recovers repaired file");
+
+            File.WriteAllText(Path.Combine(voicesDir, "warm.jsonc"), "{'OnFight':{'1':['before']}}");
+            File.WriteAllText(Path.Combine(voicesDir, "invalid.jsonc"), "{");
+            PhraseSubtitle.InvalidateCache();
+            PhraseSubtitle.WarmCurrentLocaleAsync().GetAwaiter().GetResult();
+            int resolutions = PhraseFilterManager.VoiceResolutions;
+            File.WriteAllText(Path.Combine(voicesDir, "warm.jsonc"), "{'OnFight':{'1':['after']}}");
+            Check(PhraseSubtitle.GetEventSubtitles("WARM", "OnFight", "1", true, true, true) ==
+                ("before", "before", "before") && PhraseFilterManager.VoiceResolutions == resolutions,
+                "preloaded voices serve all channels without resolving files on playback");
+            File.WriteAllText(Path.Combine(voicesDir, "invalid.jsonc"), "{'OnFight':{'1':['fixed']}}");
+            Check(PhraseSubtitle.GetSubtitleForChannel("Subtitle", "invalid", "OnFight", "1") == "fixed",
+                "failed prefetch leaves on-demand loading intact");
+            var oldWarmup = PhraseSubtitle.WarmCurrentLocaleAsync();
+            PhraseSubtitle.InvalidateCache();
+            oldWarmup.GetAwaiter().GetResult();
+            Check(PhraseSubtitle.GetSubtitleForChannel("Subtitle", "warm", "OnFight", "1") == "after",
+                "cache reload discards preloaded voices");
 
             File.WriteAllText(Path.Combine(voicesDir, "missing.jsonc"),
                 "{\"OnFight\":{\"1\":[\"原文\"],\"General\":[\"后撤！\",\"散开！\",\"找掩护！\"]}}");
@@ -1070,6 +1106,9 @@ internal static class Regression
             var hudKeys = Regex.Matches(hudSource, @"\bHudText\(""([^""]+)""").Select(match => "Hud." + match.Groups[1].Value).Distinct();
             foreach (var table in tables)
             {
+                foreach (DistanceOriginMode mode in Enum.GetValues(typeof(DistanceOriginMode)))
+                    Check(!string.IsNullOrWhiteSpace((string)table.Value["Common"]["Enum.DistanceOriginMode." + mode]),
+                        table.Key + " distance origin localized: " + mode);
                 foreach (string key in settingKeys)
                 {
                     var setting = table.Value["Settings"][key];

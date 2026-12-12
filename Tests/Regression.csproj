@@ -21,6 +21,7 @@
     <Compile Include="../Utils/SubtitleUserFiles.cs" />
     <Compile Include="../Utils/MerchantOriginals.cs" />
     <Compile Include="../Utils/DynamicHearingRange.cs" />
+    <Compile Include="../Utils/DistanceOrigin.cs" />
     <Compile Include="../Utils/World3DBubbleRules.cs" />
     <Compile Include="../Utils/SubtitleEffectText.cs" />
     <Compile Include="../Utils/CustomSubtitleEffects.cs" />

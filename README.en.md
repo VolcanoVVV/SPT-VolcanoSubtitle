@@ -8,7 +8,7 @@
 
 Read player speech, AI dialogue, and Lab announcements in SPT. The mod matches each voice clip to a local dialogue table. Character lines can appear as screen subtitles, scrolling comments, or overhead 3D bubbles. The UI supports Chinese, English, and Russian. Dialogue coverage varies by language and voice bank.
 
-Version **2.4.0** starts in English on a fresh installation. Change the language in F9.
+Version **2.4.1** starts in English on a fresh installation. Change the language in F9.
 
 ## Install and start
 
@@ -25,6 +25,7 @@ FontReplace provides optional fonts. Back up your user folder, presets and modif
 | Task | Where to go |
 | --- | --- |
 | Style captions or reduce them in combat | Open F9 → General → Quick setup for size, position and channels. The scene updates live. Apply saves the current settings. General includes hearing, combat visibility, languages and streamer mode. Display contains channel styles and role colors. A secondary line requires original text for that clip. |
+| Use a free camera | Open F9 → General → Hearing & range → Measure distance from. If Automatic misses your free camera, choose Current camera. Camera mode uses each channel’s fixed range and pauses dynamic hearing. Leave Hide with raid HUD off to keep captions visible when the HUD is hidden. |
 | Preview dialogue effects | Open F9 → Effects → Effect preview to compare all three channels. Dialogue Manager rules follow the chosen line in subtitles, scrolling comments and 3D bubbles. Player status effects apply to subtitles only. |
 | Edit a line | Open F9 → Dialogue Manager. Search All lines across voices or choose Recent lines from this session. Restore personal overrides in My changes. |
 | Audition, export, or troubleshoot | Enable Developer Mode and developer tools under Test/Debug. Press **F8** in the hideout or a raid. Use **Play as Bot** in a raid and inspect the live event report in F9. [Diagnostics](docs/DIAGNOSTICS.en.md) |

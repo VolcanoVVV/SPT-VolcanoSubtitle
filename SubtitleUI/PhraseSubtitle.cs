@@ -1,6 +1,9 @@
 using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
+using System.Collections.Concurrent;
+using System.Threading.Tasks;
+using VoiceTable = System.Collections.Generic.Dictionary<string, System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>>>;
 using System.IO;
 using UnityEngine;
 using Subtitle.Utils;
@@ -14,22 +17,50 @@ namespace SubtitleSystem
             new Dictionary<string, CustomDialogueStore>(StringComparer.OrdinalIgnoreCase);
 
         // 缓存：voiceKey -> phrase(trigger) -> (netId | General) -> List<string>
-        private static Dictionary<string, Dictionary<string, Dictionary<string, List<string>>>> _cache =
-            new Dictionary<string, Dictionary<string, Dictionary<string, List<string>>>>(StringComparer.OrdinalIgnoreCase);
+        private static volatile ConcurrentDictionary<string, VoiceTable> _cache =
+            new ConcurrentDictionary<string, VoiceTable>(StringComparer.OrdinalIgnoreCase);
         // 缺失或损坏的声线也缓存，切换语言/手动重载时允许重新读取。
         private static readonly HashSet<string> _failedLoads = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, Dictionary<string, Dictionary<string, List<string>>>> EditorTables =
             new Dictionary<string, Dictionary<string, Dictionary<string, List<string>>>>(StringComparer.OrdinalIgnoreCase);
 
-        static PhraseSubtitle()
+        // Capture paths on the game thread. A worker only parses files and publishes
+        // complete, read-only tables. A line arriving early still has the normal sync path.
+        internal static Task WarmCurrentLocaleAsync()
         {
-            // 预加载 default（可选）
-            EnsureLoaded(DefaultVoice);
+            var cache = _cache;
+            var directory = GetEditorLocaleDirectory(I18n.CurrentLanguage ?? I18n.DefaultLanguage);
+            if (directory == null) return Task.CompletedTask;
+            return Task.Run(() =>
+            {
+                void Warm(string key, string path)
+                {
+                    if (cache.ContainsKey(key)) return;
+                    try
+                    {
+                        if (File.Exists(path)) cache.TryAdd(key, ReadVoiceTable(path));
+                    }
+                    catch (Exception) { /* Keep normal error reporting on first use. */ }
+                }
+
+                Warm(DefaultVoice, Path.Combine(directory, DefaultVoice + ".jsonc"));
+                string[] paths;
+                try { paths = EnumerateEditorVoiceFiles(directory); }
+                catch (Exception) { return; }
+                foreach (var path in paths)
+                {
+                    if (!ReferenceEquals(cache, _cache)) return;
+                    string key = Path.GetFileNameWithoutExtension(path);
+                    if (!string.Equals(key, DefaultVoice, StringComparison.OrdinalIgnoreCase))
+                        Warm(key, path);
+                }
+            });
         }
 
         public static void InvalidateCache()
         {
-            _cache.Clear();
+            // An in-flight parse from the previous language cannot publish into the new cache.
+            _cache = new ConcurrentDictionary<string, VoiceTable>(StringComparer.OrdinalIgnoreCase);
             _failedLoads.Clear();
             foreach (var store in DialogueStores.Values) store.Invalidate();
             EditorTables.Clear();

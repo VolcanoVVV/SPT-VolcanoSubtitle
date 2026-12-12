@@ -12,7 +12,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using UnityEngine;
-using UnityEngine.UI;
 using Subtitle;
 
 #if GAME_IL2CPP
@@ -36,7 +35,7 @@ namespace Subtitle
 #endif
     {
         public const string PluginGuid = "com.volcano.subtitle";
-        internal const string PluginVersion = "2.4.0";
+        internal const string PluginVersion = "2.4.1";
         public static Plugin Instance { get; private set; }
 #if GAME_IL2CPP
         public new static ManualLogSource Log => ((BasePlugin)Instance)?.Log;
@@ -47,8 +46,9 @@ namespace Subtitle
         public GameObject SubtitleGO { get; private set; }
         public SubtitleManager SubtitleComponent { get; private set; }
         private GameObject _debugUiGo;
-        private GameObject _standaloneCanvasGO;
+        private readonly SubtitleCanvas _subtitleCanvas = new SubtitleCanvas();
         private EftBattleUIScreen _battleScreen;
+        private bool _battleScreenHidden;
         private GameWorld _subtitleWorld;
         private readonly List<SubtitleManager.SubtitlePlayback> _battleSubtitlePlayback =
             new List<SubtitleManager.SubtitlePlayback>();
@@ -70,6 +70,7 @@ namespace Subtitle
             CustomUiFontsCompatibility.Install(harmony, Logger);
 #endif
             Settings.Init(Config);
+            _ = PhraseSubtitle.WarmCurrentLocaleAsync();
             VoiceLanguages.Initialize();
 #if GAME_4_1 || GAME_IL2CPP
             MerchantOriginals.WarmUp();
@@ -89,13 +90,7 @@ namespace Subtitle
 
             SubtitleSystem.SubtitleTextPreset.Current = null;
 
-            // 刷新一次运行期层（此处 Instance 刚赋值为 this，直接调用即可）
-            var mgr = GetOrCreateSubtitleManagerAnyScene();
-            if (mgr != null)
-            {
-                mgr.ApplyDanmakuSettings();
-                mgr.InitializeDanmakuLayer();
-            }
+            GetOrCreateSubtitleManagerAnyScene();
 
             // 预设默认值已在 Settings.Init 时绑定，启动时保留 cfg 中保存的值。
 
@@ -164,38 +159,17 @@ namespace Subtitle
                 if (_battleScreen != null) DestroySubtitleView();
                 _subtitleWorld = world;
             }
+            _battleScreenHidden = false;
             if (UnityCompat.SameObject(_battleScreen, screen) && SubtitleComponent != null) return;
 
-            // 只复用当前单例。已经退休的子对象可能还在等待 Unity 帧末销毁。
-            var manager = SubtitleManager.Instance;
-            if (manager == null)
-            {
-                var root = SubtitleManager.TryAttachToBattleUIScreen(screen);
-                manager = root.GetComponent<SubtitleManager>();
-            }
-            if (manager != null)
-                manager.transform.SetParent(screen.transform, false);
+            // The screen owns the session only. Never parent our Canvas under BattleUIScreen.
             _battleScreen = screen;
-            SubtitleComponent = manager;
-            SubtitleGO = manager != null ? manager.gameObject : null;
-
-            if (_standaloneCanvasGO != null)
-            {
-                Destroy(_standaloneCanvasGO);
-                _standaloneCanvasGO = null;
-            }
-
-            if (SubtitleComponent != null)
-            {
-                SubtitleComponent.ApplySubtitleLayoutSettings();
-                SubtitleComponent.SetVisible(true);
-                SubtitleComponent.RestoreBattlePlayback(_battleSubtitlePlayback);
-                Log.LogDebug("SubtitleManager successfully attached to BattleUI.");
-            }
-            else
-            {
-                Log.LogError("Failed to attach SubtitleManager to BattleUI.");
-            }
+            var manager = EnsureSubtitleView();
+            _subtitleCanvas.BindBattleHud(screen);
+            manager.BindCanvas(_subtitleCanvas);
+            manager.ApplySubtitleLayoutSettings();
+            manager.SetVisible(true);
+            manager.RestoreBattlePlayback(_battleSubtitlePlayback);
         }
 
         internal bool OpenVoiceDebugPanel()
@@ -217,8 +191,23 @@ namespace Subtitle
         internal void SuspendBattleSubtitle(EftBattleUIScreen screen)
         {
             if (ReferenceEquals(screen, null) || !UnityCompat.SameObject(_battleScreen, screen)) return;
-            if (ReferenceEquals(_subtitleWorld, null))
-                _subtitleWorld = Singleton<GameWorld>.Instance;
+            // Some spectator controllers deactivate the whole screen just before
+            // enabling their free camera. Resolve the new state on the next Update.
+            _battleScreenHidden = true;
+        }
+
+        private void UpdateBattleObserver()
+        {
+            if (ReferenceEquals(_battleScreen, null)) return;
+            var world = Singleton<GameWorld>.Instance;
+            if (_battleScreen == null || (!ReferenceEquals(_subtitleWorld, null) && !UnityCompat.SameObject(world, _subtitleWorld)))
+            {
+                DestroySubtitle();
+                return;
+            }
+            if (_subtitleWorld == null) _subtitleWorld = world;
+            var observer = SubtitleObserver.Read();
+            if (!_battleScreenHidden || observer.Spectating) return;
             _battleScreen = null;
             DestroySubtitleView();
         }
@@ -227,6 +216,7 @@ namespace Subtitle
         {
             _battleScreen = null;
             _subtitleWorld = null;
+            SubtitleObserver.Reset();
             _battleSubtitlePlayback.Clear();
             DestroySubtitleView();
             LabRadioPatch.ResetPlaybackState();
@@ -241,22 +231,23 @@ namespace Subtitle
             if (manager != null)
             {
                 manager.ReleaseInstance();
-                Destroy(manager.gameObject);
-                Log.LogDebug("SubtitleManager destroyed.");
             }
-            if (_standaloneCanvasGO != null)
-            {
-                Destroy(_standaloneCanvasGO);
-                _standaloneCanvasGO = null;
-            }
+            _subtitleCanvas.Release();
         }
 
-#if GAME_4_1 && !GAME_IL2CPP
-        private void OnDestroy() => MonoCompatibility.NativeSubtitleCompatibility.Shutdown();
+#if !GAME_IL2CPP
+        private void OnDestroy()
+        {
+            DestroySubtitleView();
+#if GAME_4_1
+            MonoCompatibility.NativeSubtitleCompatibility.Shutdown();
+#endif
+        }
 #endif
 
         void Update()
         {
+            UpdateBattleObserver();
             // 设置界面热键：轮询放在这里（与调试面板同一条已验证可靠的路径）；SettingsWindow 自身不再轮询，避免双触发
             if (Subtitle.Config.Settings.SettingsWindowHotkey != null &&
                 Subtitle.Config.Settings.SettingsWindowHotkey.Value.IsDown())
@@ -303,50 +294,21 @@ namespace Subtitle
 
         public SubtitleSystem.SubtitleManager GetOrCreateSubtitleManagerAnyScene()
         {
-            // 1) 已存在
-            if (SubtitleSystem.SubtitleManager.Instance != null)
-            {
-                SubtitleComponent = SubtitleSystem.SubtitleManager.Instance;
-                SubtitleGO = SubtitleComponent.gameObject;
-                return SubtitleComponent;
-            }
+            if (SubtitleManager.Instance != null) return SubtitleManager.Instance;
+            var ui = UnityEngine.Object.FindObjectOfType<EftBattleUIScreen>();
+            if (ui != null) TryAttachToBattleUIScreen(ui);
+            return EnsureSubtitleView();
+        }
 
-            // 2) 战斗UI存在 → 挂在战斗UI下
-            var ui = UnityEngine.Object.FindObjectOfType<EFT.UI.EftBattleUIScreen>();
-            if (ui != null)
-            {
-                TryAttachToBattleUIScreen(ui);
-                return SubtitleComponent;
-            }
-
-            // 3) 创建独立 Canvas（仅用于测试）
-            if (_standaloneCanvasGO == null)
-            {
-                _standaloneCanvasGO = UnityCompat.CreateGameObject("SubtitleStandaloneCanvas",
-                    typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
-                var cvs = _standaloneCanvasGO.GetComponent<Canvas>();
-                cvs.renderMode = RenderMode.ScreenSpaceOverlay;
-                var scaler = _standaloneCanvasGO.GetComponent<CanvasScaler>();
-                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-                scaler.referenceResolution = new Vector2(1920, 1080);
-            }
-
-            // 在 Canvas 下新建一个 Panel + SubtitleManager
-            var panel = UnityCompat.CreateGameObject("SubtitleRoot", typeof(RectTransform));
-            panel.transform.SetParent(_standaloneCanvasGO.transform, false);
-            var rt = panel.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0f, 0f);
-            rt.anchorMax = new Vector2(1f, 1f);
-            rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = Vector2.zero;
-            rt.anchoredPosition = Vector2.zero;
-
-            var mgr = panel.AddComponent<SubtitleSystem.SubtitleManager>();
-            SubtitleGO = panel;
-            SubtitleComponent = mgr;
-            mgr.InitializeDanmakuLayer();
-            Subtitle.Plugin.Log?.LogInfo("[Danmaku] TestCanvas root ready.");
-            return mgr;
+        private SubtitleManager EnsureSubtitleView()
+        {
+            if (SubtitleManager.Instance != null) return SubtitleManager.Instance;
+            var canvas = _subtitleCanvas.Create();
+            DontDestroyOnLoad(canvas.gameObject);
+            SubtitleGO = UnityCompat.CreateGameObject("SubtitleRoot", typeof(RectTransform));
+            SubtitleGO.transform.SetParent(canvas.transform, false);
+            SubtitleComponent = SubtitleGO.AddComponent<SubtitleManager>();
+            return SubtitleComponent;
         }
     }
 

@@ -111,6 +111,7 @@ namespace Subtitle.Config
 
         // —— Subtitle General —— //
         public static ConfigEntry<bool> EnableSubtitle;
+        internal static ConfigEntry<bool> FollowBattleHud;
         internal static ConfigEntry<BilingualMode> BilingualSubtitleMode, BilingualDanmakuMode, BilingualWorld3DMode;
         internal static ConfigEntry<bool> CombatSubtitleEnabled, CombatSubtitleOnFire;
         internal static ConfigEntry<CombatSubtitleMode> CombatSubtitleStack, CombatSubtitleDanmaku, CombatSubtitleWorld3D;
@@ -127,6 +128,7 @@ namespace Subtitle.Config
         public static ConfigEntry<float> SubtitleContusionSwayScale;
         public static ConfigEntry<float> SubtitleContusionWarp;
         public static ConfigEntry<float> SubtitleContusionWarpRate;
+        internal static ConfigEntry<DistanceOriginMode> DistanceOrigin;
         public static ConfigEntry<bool> DynamicHearingRangeEnabled;
         public static ConfigEntry<int> DynamicHearingRangeCorrectionMeters;
         public static ConfigEntry<bool> DynamicHearingEffectsEnabled;
@@ -580,6 +582,10 @@ namespace Subtitle.Config
                    }),
                "EnableSubtitle");
 
+            FollowBattleHud = Reg(CompatibilitySection, "跟随战局 HUD 隐藏", false,
+                new ConfigDescription("战局 HUD 画布关闭时，同时隐藏普通字幕、弹幕和 3D 气泡。关闭此选项可独立显示。",
+                    null, new ConfigurationManagerAttributes()));
+
             BilingualSubtitleMode = Reg(SubtitleGeneralSection, "字幕 双语字幕", BilingualMode.Off,
                 new ConfigDescription("有精确原文时，在主字幕下方显示较小的英文或俄文原声。", null,
                     new ConfigurationManagerAttributes()), "BilingualSubtitleMode", refreshSubtitleStyle);
@@ -641,12 +647,16 @@ namespace Subtitle.Config
                     new ConfigurationManagerAttributes { }),
                 "EnableWorld3D");
 
+            DistanceOrigin = Reg(GeneralSection, "距离计算基准", DistanceOriginMode.Auto,
+                new ConfigDescription("自动识别在自由视角或观战时使用摄像机，平时使用玩家角色。使用摄像机时按各频道的固定距离过滤，暂停动态听力。摄像机不可用时回退到玩家角色。",
+                    null, new ConfigurationManagerAttributes()));
+
             DynamicHearingRangeEnabled = Reg(
                 GeneralSection,
                 "开启动态听力范围",
                 true,
                 new ConfigDescription(
-                    "根据台词基础距离、玩家听力、当前耳机和状态效果计算字幕、弹幕及 3D 气泡的接收范围。各频道默认跟随动态听力，可在「最大语音接收距离」中单独改用固定距离。观察模式下沿用各频道的固定距离。",
+                    "根据台词基础距离、玩家听力、当前耳机和状态效果计算字幕、弹幕及 3D 气泡的接收范围。各频道默认跟随动态听力，可在「最大语音接收距离」中单独改用固定距离。以摄像机为基准时沿用各频道的固定距离。",
                     null,
                     new ConfigurationManagerAttributes { }));
 
@@ -742,7 +752,7 @@ namespace Subtitle.Config
                 new ConfigDescription("调整脑震荡或耳鸣时文字波形的变化速度。", new AcceptableValueRange<float>(.1f, 2f),
                     new ConfigurationManagerAttributes { IsDeveloperOnly = true, Indent = 1 }));
 
-            const string ignoreDynamicHearingDescription = "该频道始终使用自己的固定距离。关闭后跟随动态听力。";
+            const string ignoreDynamicHearingDescription = "开启后始终使用该频道的固定距离。关闭后，仅在以玩家为基准时应用动态听力。";
             SubtitleIgnoreDynamicHearing = Reg(GeneralSection, "字幕 无视动态听力限制", false,
                 new ConfigDescription(ignoreDynamicHearingDescription, null, new ConfigurationManagerAttributes { Indent = 1 }));
             DanmakuIgnoreDynamicHearing = Reg(GeneralSection, "弹幕 无视动态听力限制", false,
@@ -867,7 +877,7 @@ namespace Subtitle.Config
                "字幕 最大语音接收距离（米）",
                30f,
                new ConfigDescription(
-                   "当语音（其他玩家/AI）来源距离玩家超过该距离时，不显示字幕。\n10~150 米，默认 30 米",
+                   "当语音（其他玩家/AI）来源超出所选基准的距离范围时，不显示字幕。\n10~150 米，默认 30 米",
                    new AcceptableValueRange<float>(10f, 150f),
                    new ConfigurationManagerAttributes
                    {
@@ -1454,7 +1464,7 @@ namespace Subtitle.Config
                 "弹幕 最大语音接收距离（米）",
                 100f,
                 new ConfigDescription(
-                    "当语音来源距离玩家超过该距离时，不显示弹幕\n10~150 米，默认 100 米。",
+                    "当语音来源超出所选基准的距离范围时，不显示弹幕\n10~150 米，默认 100 米。",
                     new AcceptableValueRange<float>(10f, 150f),
                     new ConfigurationManagerAttributes
                     {
@@ -1833,7 +1843,7 @@ namespace Subtitle.Config
                 "3D气泡 最大语音接收距离（米）",
                 30f,
                 new ConfigDescription(
-                    "当语音来源距离玩家超过该距离时，不显示气泡。\n10~150 米，默认 30 米",
+                    "当语音来源超出所选基准的距离范围时，不显示气泡。\n10~150 米，默认 30 米",
                     new AcceptableValueRange<float>(10f, 150f),
                     new ConfigurationManagerAttributes { }),
                 "World3DMaxDistanceMeters", clampWorld3DRange);

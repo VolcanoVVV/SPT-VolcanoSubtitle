@@ -113,6 +113,8 @@ namespace SubtitleSystem
             public int Priority => Playback.Priority;
             public long Sequence => Playback.Sequence;
             public float TargetHeight;
+            public TextMeshProUGUI Primary, Original;
+            public int CheckSizeAfterFrame;
             public bool HeightAnimating;
             public bool Exiting;
             internal SubtitleEffectRenderer Effects;
@@ -227,10 +229,12 @@ namespace SubtitleSystem
             if (layout != null && layout.safeArea)
             {
                 var safe = Subtitle.Utils.UnityCompat.GetScreenSafeArea();
-                float leftPad = safe.xMin;
-                float rightPad = Mathf.Max(0f, Screen.width - safe.xMax);
-                float bottomPad = safe.yMin;
-                float topPad = Mathf.Max(0f, Screen.height - safe.yMax);
+                var canvas = GetComponentInParent<Canvas>();
+                float scale = canvas != null && canvas.scaleFactor > 0f ? canvas.scaleFactor : 1f;
+                float leftPad = safe.xMin / scale;
+                float rightPad = Mathf.Max(0f, Screen.width - safe.xMax) / scale;
+                float bottomPad = safe.yMin / scale;
+                float topPad = Mathf.Max(0f, Screen.height - safe.yMax) / scale;
 
                 if (IsLeft(anchor)) safeX += leftPad;
                 else if (IsRight(anchor)) safeX -= rightPad;
@@ -275,8 +279,7 @@ namespace SubtitleSystem
                 vlg.spacing = styleLineSpacing + GetSubtitleStyleMarginY() * 2f;
             }
 
-            if (rt != null)
-                LayoutRebuilder.MarkLayoutForRebuild(rt);
+            _stackLayoutDirty = true;
         }
 
 #if GAME_IL2CPP || GAME_4_1
@@ -368,31 +371,68 @@ namespace SubtitleSystem
         private void LateUpdate()
         {
             if (_subtitlePanel == null) return;
-            if (_lastW != Screen.width || _lastH != Screen.height)
+            bool resized = _lastW != Screen.width || _lastH != Screen.height;
+            bool reflow = resized && _lastW >= 0;
+            if (resized)
             {
                 _lastW = Screen.width; _lastH = Screen.height;
                 ApplySubtitleLayoutSettings();
             }
+            SyncHudVisibility();
             UpdateCombatVisibility();
             UpdateWorld3DBubbles();
-            UpdateSubtitleEffects();
+            UpdateSubtitleLines(reflow);
+            if (_stackLayoutDirty)
+            {
+                _stackLayoutDirty = false;
+                LayoutRebuilder.MarkLayoutForRebuild(_subtitlePanel.GetComponent<RectTransform>());
+            }
         }
 
         private readonly ListenerSubtitleStatus _listenerSubtitleStatus = new ListenerSubtitleStatus();
 
-        private void UpdateSubtitleEffects()
+        private bool _stackLayoutDirty;
+
+        // Cold glyphs can change the first rendered bounds. Check once after rendering,
+        // and only lay out a second time if the text actually outgrew its box.
+        private static bool ExceedsRect(TextMeshProUGUI text)
+        {
+            if (text == null) return false;
+            var size = text.textBounds.size;
+            var rect = text.rectTransform.rect;
+            return size.x > rect.width + 1f || size.y > rect.height + 1f;
+        }
+
+        private void UpdateSubtitleLines(bool reflow)
         {
             if (_activeLines.Count == 0 || !_subtitlePanel.activeInHierarchy) return;
+            bool visible = !_hudHidden && CombatStackOpacity > 0f;
             bool enabled = Subtitle.Config.Settings.SubtitleEffectsEnabled?.Value == true;
             float now = Time.unscaledTime;
-            var status = _listenerSubtitleStatus.Read(now, enabled);
+            var status = visible ? _listenerSubtitleStatus.Read(now, enabled) : default;
+            int frame = Time.frameCount;
             foreach (var line in _activeLines)
             {
                 if (line == null || !line.activeSelf) continue;
                 var state = line.GetComponent<SubtitleLineState>();
-                if (state == null) continue;
+                if (state == null || state.Primary == null) continue;
+                if (reflow && !state.Exiting)
+                {
+                    ApplyRowLayoutAndBackground(line, state.Primary);
+                    state.Effects?.InvalidateStyle();
+                }
+                if (!visible) continue;
+                if (state.CheckSizeAfterFrame >= 0 && frame > state.CheckSizeAfterFrame)
+                {
+                    state.CheckSizeAfterFrame = -1;
+                    if (!state.Exiting && (ExceedsRect(state.Primary) || ExceedsRect(state.Original)))
+                    {
+                        ApplyRowLayoutAndBackground(line, state.Primary, checkSize: false);
+                        state.Effects?.InvalidateStyle();
+                    }
+                }
                 if (state.Effects == null && status.HasEffect)
-                    state.Effects = new SubtitleEffectRenderer(line.GetComponentInChildren<TextMeshProUGUI>(true));
+                    state.Effects = new SubtitleEffectRenderer(state.Primary);
                 state.Effects?.Update(now, status, enabled);
             }
         }
@@ -458,22 +498,29 @@ namespace SubtitleSystem
             EnforceSubtitleVisibleLimit();
             ApplySubtitleLayoutSettings();
         }
-        // 将字幕系统附加到战斗 UI 屏幕
+        // Preserve the public entry point used by older extensions.
         public static GameObject TryAttachToBattleUIScreen(EftBattleUIScreen screen)
         {
-            var root = UnityCompat.CreateGameObject("SubtitleRoot", typeof(RectTransform));
-            root.transform.SetParent(screen.transform, false);
+            if (screen == null || Subtitle.Plugin.Instance == null) return null;
+            Subtitle.Plugin.Instance.TryAttachToBattleUIScreen(screen);
+            return Subtitle.Plugin.Instance.SubtitleGO;
+        }
 
-            var rt = root.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0f, 0f);
-            rt.anchorMax = new Vector2(1f, 1f);
-            rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = Vector2.zero;
-            rt.anchoredPosition = Vector2.zero;
+        private SubtitleCanvas _canvas;
+        private bool _hudHidden;
 
-            root.AddComponent<SubtitleManager>(); // Awake→InitializePanel 会创建子面板
-            DLog("[Danmaku] Root attach to BattleUI");
-            return root;
+        internal void BindCanvas(SubtitleCanvas canvas)
+        {
+            _canvas = canvas;
+            SyncHudVisibility();
+        }
+
+        private void SyncHudVisibility()
+        {
+            if (_canvas == null) return;
+            bool hidden = _canvas.SyncVisibility(Subtitle.Config.Settings.FollowBattleHud?.Value == true);
+            if (hidden && !_hudHidden) _danmakuQueue.Clear();
+            _hudHidden = hidden;
         }
 
         // 兼容旧调用：无法提供角色类别时按“其他角色”优先级处理
@@ -510,8 +557,6 @@ namespace SubtitleSystem
             if (line == null) return;
             _activeLines.Remove(line);
             RecycleSubtitleLine(line);
-            if (_subtitlePanel != null)
-                LayoutRebuilder.MarkLayoutForRebuild(_subtitlePanel.GetComponent<RectTransform>());
         }
 
         private GameObject FindDialogueLine(long sequence)
@@ -527,7 +572,7 @@ namespace SubtitleSystem
             SubtitleEffectPlan effects, out long sequence, float voiceDurationSec = 0f)
         {
             sequence = 0;
-            if (_subtitlePanel == null || string.IsNullOrEmpty(text)) return false;
+            if (_hudHidden || _subtitlePanel == null || string.IsNullOrEmpty(text)) return false;
 
             int priority = Subtitle.Config.Settings.GetSubtitleRolePriority(roleKind);
             if (!ReserveSubtitleSlot(priority)) return false;
@@ -571,7 +616,7 @@ namespace SubtitleSystem
             if (playback.Effects != null)
             {
                 if (state.Effects == null)
-                    state.Effects = new SubtitleEffectRenderer(line.GetComponentInChildren<TextMeshProUGUI>(true));
+                    state.Effects = new SubtitleEffectRenderer(state.Primary);
                 state.Effects.SetPlan(playback.Effects, playback.StartedAtUnscaled, unchecked((int)playback.Sequence));
             }
 
@@ -720,6 +765,7 @@ namespace SubtitleSystem
             lineState.Exiting = false;
             lineState.HeightAnimating = false;
             lineState.Playback = playback;
+            lineState.Primary = textComponent;
 
             // 配置 RectTransform
             var rectTransform = row.GetComponent<RectTransform>();
@@ -755,18 +801,7 @@ namespace SubtitleSystem
 
             // 套用布局/背景（会根据测量结果调整行盒宽度，实现“围绕锚点左右延展”或背景条）
             ApplyRowLayoutAndBackground(row, textComponent);
-            // 兜底：首帧真实渲染后（动态字体图集/度量彻底就绪）再重测重铺一次，
-            // 防止任何“测量时机早于渲染就绪”的残余偏差（同步预热已覆盖绝大部分情况，这里双保险）
-            this.StartCoroutine(DeferredRelayoutCoroutine(row, textComponent, lineState, lineState.Version));
             return row;
-        }
-
-        // 首帧结束后的延迟重铺：行已被回收（池化复用）则直接退出
-        private IEnumerator DeferredRelayoutCoroutine(GameObject row, TextMeshProUGUI txt, SubtitleLineState state, int version)
-        {
-            yield return new WaitForEndOfFrame();
-            if (!LineStateValid(row, state, version) || txt == null) yield break;
-            ApplyRowLayoutAndBackground(row, txt);
         }
 
         // 回收字幕行到对象池
@@ -785,6 +820,7 @@ namespace SubtitleSystem
             var mq = line.GetComponent<SubtitleMarqueeState>();
             if (mq != null) mq.Active = false;
             line.SetActive(false);
+            _stackLayoutDirty = true;
             _linePool.Push(line);
         }
 
@@ -800,7 +836,7 @@ namespace SubtitleSystem
         }
 
         // 计算并应用布局/背景（subtitle 样式）
-        private void ApplyRowLayoutAndBackground(GameObject row, TextMeshProUGUI txt)
+        private void ApplyRowLayoutAndBackground(GameObject row, TextMeshProUGUI txt, bool checkSize = true)
         {
             if (row == null || txt == null) return;
 
@@ -817,6 +853,8 @@ namespace SubtitleSystem
 
             // 1) 计算最大宽度
             float parentW = panelRt.rect.width;
+            if (parentW <= 0f)
+                parentW = Screen.height > 0 ? Screen.width * 1080f / Screen.height : 1920f;
             float maxPct = (float)Mathf.Clamp01((float)layout.maxWidthPercent);
             if (maxPct <= 0f) maxPct = 0.9f;
             float maxWidth = parentW * maxPct;
@@ -912,16 +950,10 @@ namespace SubtitleSystem
             }
             catch { /* ignore */ }
 
-            // 3.6) 先按估计尺寸铺设一次（保证当帧立即可见）
-            //      注意：需要先把 txt.text 设置好，并已套用样式（字号/对齐）
+            var state = row.GetComponent<SubtitleLineState>();
+            state.Original = originalText;
+            state.CheckSizeAfterFrame = checkSize ? Time.frameCount : -1;
             var rr = ResizeRowByMeasure(row, txt, rowRt, maxWidth, wrapOn, marqueeOn, capPx,
-                padX, padY, extraX, extraY, shadowDx, shadowDy, bgSpec, originalText, prefix);
-
-            // 3.7) ★关键：强制一次真实画布排版，让动态字体完成字形请求/度量更新。
-            //      冷字形时一次性生成器测量会系统性偏小（表现为：文本超出背景盒一侧、
-            //      换行后的第二行不被背景覆盖）；预热后立即重测重铺，使盒体尺寸与真实渲染一致。
-            Canvas.ForceUpdateCanvases();
-            rr = ResizeRowByMeasure(row, txt, rowRt, maxWidth, wrapOn, marqueeOn, capPx,
                 padX, padY, extraX, extraY, shadowDx, shadowDy, bgSpec, originalText, prefix);
             if (bgSpec.enabled && originalText == null)
             {
@@ -930,14 +962,14 @@ namespace SubtitleSystem
             }
 
             // 尺寸可能已变化：标记堆叠面板重建，保证行位置/堆叠正确
-            LayoutRebuilder.MarkLayoutForRebuild(panelRt);
+            _stackLayoutDirty = true;
 
 
             // 7.5) 用当前窗口的起止位置重新计算滚动坐标，播放进度取自字幕首次出现时。
             var mq = row.GetComponent<SubtitleMarqueeState>();
             if (mq == null) mq = row.AddComponent<SubtitleMarqueeState>();
             mq.Active = rr.marquee;
-            var playback = row.GetComponent<SubtitleLineState>().Playback;
+            var playback = state.Playback;
             playback.MarqueeUntil = 0f;
             if (mq.Active)
             {
@@ -1036,7 +1068,6 @@ namespace SubtitleSystem
         }
 
         // 测量文本并铺设 行/LayoutElement/裁剪窗/文本 矩形。
-        // 幂等：可重复调用（ApplyRowLayoutAndBackground 在预热字体度量后会再调一次）；
         // 背景盒只需最终尺寸，由调用方在末尾统一处理。
         private RowMeasureResult ResizeRowByMeasure(
             GameObject row, TextMeshProUGUI txt, RectTransform rowRt,
@@ -1284,11 +1315,7 @@ namespace SubtitleSystem
             height = Mathf.Max(0f, height);
             layout.minHeight = height;
             layout.preferredHeight = height;
-            if (_subtitlePanel != null)
-            {
-                var panelRt = _subtitlePanel.GetComponent<RectTransform>();
-                if (panelRt != null) LayoutRebuilder.MarkLayoutForRebuild(panelRt);
-            }
+            _stackLayoutDirty = true;
         }
 
         private static float EaseOutCubic(float value)

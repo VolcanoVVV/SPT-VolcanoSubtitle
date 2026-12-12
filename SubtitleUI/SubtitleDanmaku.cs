@@ -91,9 +91,6 @@ namespace SubtitleSystem
             // 读一次配置（若没有 Settings 则使用默认）
             ApplyDanmakuSettings();
 
-            _lanes = new DanmakuLane[_laneCount];
-            for (int i = 0; i < _lanes.Length; i++) _lanes[i] = new DanmakuLane();
-
             _danmakuInited = true;
             DLog("[Danmaku] Layer inited. lanes=" + _laneCount);
         }
@@ -206,7 +203,7 @@ namespace SubtitleSystem
         internal bool TryAddDanmaku(string text, Color color, SubtitleEffectPlan effects = null)
         {
             if (!_danmakuInited) InitializeDanmakuLayer();
-            if (_danmakuLayer == null || string.IsNullOrEmpty(text)) return false;
+            if (_hudHidden || _danmakuLayer == null || string.IsNullOrEmpty(text)) return false;
             // 弹幕优先跟上当前语音，积压时丢弃最旧的一条。
             if (_danmakuQueue.Count >= MaxQueuedDanmaku)
                 _danmakuQueue.Dequeue();
@@ -262,7 +259,7 @@ namespace SubtitleSystem
             var effects = go.GetComponent<SubtitleRawText>()?.DanmakuEffects;
             while (x > endX)
             {
-                effects?.UpdateDialogue(Time.unscaledTime);
+                if (!_hudHidden && _combatVisibility.DanmakuOpacity > 0f) effects?.UpdateDialogue(Time.unscaledTime);
                 x -= speedPxPerSec * Time.unscaledDeltaTime;
                 rt.anchoredPosition = new Vector2(x, GetDanmakuLaneY(lane, parentHeight));
                 if (first)
@@ -307,10 +304,20 @@ namespace SubtitleSystem
         // 真的去生成一条弹幕；成功 true，车道忙 false  
         private bool TrySpawnDanmaku(DanmakuItem item)
         {
+            // A busy lane used to reapply fonts and measure the same queued item every 50 ms.
+            float speed = GetDanmakuItemSpeed(item.Text);
+            var area = _danmakuLayer.rect;
+            float width = area.width < 1f ? Screen.width : area.width;
+            float height = area.height < 1f ? Screen.height : area.height;
+            int lanes = _laneCount;
+            if (_danmakuLaneHeight > 0f && Time.unscaledTime < _danmakuClearAt)
+                lanes = Mathf.Clamp(Mathf.FloorToInt(height * _danmakuAreaMaxPercent / _danmakuLaneHeight), 1, lanes);
+            if (PickLaneGreedy(lanes, speed, width) < 0) return false;
+
             var go = GetDanmakuItem();
             try
             {
-                return TrySpawnDanmaku(go, item.Text, item.Color, item.Effects);
+                return TrySpawnDanmaku(go, item.Text, item.Color, item.Effects, speed, width, height);
             }
             catch
             {
@@ -319,7 +326,8 @@ namespace SubtitleSystem
             }
         }
 
-        private bool TrySpawnDanmaku(GameObject go, string text, Color color, SubtitleEffectPlan effects)
+        private bool TrySpawnDanmaku(GameObject go, string text, Color color, SubtitleEffectPlan effects,
+            float itemSpeed, float parentW, float parentH)
         {
             var rt = (RectTransform)go.transform;
             var txt = go.GetComponent<TextMeshProUGUI>();
@@ -342,12 +350,6 @@ namespace SubtitleSystem
             // 计算尺寸（preferred* 按需计算，无需强制重建所有 Canvas）
             float textWidth = txt.preferredWidth;
             float textHeight = txt.preferredHeight;
-            float itemSpeed = GetDanmakuItemSpeed(text);
-
-            // 父尺寸
-            float parentW = ((RectTransform)this.transform).rect.width;
-            float parentH = ((RectTransform)this.transform).rect.height;
-            if (parentW < 1f || parentH < 1f) { parentW = Screen.width; parentH = Screen.height; }
 
             // 区域与车道
             float laneH = Mathf.Max(textHeight, txt.fontSize) + _laneVerticalSpacingPx;
@@ -421,7 +423,6 @@ namespace SubtitleSystem
                 go.transform.SetParent(_danmakuLayer, false);
 
                 var txt = go.GetComponent<TextMeshProUGUI>();
-                Subtitle.Config.Settings.ApplyDanmakuTextOverrides(txt);
                 txt.alignment = TextAlignmentOptions.Left;
                 txt.enableWordWrapping = false;
                 txt.overflowMode = TextOverflowModes.Overflow;

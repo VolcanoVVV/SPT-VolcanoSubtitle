@@ -1556,6 +1556,7 @@ namespace Subtitle.Config
             Subtitle.Utils.StreamerFilter.InvalidateCache();
             VoiceLanguages.Invalidate();
             I18n.Reload(language);
+            _ = SubtitleSystem.PhraseSubtitle.WarmCurrentLocaleAsync();
 #if GAME_IL2CPP
             NativeNarration.InvalidateStyle();
 #elif GAME_4_1

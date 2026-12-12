@@ -123,7 +123,7 @@ namespace Subtitle.SettingsUI
                 else if (row.Id == "action:preset-filters") Add(presets, "SharedFilters", row);
                 else if (row.Id.StartsWith("action:preset-", StringComparison.Ordinal)) Add(presets, "Style", row);
                 else if (row.Id == "action:language" || row.Id == "group:bilingual-subtitles") Add(language, "Language", row);
-                else if (row.Id == "group:voice-range" || e == Settings.DynamicHearingRangeEnabled) Add(hearing, "Hearing", row);
+                else if (row.Id == "group:voice-range" || e == Settings.DistanceOrigin || e == Settings.DynamicHearingRangeEnabled) Add(hearing, "Hearing", row);
                 else if (e == Settings.StreamerModeEnabled || e == Settings.StreamerMaskStyle) Add(streamer, "Streamer", row);
                 else if (e == Settings.CombatSubtitleEnabled || e == Settings.CombatSubtitleOnFire ||
                     e?.Definition.Key.StartsWith("瞄准简化 ", StringComparison.Ordinal) == true) Add(combat, "Combat", row);

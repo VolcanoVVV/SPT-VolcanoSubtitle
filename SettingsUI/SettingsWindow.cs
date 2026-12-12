@@ -84,8 +84,10 @@ namespace Subtitle.SettingsUI
         private int _currentCategory = -1;
         private bool _showAdvancedOptions;
         private bool _showDeveloperOptions;
+        private DistanceOriginMode _displayedOrigin;
 
         private bool SettingVisibilityChanged =>
+            _displayedOrigin != (Settings.DistanceOrigin?.Value ?? DistanceOriginMode.Auto) ||
             _showAdvancedOptions != (Settings.ShowAdvancedOptions?.Value == true) ||
             _showDeveloperOptions != (Settings.ShowDeveloperOptions?.Value == true);
 
@@ -224,6 +226,7 @@ namespace Subtitle.SettingsUI
             _categories.Clear();
             _showAdvancedOptions = Settings.ShowAdvancedOptions?.Value == true;
             _showDeveloperOptions = Settings.ShowDeveloperOptions?.Value == true;
+            _displayedOrigin = Settings.DistanceOrigin?.Value ?? DistanceOriginMode.Auto;
             BuildPlayerCategories();
         }
 
