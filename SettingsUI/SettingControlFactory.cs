@@ -559,6 +559,7 @@ namespace Subtitle.SettingsUI
             apply.onClick.AddManagedListener(delegate
             {
                 var pick = Settings.ApplySelectedPreset();
+                SettingsWindow.ShowApplyResult(pick != null);
                 if (pick == null) { setHint?.Invoke(I18n.Text("PresetShare.Error", "预设操作失败，请查看日志。")); return; }
                 // 预设批量改写了大量 entry：重建当前分类，让中栏已建控件重新读取最新值
                 if (requestRebuild != null) requestRebuild();
@@ -779,7 +780,17 @@ namespace Subtitle.SettingsUI
             });
             apply.onClick.AddManagedListener(delegate
             {
-                Settings.ApplyFontBundleSelection(entry);
+                try
+                {
+                    string applied = Settings.ApplyFontBundleSelection(entry);
+                    SettingsWindow.ShowApplyResult(applied != null);
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log?.LogError(ex);
+                    setHint?.Invoke(I18n.Text("Apply.FontError", "字体应用失败，请查看日志。"));
+                    SettingsWindow.ShowApplyResult(false);
+                }
             });
         }
 

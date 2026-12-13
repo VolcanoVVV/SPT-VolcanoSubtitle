@@ -39,10 +39,10 @@ namespace Subtitle.Patch
 
         private static readonly Dictionary<int, WarpFrame> Active = new Dictionary<int, WarpFrame>();
 
-        internal static void Attach(TextMeshProUGUI text)
+        internal static void Attach(TextMeshProUGUI text, bool preview = false)
         {
             int id = text.GetInstanceID();
-            Action<TMP_TextInfo> callback = info => Apply(id, info);
+            Action<TMP_TextInfo> callback = info => Apply(id, info, preview);
             text.OnPreRenderText += callback;
         }
 
@@ -63,9 +63,15 @@ namespace Subtitle.Patch
 
         internal static void Forget(int id) => Active.Remove(id);
 
-        private static void Apply(int id, TMP_TextInfo info)
+        private static void Apply(int id, TMP_TextInfo info, bool preview)
         {
             if (info == null || !Active.TryGetValue(id, out var frame)) return;
+            using (preview ? default : SubtitlePerformance.Measure(PerfPart.Effects))
+                ApplyGeometry(info, frame);
+        }
+
+        private static void ApplyGeometry(TMP_TextInfo info, WarpFrame frame)
+        {
             var meshes = info.meshInfo;
             if (frame.Capture) frame.BeginGeometry?.Invoke();
             if (frame.Plan?.HasVertexEffects == true || frame.ProcessGlyph != null)

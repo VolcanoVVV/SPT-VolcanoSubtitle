@@ -176,6 +176,13 @@ namespace SubtitleSystem
         internal bool TryAddWorld3D(IPlayer speaker, string text, Color color, float durationSec,
             float? dynamicLimit = null, bool ignoreDistance = false, SubtitleEffectPlan effects = null)
         {
+            using (SubtitlePerformance.Measure(PerfPart.Bubble))
+                return AddBubble(speaker, text, color, durationSec, dynamicLimit, ignoreDistance, effects);
+        }
+
+        private bool AddBubble(IPlayer speaker, string text, Color color, float durationSec,
+            float? dynamicLimit, bool ignoreDistance, SubtitleEffectPlan effects)
+        {
             if (_hudHidden || speaker == null || string.IsNullOrEmpty(text)) return false;
             if (Subtitle.Config.Settings.EnableWorld3D != null && !Subtitle.Config.Settings.EnableWorld3D.Value) return false;
 
@@ -198,7 +205,9 @@ namespace SubtitleSystem
             float baseDur = durationSec > 0f ? durationSec : 2.5f;
             float dur = baseDur + extraDur;
 
-            var bubble = GetWorld3DBubble(anchor);
+            World3DBubble bubble;
+            using (SubtitlePerformance.Measure(PerfPart.BubbleAcquire))
+                bubble = GetWorld3DBubble(anchor);
             bubble.Show(text, color, dur, dynamicLimit, ignoreDistance, _combatVisibility.World3DOpacity, effects);
             group.Bubbles.Insert(0, bubble);
 
@@ -232,17 +241,10 @@ namespace SubtitleSystem
 
             float now = Time.unscaledTime;
             bool render = !_hudHidden && _combatVisibility.World3DOpacity > 0f;
-            var cam = render ? GetWorld3DCamera() : null;
-            var overlay = render && _w3dSnap.UseOverlay ? GetWorld3DOverlay() : null;
-            if (!render && _world3dOverlay != null && _world3dOverlay.enabled)
-                _world3dOverlay.enabled = false;
+            Camera cam = null;
+            Canvas overlay = null;
+            bool viewReady = false;
             OverlayProjection projection = default;
-            if (overlay != null)
-            {
-                if (!overlay.enabled) overlay.enabled = true;
-                if (cam != null)
-                    projection = new OverlayProjection(cam, _world3dOverlayRect.rect.size, overlay.scaleFactor);
-            }
 
             float fixedMaximum = Subtitle.Config.Settings.World3DMaxDistanceMeters?.Value ?? float.MaxValue;
             float nearDistance = World3DBubbleRules.ClampNearDistance(
@@ -263,6 +265,7 @@ namespace SubtitleSystem
                 }
 
                 float? sourceDistance = observer.DistanceTo(group.Speaker);
+                bool anyVisible = false;
                 for (int i = group.Bubbles.Count - 1; i >= 0; i--)
                 {
                     var bubble = group.Bubbles[i];
@@ -273,25 +276,44 @@ namespace SubtitleSystem
                     }
                     else
                     {
-                        if (render) bubble.UpdateEffects(now);
                         bubble.UpdateDistanceOpacity(sourceDistance, nearDistance, fixedMaximum, useDynamic,
                             _combatVisibility.World3DOpacity);
-                        if (!render) bubble.HideOverlay();
+                        if (!render || !bubble.HasVisibleAlpha) bubble.HideOverlay();
+                        else anyVisible = true;
                     }
                 }
 
-                if (group.Bubbles.Count == 0)
-                    _world3dRemoveIds.Add(kv.Key);
-                else if (!render)
+                if (group.Bubbles.Count == 0) _world3dRemoveIds.Add(kv.Key);
+                if (!anyVisible)
                 {
                     group.OverlayCamera = null;
                     group.NextOcclusionCheck = 0f;
+                    continue;
                 }
-                else if (overlay != null)
+
+                // Resolve the camera once, and only if a group survived distance/fade gating.
+                if (!viewReady)
+                {
+                    viewReady = true;
+                    cam = GetWorld3DCamera();
+                    if (_w3dSnap.UseOverlay) overlay = GetWorld3DOverlay();
+                    if (overlay != null)
+                    {
+                        if (!overlay.enabled) overlay.enabled = true;
+                        if (cam != null)
+                            projection = new OverlayProjection(cam, _world3dOverlayRect.rect.size, overlay.scaleFactor);
+                    }
+                }
+                if (overlay != null)
                     UpdateWorld3DOverlayGroup(group, cam, projection, now);
                 else
                     for (int i = 0; i < group.Bubbles.Count; i++)
-                        group.Bubbles[i].UpdateWorldPosition(now, cam, stackOffset * i, _w3dSnap);
+                    {
+                        var bubble = group.Bubbles[i];
+                        if (!bubble.HasVisibleAlpha) continue;
+                        bubble.UpdateEffects(now);
+                        bubble.UpdateWorldPosition(now, cam, stackOffset * i, _w3dSnap);
+                    }
             }
 
             for (int i = 0; i < _world3dRemoveIds.Count; i++)
@@ -300,12 +322,13 @@ namespace SubtitleSystem
                 _world3dBubbles.TryGetValue(id, out var group);
                 RecycleWorld3DGroup(id, group);
             }
-            if (overlay != null && _world3dBubbles.Count == 0)
-                overlay.enabled = false;
+            if (!viewReady && _world3dOverlay != null && _world3dOverlay.enabled)
+                _world3dOverlay.enabled = false;
         }
 
         public void RefreshWorld3DStyles()
         {
+            _bubbleMetrics.Clear();
             RefreshWorld3DSnapshot(); // 设置变更时同步刷新快照
             TrimWorld3DCharacterLimit();
             if (_world3dBubbles.Count == 0) return;
@@ -434,6 +457,7 @@ namespace SubtitleSystem
                 var pooled = _world3dPool.Dequeue();
                 if (pooled != null && pooled.IsAlive)
                 {
+                    if (SubtitlePerformance.Enabled) SubtitlePerformance.Pool(true, true);
                     pooled.Reattach(anchor);
                     if (!_w3dSnap.UseOverlay)
                         pooled.ApplyOffset(0f, _w3dSnap.ExtraOffsetY);
@@ -446,6 +470,7 @@ namespace SubtitleSystem
 
         private World3DBubble CreateWorld3DBubble(World3DAnchor anchor)
         {
+            if (SubtitlePerformance.Enabled) SubtitlePerformance.Pool(true, false);
             var root = UnityCompat.CreateGameObject("World3DBubble", typeof(RectTransform), typeof(CanvasGroup));
             var rootRt = root.GetComponent<RectTransform>();
             Canvas canvas = null;
@@ -503,7 +528,7 @@ namespace SubtitleSystem
             var group = root.GetComponent<CanvasGroup>();
 
             var bubble = new World3DBubble(root, rootRt, bubbleRt, bg, textRt, text,
-                tmpRt, tmpText, group, scaler, canvas, anchor);
+                tmpRt, tmpText, group, scaler, canvas, anchor, _bubbleMetrics);
             if (!_w3dSnap.UseOverlay)
                 bubble.ApplyOffset(0f, _w3dSnap.ExtraOffsetY);
             return bubble;
@@ -981,6 +1006,7 @@ namespace SubtitleSystem
             private string _rawText;
             private Color _textColor = Color.white;
             private bool _useTMP;
+            private readonly SubtitleMetrics _metrics;
             private float _nextFaceUpdateTime;
             private Quaternion _targetRotation;
             private bool _hasTargetRotation;
@@ -992,8 +1018,9 @@ namespace SubtitleSystem
 
             public World3DBubble(GameObject root, RectTransform rootRt, RectTransform bubbleRt, Image bg,
                 RectTransform textRt, Text text, RectTransform tmpTextRt, TextMeshProUGUI tmpText,
-                CanvasGroup group, CanvasScaler scaler, Canvas canvas, World3DAnchor anchor)
+                CanvasGroup group, CanvasScaler scaler, Canvas canvas, World3DAnchor anchor, SubtitleMetrics metrics)
             {
+                _metrics = metrics;
                 _root = root;
                 _rootRt = rootRt;
                 _bubbleRt = bubbleRt;
@@ -1022,6 +1049,8 @@ namespace SubtitleSystem
 
             // 回池前停用
             public void SuspendEffects() => _effects?.ClearWarp();
+
+            public bool HasVisibleAlpha => _fadeAlpha > 0f && _distanceOpacity > 0f && _combatOpacity > 0f;
 
             public void UpdateEffects(float now)
             {
@@ -1078,10 +1107,30 @@ namespace SubtitleSystem
                 UpdateEffects(now);
             }
 
+            public void PrimeFont(string digits)
+            {
+                if (_tmpText == null || _root == null || _root.activeSelf) return;
+                Subtitle.Config.Settings.ApplyWorld3DTMPOverrides(_tmpText, digits);
+                _tmpText.text = string.Empty;
+            }
+
             public void ApplyStyle()
             {
                 if (_text == null || _tmpText == null) return;
-                _useTMP = Subtitle.Config.Settings.ApplyWorld3DTMPOverrides(_tmpText);
+                using (SubtitlePerformance.Measure(PerfPart.TextStyle))
+                    SetContent();
+                using (SubtitlePerformance.Measure(PerfPart.Layout))
+                {
+                    ApplyResolution();
+                    ApplyBackground();
+                    UpdateLayout();
+                }
+            }
+
+            private void SetContent()
+            {
+                string displayText = _rawText != null ? ApplyWorld3DWrap(_rawText) : string.Empty;
+                _useTMP = Subtitle.Config.Settings.ApplyWorld3DTMPOverrides(_tmpText, displayText);
                 if (_legacyOriginal != null && _legacyOriginal.gameObject.activeSelf)
                 {
                     _legacyOriginal.gameObject.SetActive(false);
@@ -1104,12 +1153,13 @@ namespace SubtitleSystem
                 _effects?.InvalidateStyle();
                 if (!_useTMP) _effects?.ClearWarp();
 
-                string displayText = _rawText != null ? ApplyWorld3DWrap(_rawText) : string.Empty;
                 if (_useTMP)
                 {
                     if (BilingualSubtitles.HasSecondary(displayText))
+                    {
                         _tmpText.enableWordWrapping = true;
-                    SubtitleChannelFonts.SetText(_tmpText, displayText, Subtitle.Config.Settings.Channel.World3D, GetWorld3DMaxWidth());
+                        _tmpText.text = SubtitleChannelFonts.AlignBilingual(_tmpText, _tmpText.text, GetWorld3DMaxWidth());
+                    }
                     _tmpText.color = _textColor;
                 }
                 else
@@ -1119,9 +1169,6 @@ namespace SubtitleSystem
                     if (BilingualSubtitles.TrySplit(displayText, out string primary, out string original, out string prefix))
                         SetLegacyBilingual(primary, original, prefix);
                 }
-                ApplyResolution();
-                ApplyBackground();
-                UpdateLayout();
             }
 
             private void SetLegacyBilingual(string primary, string original, string prefix)
@@ -1224,7 +1271,9 @@ namespace SubtitleSystem
                 float maximum = DynamicHearingRange.ResolveChannelLimit(fixedMaximum, _dynamicLimit, !useDynamic);
                 bool visible = _ignoreDistance || !distance.HasValue ||
                     World3DBubbleRules.IsInRange(distance.Value, minimum, maximum);
-                _distanceOpacity = Mathf.MoveTowards(_distanceOpacity, visible ? 1f : 0f,
+                float target = visible ? 1f : 0f;
+                if (_distanceOpacity == target) return;
+                _distanceOpacity = Mathf.MoveTowards(_distanceOpacity, target,
                     Time.unscaledDeltaTime / (visible ? World3DBubbleRules.DefaultFadeIn : World3DBubbleRules.DefaultFadeOut));
             }
 
@@ -1314,7 +1363,7 @@ namespace SubtitleSystem
                 float preferredHeight;
                 if (_useTMP)
                 {
-                    Vector2 preferred = _tmpText.GetPreferredValues(_tmpText.text, maxWidth, float.PositiveInfinity);
+                    Vector2 preferred = _metrics.Measure(_tmpText, maxWidth);
                     preferredWidth = preferred.x;
                     preferredHeight = preferred.y;
                 }

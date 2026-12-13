@@ -32,6 +32,18 @@ public static class SubtitlePatch
     // key 结构：高 32 位 = spkId；低 31 位 = netId/trigger 值；bit31=1 表示 netId 键（避免字符串分配）
     private static readonly Dictionary<long, float> s_RecentVoiceOnce = new Dictionary<long, float>();
 
+    // Performance sampling alone should not trigger player resolution. Explicit live
+    // inspection, logging and bot audition still need the event even with no output.
+    private static bool NeedsVoiceProcessing()
+    {
+        if (Settings.EnableSubtitle?.Value == true || Settings.EnableDanmaku?.Value == true ||
+            Settings.EnableWorld3D?.Value != false || Settings.VoiceEventDebugLog?.Value == true ||
+            Subtitle.DebugTools.DebugDiagnosticsPanel.IsOpen || Subtitle.DebugTools.DebugPhrasePanel.BotPlaybackPending)
+            return true;
+        SubtitlePerformance.BypassVoice();
+        return false;
+    }
+
     private static float GetDupWindowSec()
     {
         try
@@ -249,6 +261,12 @@ public static class SubtitlePatch
         ETagStatus tags,
         TagBank __result)
     {
+        using (SubtitlePerformance.Measure(PerfPart.Voice))
+            if (__result != null && NeedsVoiceProcessing()) OnPlayed(__instance, trigger, tags, __result);
+    }
+
+    private static void OnPlayed(SpeakerClass __instance, EPhraseTrigger trigger, ETagStatus tags, TagBank __result)
+    {
         // 1) 失败/忽略直接退出
         if (__result == null) return;
         // 2) 取到已选中的具体剪辑（BaseSpeaker.Clip 是公开字段）
@@ -263,70 +281,42 @@ public static class SubtitlePatch
 
         GameWorld gw = Singleton<GameWorld>.Instance;
 
+        IPlayer speakerPlayer;
+        using (SubtitlePerformance.Measure(PerfPart.Speaker))
+            speakerPlayer = ResolveSpeaker(__instance, gw);
+
+        EmitPhrase(__instance, speakerPlayer, clip.NetId.ToString(), __result.Trigger,
+            speakerPlayer?.IsYourPlayer == true, gw?.MainPlayer as IPlayer, clip, true, tags, __result);
+    }
+
+    private static IPlayer ResolveSpeaker(SpeakerClass instance, GameWorld gw)
+    {
         // 3) 解析说话者（优先：对象索引 → 再兜底）
-        IPlayer speakerPlayer = SpeakerIndex.TryGetBySpeaker(__instance);
+        IPlayer speakerPlayer = SpeakerIndex.TryGetBySpeaker(instance);
         if (speakerPlayer == null && gw != null)
         {
-            // 极小概率：注册时没抓到，说话时再从当前已知玩家补一次索引
-            var list = gw.AllAlivePlayersList; // List<Player>（4.1.x 强类型）
+            // Players can register before their Speaker is assigned. Only repair
+            // the matching entry; never reflect over every player on a cache miss.
+            var list = gw.AllAlivePlayersList;
             if (list != null)
             {
                 for (int i = 0; i < list.Count; i++)
                 {
-                    if (list[i] != null) SpeakerIndex.IndexPlayer(list[i]);
+                    var player = SpeakerIndex.AsPlayer(list[i]);
+                    if (player == null || !UnityCompat.SameObject(player.Speaker, instance)) continue;
+                    SpeakerIndex.IndexPlayer(player);
+                    speakerPlayer = player;
+                    break;
                 }
-                speakerPlayer = SpeakerIndex.TryGetBySpeaker(__instance);
             }
         }
 
         // 失败再走 Id 映射 / 强解析 / 兜底解析
-        if (speakerPlayer == null) speakerPlayer = TryResolveByProfileMap(__instance);
-        if (speakerPlayer == null) speakerPlayer = SpeakerResolver.TryResolveStrong(__instance);
-        if (speakerPlayer == null) speakerPlayer = SpeakerResolver.TryResolveFallback(__instance);
+        if (speakerPlayer == null) speakerPlayer = TryResolveByProfileMap(instance);
+        if (speakerPlayer == null) speakerPlayer = SpeakerResolver.TryResolveStrong(instance);
+        if (speakerPlayer == null) speakerPlayer = SpeakerResolver.TryResolveFallback(instance);
 
-        // 4) 三键：voiceKey / trigger / netId
-        trigger = __result.Trigger;
-        string netIdStr = clip.NetId.ToString();
-        string voiceKey = ResolveVoiceKey(speakerPlayer, __instance);
-        string aiTypeRaw = GetAITypeOrPlayer(speakerPlayer);
-        var character = ResolveCharacter(speakerPlayer, aiTypeRaw);
-
-        // 5) 本地玩家与友军判定（每事件各算一次）
-        IPlayer mainPlayer = gw != null ? gw.MainPlayer as IPlayer : null;
-        bool isLocalSpeaker = (speakerPlayer != null && speakerPlayer.IsYourPlayer);
-        bool isFriendly = (!isLocalSpeaker) && (speakerPlayer != null && speakerPlayer.IsFriendlyToMain());
-
-        // 7) 玩家元数据每事件只解析一次，后续全部复用
-        string nameForShow = GetDisplayName(speakerPlayer);    // 玩家/AI 昵称优先
-
-        // 8) 控制台实时事件日志与 GUI 调试工具相互独立。
-        if (Settings.VoiceEventDebugLog != null && Settings.VoiceEventDebugLog.Value &&
-            LogThrottle.Allow("voice.events", 0.2))
-        {
-            try
-            {
-                s_Log.LogInfo(
-                    "[SubtitleDbg] voiceKey=" + voiceKey +
-                    " trigger=" + trigger +
-                    " tags=" + tags +
-                    " netId=" + netIdStr +
-                    " len=" + clip.Length.ToString("F2") + "s " +
-                    " bank=" + __result.name +
-                    " aiType=" + aiTypeRaw +
-                    " name=" + nameForShow +
-                    " friendly=" + (isFriendly ? "1" : "0"));
-            }
-            catch (Exception e)
-            {
-                if (Subtitle.Utils.LogThrottle.Allow("Patch.SpeakPatch.cs.327", 10))
-                    s_Log.LogWarning("[SubtitleDbg] log failed: " + e);
-            }
-        }
-
-        // 9) 统一输出管线（Play 路径在投递前去重，丧尸规则由本机统一应用）
-        EmitPhrase(__instance, speakerPlayer, voiceKey, netIdStr, trigger,
-            isLocalSpeaker, isFriendly, aiTypeRaw, nameForShow, mainPlayer,
-            clip, true, character);
+        return speakerPlayer;
     }
 
     private static CharacterDialogue ResolveCharacter(IPlayer player, string role)
@@ -338,38 +328,29 @@ public static class SubtitlePatch
 
     // —— 统一输出管线：Play（本地）与 PlayDirect（远端复刻）两条路径共用 ——
     // 丧尸显示与冷却始终读取当前客户端配置；localPlayPath 仅区分去重时机与调试日志。
-    private static void EmitPhrase(
-        SpeakerClass speakerInstance,
-        IPlayer speakerPlayer,
-        string voiceKey,
-        string netIdStr,
-        EPhraseTrigger trigger,
-        bool isLocalSpeaker, bool isFriendly,
-        string aiTypeRaw, string nameForShow,
-        IPlayer mainPlayer,
-        TaggedClip clip,
-        bool localPlayPath,
-        CharacterDialogue character)
+    private static void EmitPhrase(SpeakerClass speakerInstance, IPlayer speakerPlayer, string netIdStr,
+        EPhraseTrigger trigger, bool isLocalSpeaker, IPlayer mainPlayer, TaggedClip clip, bool localPlayPath,
+        ETagStatus tags = default, TagBank bank = null)
     {
-        string triggerText = trigger.ToString();
-        var aiKind = Settings.GuessRoleKindFromAiType(aiTypeRaw);
-        bool isAi = !isLocalSpeaker && speakerPlayer?.IsAI == true;
-        bool hideSubtitle = isAi && !Settings.IsAiRoleVisible(Settings.Channel.Subtitle, aiKind);
-        bool hideDanmaku = isAi && !Settings.IsAiRoleVisible(Settings.Channel.Danmaku, aiKind);
-        bool hideWorld3D = isAi && !Settings.IsAiRoleVisible(Settings.Channel.World3D, aiKind);
-
-        // A hidden channel must not pick the shared dialogue source for the others.
-        var (textSub, textDm, textW3d) = PhraseSubtitle.ResolveEvent(voiceKey, triggerText, netIdStr,
-            !hideSubtitle && Settings.EnableSubtitle?.Value == true,
-            !hideDanmaku && Settings.EnableDanmaku?.Value == true,
-            !hideWorld3D && Settings.EnableWorld3D?.Value != false, character, out var recent);
-
-        float clipLength = -1f;
-        try { if (clip != null) clipLength = clip.Length; } catch { }
-
-        bool showRoleSub = Settings.SubtitleShowRoleTag == null ? true : Settings.SubtitleShowRoleTag.Value;
-        bool showRoleDm = Settings.DanmakuShowRoleTag == null ? true : Settings.DanmakuShowRoleTag.Value;
-        bool showRoleW3d = Settings.World3DShowRoleTag == null ? true : Settings.World3DShowRoleTag.Value;
+        // In freecam even the local body can be far from the observer.
+        var observer = SubtitleObserver.Read();
+        bool measureSource = !isLocalSpeaker || observer.UsesCamera;
+        float? distMeters = measureSource ? observer.DistanceTo(speakerPlayer) : null;
+        if (measureSource && !distMeters.HasValue && speakerPlayer == null && (!localPlayPath || observer.UsesCamera))
+        {
+            var track = speakerInstance.TrackTransform?.Original;
+            if (track != null) distMeters = observer.DistanceTo(track.position);
+            if (!localPlayPath && !distMeters.HasValue) return;
+        }
+        bool duplicateSuppressed = localPlayPath && SuppressDuplicate(speakerInstance, netIdStr, trigger);
+        bool diagnosticsOn = (Settings.EnableDebugTools != null && Settings.EnableDebugTools.Value) ||
+            (Settings.VoiceEventDebugLog != null && Settings.VoiceEventDebugLog.Value);
+        bool botPlayback = Subtitle.DebugTools.DebugPhrasePanel.IsBotPlayback(speakerInstance, trigger, netIdStr);
+        bool detailed = diagnosticsOn || botPlayback;
+        if (!detailed && duplicateSuppressed) return;
+        bool subEnabled = Settings.EnableSubtitle?.Value == true;
+        bool dmEnabled = Settings.EnableDanmaku?.Value == true;
+        bool worldEnabled = Settings.EnableWorld3D?.Value != false;
 
         // 距离上限：条目为 null 时不过滤（MaxValue 等价于不过滤）
         float limitSub = Settings.SubtitleMaxDistanceMeters != null ? Settings.SubtitleMaxDistanceMeters.Value : float.MaxValue;
@@ -378,6 +359,93 @@ public static class SubtitlePatch
 
         float? dynamicLimitW3d = null;
         float nearW3d = World3DBubbleRules.ClampNearDistance(Settings.World3DMinDistanceMeters?.Value ?? 0f, limitW3d);
+
+        bool fixedSub = Settings.SubtitleIgnoreDynamicHearing?.Value == true;
+        bool fixedDm = Settings.DanmakuIgnoreDynamicHearing?.Value == true;
+        bool fixedW3d = Settings.World3DIgnoreDynamicHearing?.Value == true;
+        float? dynamicLimit = null;
+        bool needsHearing = (subEnabled && !fixedSub) || (dmEnabled && !fixedDm) || (worldEnabled && !fixedW3d);
+        if (!duplicateSuppressed && distMeters.HasValue && observer.UseDynamicHearing && needsHearing)
+        {
+            using (SubtitlePerformance.Measure(PerfPart.Hearing))
+                dynamicLimit = GetDynamicHearingRange(mainPlayer, clip);
+        }
+        limitSub = DynamicHearingRange.ResolveChannelLimit(limitSub, dynamicLimit, fixedSub);
+        limitDm = DynamicHearingRange.ResolveChannelLimit(limitDm, dynamicLimit, fixedDm);
+        if (!fixedW3d) dynamicLimitW3d = dynamicLimit;
+        limitW3d = DynamicHearingRange.ResolveChannelLimit(limitW3d, dynamicLimitW3d, fixedW3d);
+
+        bool subInRange = DynamicHearingRange.InRange(distMeters, limitSub);
+        bool dmInRange = DynamicHearingRange.InRange(distMeters, limitDm);
+        bool worldInRange = DynamicHearingRange.InRange(measureSource ? distMeters : 0f, limitW3d, nearW3d);
+        bool hideSelfBubble = isLocalSpeaker && Settings.World3DShowSelf?.Value == false;
+        bool canShowBubble = worldInRange && speakerPlayer != null && !hideSelfBubble;
+        // Check distance before looking up names, voice profiles or custom dialogue.
+        if (!detailed && !(subEnabled && subInRange) && !(dmEnabled && dmInRange) &&
+            !(worldEnabled && canShowBubble)) return;
+
+        string aiTypeRaw;
+        using (SubtitlePerformance.Measure(PerfPart.Speaker))
+            aiTypeRaw = GetAITypeOrPlayer(speakerPlayer);
+        string triggerText = trigger.ToString();
+        var aiKind = Settings.GuessRoleKindFromAiType(aiTypeRaw);
+        bool isAi = !isLocalSpeaker && speakerPlayer?.IsAI == true;
+        bool hideSubtitle = isAi && !Settings.IsAiRoleVisible(Settings.Channel.Subtitle, aiKind);
+        bool hideDanmaku = isAi && !Settings.IsAiRoleVisible(Settings.Channel.Danmaku, aiKind);
+        bool hideWorld3D = isAi && !Settings.IsAiRoleVisible(Settings.Channel.World3D, aiKind);
+
+        subEnabled &= !hideSubtitle;
+        dmEnabled &= !hideDanmaku;
+        worldEnabled &= !hideWorld3D;
+        // Preserve debug history and audition results for rejected callbacks without
+        // reading dialogue packs or consuming a random line. If a channel can play,
+        // all eligible channels still participate in the shared source decision.
+        bool resolveLine = !duplicateSuppressed && ((subEnabled && subInRange) || (dmEnabled && dmInRange) ||
+            (worldEnabled && worldInRange && !hideSelfBubble && (speakerPlayer != null || detailed)));
+        if (!detailed && !resolveLine) return;
+
+        string voiceKey, nameForShow;
+        bool isFriendly = false;
+        CharacterDialogue character;
+        using (SubtitlePerformance.Measure(PerfPart.Speaker))
+        {
+            voiceKey = ResolveVoiceKey(speakerPlayer, speakerInstance);
+            character = resolveLine ? ResolveCharacter(speakerPlayer, aiTypeRaw) : null;
+            try { isFriendly = !isLocalSpeaker && speakerPlayer != null && speakerPlayer.IsFriendlyToMain(); }
+            catch { /* A replicated player can still be initializing. */ }
+            nameForShow = GetDisplayName(speakerPlayer);
+        }
+        if (Settings.VoiceEventDebugLog?.Value == true && LogThrottle.Allow("voice.events", .2))
+        {
+            try
+            {
+                var source = localPlayPath ? "[SubtitleDbg]" : "[SubtitleNet]";
+                string meta = localPlayPath ? $" tags={tags} len={clip.Length:F2}s bank={bank.name}" : "";
+                s_Log.LogInfo($"{source} voiceKey={voiceKey} trigger={trigger} netId={netIdStr}{meta} aiType={aiTypeRaw} name={nameForShow} friendly={(isFriendly ? 1 : 0)}");
+            }
+            catch (Exception e)
+            {
+                if (LogThrottle.Allow("voice.log-error", 10)) s_Log.LogWarning("[SubtitleDbg] log failed: " + e);
+            }
+        }
+
+        // A hidden channel must not pick the shared dialogue source for the others.
+        PhraseSubtitle.RecentLine recent = default;
+        PhraseSubtitle.EventSources sources = default;
+        string textSub = null, textDm = null, textW3d = null;
+        if (resolveLine)
+        {
+            using (SubtitlePerformance.Measure(PerfPart.ResolveText))
+                (textSub, textDm, textW3d) = PhraseSubtitle.ResolveEvent(voiceKey, triggerText, netIdStr,
+                    subEnabled, dmEnabled, worldEnabled, character, out recent, out sources);
+        }
+
+        float clipLength = -1f;
+        try { if (clip != null) clipLength = clip.Length; } catch { }
+
+        bool showRoleSub = Settings.SubtitleShowRoleTag == null ? true : Settings.SubtitleShowRoleTag.Value;
+        bool showRoleDm = Settings.DanmakuShowRoleTag == null ? true : Settings.DanmakuShowRoleTag.Value;
+        bool showRoleW3d = Settings.World3DShowRoleTag == null ? true : Settings.World3DShowRoleTag.Value;
 
         bool showDistSub = Settings.SubtitleShowDistance != null && Settings.SubtitleShowDistance.Value;
         bool showDistDm = Settings.DanmakuShowDistance != null && Settings.DanmakuShowDistance.Value;
@@ -391,99 +459,31 @@ public static class SubtitlePatch
         if (isLocalSpeaker) kind = Settings.RoleKind.Player;
         else if (isFriendly) kind = Settings.RoleKind.Teammate;
 
-        Color colorSub = Settings.GetTextColor(kind, Settings.Channel.Subtitle);
-        Color colorDm = Settings.GetTextColor(kind, Settings.Channel.Danmaku);
-        Color colorW3d = Settings.GetTextColor(kind, Settings.Channel.World3D);
-
-        // 1) 先拿“基准 roletag”（不含冒号，按频道区分代称）；元数据全部复用调用方已解析的结果
-        string baseRoleSub = GetRoleTagFromPlayer(speakerPlayer, Settings.Channel.Subtitle, speakerInstance, aiTypeRaw, nameForShow, voiceKey, isFriendly);
-        string baseRoleDm = GetRoleTagFromPlayer(speakerPlayer, Settings.Channel.Danmaku, speakerInstance, aiTypeRaw, nameForShow, voiceKey, isFriendly);
-        string baseRoleW3d = GetRoleTagFromPlayer(speakerPlayer, Settings.Channel.World3D, speakerInstance, aiTypeRaw, nameForShow, voiceKey, isFriendly);
-
-        // 2) 判定是不是 PMC / Scav（兼容 AI 与玩家）：
-        bool isPMC = false, isSCAV = false;
-        try
+        bool allowSubtitle = subInRange && !string.IsNullOrEmpty(textSub);
+        bool allowDanmaku = dmInRange && !string.IsNullOrEmpty(textDm);
+        bool allowWorld3d = worldInRange && !hideSelfBubble && !string.IsNullOrEmpty(textW3d);
+        string reasonSub = null, reasonDm = null, reasonW3d = null;
+        if (detailed)
         {
-            // 先看 AI 归类（Settings.GuessRoleKindFromAiType 的结果）
-            isPMC = (kind == Settings.RoleKind.PmcBear || kind == Settings.RoleKind.PmcUsec);
-            isSCAV = (kind == Settings.RoleKind.Scav);
-
-            // 玩家侧再兜底一次——按 Side 区分 PMC/Scav
-            if (speakerPlayer != null && !speakerPlayer.IsAI)
-            {
-                if (speakerPlayer.Side == EPlayerSide.Bear || speakerPlayer.Side == EPlayerSide.Usec) isPMC = true;
-                if (speakerPlayer.Side == EPlayerSide.Savage) isSCAV = true;
-            }
-        }
-        catch { }
-
-        // 3) 依据频道选项决定“是否用名字替代 roletag”
-        string roleTagSubText = Settings.ChooseSpeakerLabel(Settings.Channel.Subtitle, isPMC, isSCAV, baseRoleSub, nameForShow);
-        string roleTagDmText = Settings.ChooseSpeakerLabel(Settings.Channel.Danmaku, isPMC, isSCAV, baseRoleDm, nameForShow);
-        string roleTagW3dText = Settings.ChooseSpeakerLabel(Settings.Channel.World3D, isPMC, isSCAV, baseRoleW3d, nameForShow);
-
-        // 4) 再各自上色 + 拼入正文
-        string roleColoredSub = Settings.WrapRoleTag(roleTagSubText + "：", kind, Settings.Channel.Subtitle);
-        string roleColoredDm = Settings.WrapRoleTag(roleTagDmText + "：", kind, Settings.Channel.Danmaku);
-        string roleColoredW3d = Settings.WrapRoleTag(roleTagW3dText + "：", kind, Settings.Channel.World3D);
-
-        string fullSub = string.IsNullOrEmpty(textSub) ? null : (showRoleSub ? (roleColoredSub + textSub) : textSub);
-        string fullDm = string.IsNullOrEmpty(textDm) ? null : (showRoleDm ? (roleColoredDm + textDm) : textDm);
-        string fullW3d = string.IsNullOrEmpty(textW3d) ? null : (showRoleW3d ? (roleColoredW3d + textW3d) : textW3d);
-
-        // In freecam even the local body can be far from the observer.
-        var observer = SubtitleObserver.Read();
-        bool measureSource = !isLocalSpeaker || observer.UsesCamera;
-        float? distMeters = measureSource ? observer.DistanceTo(speakerPlayer) : null;
-        if (measureSource && !distMeters.HasValue && speakerPlayer == null && (!localPlayPath || observer.UsesCamera))
-        {
-            var track = speakerInstance.TrackTransform?.Original;
-            if (track != null) distMeters = observer.DistanceTo(track.position);
-            if (!localPlayPath && !distMeters.HasValue) return;
-        }
-        bool allowSubtitle = !string.IsNullOrEmpty(textSub);
-        bool allowDanmaku = !string.IsNullOrEmpty(textDm);
-        bool allowWorld3d = !string.IsNullOrEmpty(textW3d);
-        string reasonSub = allowSubtitle || hideSubtitle || Settings.EnableSubtitle?.Value != true ? null
-            : PhraseSubtitle.DescribeRejectedSource("Subtitle", voiceKey, triggerText, netIdStr, character);
-        string reasonDm = allowDanmaku || hideDanmaku || Settings.EnableDanmaku?.Value != true ? null
-            : PhraseSubtitle.DescribeRejectedSource("Danmaku", voiceKey, triggerText, netIdStr, character);
-        string reasonW3d = allowWorld3d || hideWorld3D || Settings.EnableWorld3D?.Value == false ? null
-            : PhraseSubtitle.DescribeRejectedSource("World3D", voiceKey, triggerText, netIdStr, character);
-        if (Settings.EnableWorld3D != null && !Settings.EnableWorld3D.Value)
-        {
-            allowWorld3d = false;
-            reasonW3d = "FILTER: channel disabled";
-        }
-        if (isLocalSpeaker && Settings.World3DShowSelf != null && !Settings.World3DShowSelf.Value)
-        {
-            allowWorld3d = false;
-            reasonW3d = "FILTER: local player hidden";
+            if (resolveLine && subEnabled && string.IsNullOrEmpty(textSub))
+                reasonSub = PhraseSubtitle.DescribeRejectedSource(sources.Subtitle);
+            if (resolveLine && dmEnabled && string.IsNullOrEmpty(textDm))
+                reasonDm = PhraseSubtitle.DescribeRejectedSource(sources.Danmaku);
+            if (resolveLine && worldEnabled && string.IsNullOrEmpty(textW3d))
+                reasonW3d = PhraseSubtitle.DescribeRejectedSource(sources.Bubble);
+            if (Settings.EnableWorld3D?.Value == false) reasonW3d = "FILTER: channel disabled";
+            if (hideSelfBubble) reasonW3d = "FILTER: local player hidden";
+            if (!measureSource && !worldInRange) reasonW3d = "FILTER: near distance";
         }
 
-        if (!measureSource && nearW3d > 0f)
-        {
-            allowWorld3d = false;
-            reasonW3d = "FILTER: near distance";
-        }
-
-        if (distMeters.HasValue)
+        if (detailed && distMeters.HasValue)
         {
             float d = distMeters.Value;
-            bool fixedSub = Settings.SubtitleIgnoreDynamicHearing?.Value == true;
-            bool fixedDm = Settings.DanmakuIgnoreDynamicHearing?.Value == true;
-            bool fixedW3d = Settings.World3DIgnoreDynamicHearing?.Value == true;
-            float? dynamicLimit = !observer.UseDynamicHearing || (fixedSub && fixedDm && fixedW3d)
-                ? null : GetDynamicHearingRange(mainPlayer, clip);
-            limitSub = DynamicHearingRange.ResolveChannelLimit(limitSub, dynamicLimit, fixedSub);
-            limitDm = DynamicHearingRange.ResolveChannelLimit(limitDm, dynamicLimit, fixedDm);
-            if (!fixedW3d) dynamicLimitW3d = dynamicLimit;
-            limitW3d = DynamicHearingRange.ResolveChannelLimit(limitW3d, dynamicLimitW3d, fixedW3d);
-
-            if (d > limitSub) { allowSubtitle = false; reasonSub = "FILTER: distance " + d.ToString("0.0") + "m > " + limitSub.ToString("0.0") + "m"; }
-            if (d > limitDm) { allowDanmaku = false; reasonDm = "FILTER: distance " + d.ToString("0.0") + "m > " + limitDm.ToString("0.0") + "m"; }
-            if (d > limitW3d) { allowWorld3d = false; reasonW3d = "FILTER: distance " + d.ToString("0.0") + "m > " + limitW3d.ToString("0.0") + "m"; }
-            else if (d < nearW3d) { allowWorld3d = false; reasonW3d = "FILTER: distance " + d.ToString("0.0") + "m < " + nearW3d.ToString("0.0") + "m"; }
+            if (!subInRange) reasonSub = $"FILTER: distance {d:0.0}m > {limitSub:0.0}m";
+            if (!dmInRange) reasonDm = $"FILTER: distance {d:0.0}m > {limitDm:0.0}m";
+            if (!worldInRange) reasonW3d = d < nearW3d
+                ? $"FILTER: distance {d:0.0}m < {nearW3d:0.0}m"
+                : $"FILTER: distance {d:0.0}m > {limitW3d:0.0}m";
 
             // 距离过滤调试日志（仅 Play 路径原有此日志）
             if (localPlayPath && Settings.VoiceEventDebugLog != null && Settings.VoiceEventDebugLog.Value &&
@@ -507,8 +507,8 @@ public static class SubtitlePatch
 
         // —— 丧尸（不含 infectedtagilla）过滤 & 冷却节流 ——
         // Fika 只同步语音事件；每个客户端在这里独立应用自己的三频道设置。
-        var aiLC = (aiTypeRaw ?? "").ToLowerInvariant();
-        bool isZombieNonTagilla = (kind == Settings.RoleKind.Zombie) && (aiLC.IndexOf("tagilla") < 0);
+        bool isZombieNonTagilla = kind == Settings.RoleKind.Zombie &&
+            (aiTypeRaw ?? "").IndexOf("tagilla", StringComparison.OrdinalIgnoreCase) < 0;
 
         if (isZombieNonTagilla)
         {
@@ -554,9 +554,6 @@ public static class SubtitlePatch
             }
         }
 
-        bool duplicateSuppressed = localPlayPath && SuppressDuplicate(speakerInstance, netIdStr, trigger);
-        bool diagnosticsOn = (Settings.EnableDebugTools != null && Settings.EnableDebugTools.Value) ||
-            (Settings.VoiceEventDebugLog != null && Settings.VoiceEventDebugLog.Value);
         const string roleHidden = "FILTER: AI role disabled";
         string subStatus = !Settings.EnableSubtitle.Value ? "FILTER: channel disabled"
             : duplicateSuppressed ? "FILTER: duplicate voice event"
@@ -571,14 +568,54 @@ public static class SubtitlePatch
             : allowWorld3d ? "PENDING" : (reasonW3d ?? "FILTER");
         if (duplicateSuppressed)
         {
-            if (diagnosticsOn) Subtitle.DebugTools.DebugDiagnostics.RecordVoice(voiceKey, triggerText, netIdStr,
-                nameForShow, aiTypeRaw, distMeters, subStatus, dmStatus, w3dStatus);
+            if (diagnosticsOn)
+            {
+                using (SubtitlePerformance.Measure(PerfPart.VoiceHistory))
+                    Subtitle.DebugTools.DebugDiagnostics.RecordVoice(voiceKey, triggerText, netIdStr,
+                        nameForShow, aiTypeRaw, distMeters, subStatus, dmStatus, w3dStatus);
+            }
             return;
         }
 
+        if (!detailed && subStatus != "PENDING" && dmStatus != "PENDING" && w3dStatus != "PENDING") return;
+        Color colorSub = subStatus != "PENDING" ? default : Settings.GetTextColor(kind, Settings.Channel.Subtitle);
+        Color colorDm = dmStatus != "PENDING" ? default : Settings.GetTextColor(kind, Settings.Channel.Danmaku);
+        Color colorW3d = w3dStatus != "PENDING" ? default : Settings.GetTextColor(kind, Settings.Channel.World3D);
+
+        // 2) 判定是不是 PMC / Scav（兼容 AI 与玩家）：
+        bool isPMC = false, isSCAV = false;
+        try
+        {
+            // 先看 AI 归类（Settings.GuessRoleKindFromAiType 的结果）
+            isPMC = (kind == Settings.RoleKind.PmcBear || kind == Settings.RoleKind.PmcUsec);
+            isSCAV = (kind == Settings.RoleKind.Scav);
+
+            // 玩家侧再兜底一次——按 Side 区分 PMC/Scav
+            if (speakerPlayer != null && !speakerPlayer.IsAI)
+            {
+                if (speakerPlayer.Side == EPlayerSide.Bear || speakerPlayer.Side == EPlayerSide.Usec) isPMC = true;
+                if (speakerPlayer.Side == EPlayerSide.Savage) isSCAV = true;
+            }
+        }
+        catch { }
+
+        string RolePrefix(Settings.Channel channel, bool needed)
+        {
+            if (!needed) return null;
+            string label = GetRoleTagFromPlayer(speakerPlayer, channel, speakerInstance, aiTypeRaw, nameForShow, voiceKey, isFriendly);
+            label = Settings.ChooseSpeakerLabel(channel, isPMC, isSCAV, label, nameForShow);
+            return Settings.WrapRoleTag(label + "：", kind, channel);
+        }
+        string roleColoredSub = RolePrefix(Settings.Channel.Subtitle, showRoleSub && subStatus == "PENDING");
+        string roleColoredDm = RolePrefix(Settings.Channel.Danmaku, showRoleDm && dmStatus == "PENDING");
+        string roleColoredW3d = RolePrefix(Settings.Channel.World3D, showRoleW3d && w3dStatus == "PENDING");
+        string fullSub = roleColoredSub + textSub;
+        string fullDm = roleColoredDm + textDm;
+        string fullW3d = roleColoredW3d + textW3d;
+
         // 距离数字与本次语音过滤共用同一份观察位置。
         string distanceSuffix = null;
-        if (distMeters.HasValue)
+        if (distMeters.HasValue && (showDistSub || showDistDm || showDistW3d))
         {
             int m = Mathf.RoundToInt(distMeters.Value);
             if (m != 0) distanceSuffix = " <b>·</b>" + m + "m";
@@ -604,12 +641,12 @@ public static class SubtitlePatch
             if (!resolvedEffects)
             {
                 resolvedEffects = true;
-                sharedEffects = SubtitleEffectRules.Build(null, body, aiTypeRaw, voiceKey, triggerText, netIdStr,
-                    cultist: kind == Settings.RoleKind.Cultist, sourceVoice: recent.Voice, sourceId: recent.Id);
+                using (SubtitlePerformance.Measure(PerfPart.EffectPlan))
+                    sharedEffects = SubtitleEffectRules.Build(null, body, aiTypeRaw, voiceKey, triggerText, netIdStr,
+                        cultist: kind == Settings.RoleKind.Cultist, sourceVoice: recent.Voice, sourceId: recent.Id);
             }
             return sharedEffects?.WithPrefix(prefix);
         }
-        bool botPlayback = Subtitle.DebugTools.DebugPhrasePanel.IsBotPlayback(speakerInstance, trigger, netIdStr);
         float dur = clipLength >= 0f ? Mathf.Max(0f, clipLength) + 0.5f : 0.8f;
         string WithOriginal(string full, string dialogue, string prefix, Settings.Channel channel)
         {
@@ -622,6 +659,15 @@ public static class SubtitlePatch
             }
             return BilingualSubtitles.Append(full, original, prefix);
         }
+        string description = null;
+        string SourceDescription()
+        {
+            if (!diagnosticsOn) return "";
+            if (description == null)
+                description = PhraseSubtitle.DescribeSource(sources.Best, voiceKey, triggerText, netIdStr, character);
+            return description;
+        }
+
         bool anyAccepted = false;
         if (subStatus == "PENDING")
         {
@@ -635,14 +681,14 @@ public static class SubtitlePatch
                     if (audioLength > 0f) voiceDuration = audioLength;
                 }
                 catch { /* The tagged clip duration still works when its audio asset is unavailable. */ }
-                var plan = EffectsFor(showRoleSub ? roleColoredSub : null, textSub);
+                var plan = EffectsFor(roleColoredSub, textSub);
                 bool accepted = manager != null && manager.isActiveAndEnabled &&
-                    manager.TryAddSubtitle(WithOriginal(fullSub, textSub, showRoleSub ? roleColoredSub : null,
+                    manager.TryAddSubtitle(WithOriginal(fullSub, textSub, roleColoredSub,
                         Settings.Channel.Subtitle), colorSub, dur, kind, plan, voiceDurationSec: voiceDuration);
                 if (botPlayback && accepted) botEffects = plan;
                 anyAccepted |= accepted;
                 subStatus = manager == null || !manager.isActiveAndEnabled ? "DROP: manager unavailable" :
-                    accepted ? "ACCEPTED | " + (diagnosticsOn ? PhraseSubtitle.DescribeResolution("Subtitle", voiceKey, triggerText, netIdStr, character) : "") : "DROP: subtitle capacity or panel";
+                    accepted ? "ACCEPTED | " + SourceDescription() : "DROP: subtitle capacity or panel";
                 if (accepted && isZombieNonTagilla) s_LastZombieSubtitleTime = Time.unscaledTime;
             }
             catch (Exception e)
@@ -655,14 +701,14 @@ public static class SubtitlePatch
         {
             try
             {
-                var plan = EffectsFor(showRoleDm ? roleColoredDm : null, textDm);
+                var plan = EffectsFor(roleColoredDm, textDm);
                 bool accepted = manager != null && manager.isActiveAndEnabled &&
-                    manager.TryAddDanmaku(WithOriginal(fullDm, textDm, showRoleDm ? roleColoredDm : null,
+                    manager.TryAddDanmaku(WithOriginal(fullDm, textDm, roleColoredDm,
                         Settings.Channel.Danmaku), colorDm, plan);
                 if (botPlayback && accepted && botEffects == null) botEffects = plan;
                 anyAccepted |= accepted;
                 dmStatus = manager == null || !manager.isActiveAndEnabled ? "DROP: manager unavailable" :
-                    accepted ? "QUEUED | " + (diagnosticsOn ? PhraseSubtitle.DescribeResolution("Danmaku", voiceKey, triggerText, netIdStr, character) : "") : "DROP: danmaku layer";
+                    accepted ? "QUEUED | " + SourceDescription() : "DROP: danmaku layer";
                 if (accepted && isZombieNonTagilla) s_LastZombieDanmakuTime = Time.unscaledTime;
             }
             catch (Exception e)
@@ -675,15 +721,15 @@ public static class SubtitlePatch
         {
             try
             {
-                var plan = EffectsFor(showRoleW3d ? roleColoredW3d : null, textW3d);
+                var plan = EffectsFor(roleColoredW3d, textW3d);
                 bool accepted = manager != null && manager.isActiveAndEnabled && speakerPlayer != null &&
-                    manager.TryAddWorld3D(speakerPlayer, WithOriginal(fullW3d, textW3d, showRoleW3d ? roleColoredW3d : null,
+                    manager.TryAddWorld3D(speakerPlayer, WithOriginal(fullW3d, textW3d, roleColoredW3d,
                         Settings.Channel.World3D), colorW3d, dur, dynamicLimitW3d, effects: plan);
                 if (botPlayback && accepted && botEffects == null) botEffects = plan;
                 anyAccepted |= accepted;
                 w3dStatus = manager == null || !manager.isActiveAndEnabled ? "DROP: manager unavailable" :
                     speakerPlayer == null ? "DROP: speaker unresolved" :
-                    accepted ? "ACCEPTED | " + (diagnosticsOn ? PhraseSubtitle.DescribeResolution("World3D", voiceKey, triggerText, netIdStr, character) : "") : "DROP: world anchor or capacity";
+                    accepted ? "ACCEPTED | " + SourceDescription() : "DROP: world anchor or capacity";
                 if (accepted && isZombieNonTagilla) s_LastZombieWorld3DTime = Time.unscaledTime;
             }
             catch (Exception e)
@@ -692,11 +738,19 @@ public static class SubtitlePatch
                 if (LogThrottle.Allow("dispatch.world3d", 10)) s_Log.LogWarning("[World3D] dispatch failed: " + e);
             }
         }
-        if (anyAccepted && !botPlayback) PhraseSubtitle.Remember(recent);
+        if (anyAccepted)
+        {
+            SubtitlePerformance.AcceptVoice();
+            if (!botPlayback) PhraseSubtitle.Remember(recent);
+        }
         if (botPlayback)
             Subtitle.DebugTools.DebugPhrasePanel.ObserveBotPlayback(speakerInstance, trigger, netIdStr, subStatus, dmStatus, w3dStatus, botEffects);
-        if (diagnosticsOn) Subtitle.DebugTools.DebugDiagnostics.RecordVoice(voiceKey, triggerText, netIdStr,
-            nameForShow, aiTypeRaw, distMeters, subStatus, dmStatus, w3dStatus);
+        if (diagnosticsOn)
+        {
+            using (SubtitlePerformance.Measure(PerfPart.VoiceHistory))
+                Subtitle.DebugTools.DebugDiagnostics.RecordVoice(voiceKey, triggerText, netIdStr,
+                    nameForShow, aiTypeRaw, distMeters, subStatus, dmStatus, w3dStatus);
+        }
         if (Settings.VoiceEventDebugLog != null && Settings.VoiceEventDebugLog.Value &&
             LogThrottle.Allow("voice.dispatch-summary", 0.5))
             s_Log.LogInfo("[SubtitleDispatch] voice=" + voiceKey + " trigger=" + triggerText + " netId=" + netIdStr +
@@ -1353,6 +1407,12 @@ public static class SubtitlePatch
     {
         static void Postfix(SpeakerClass __instance, EPhraseTrigger trigger, int index)
         {
+            using (SubtitlePerformance.Measure(PerfPart.Voice))
+                if (NeedsVoiceProcessing()) OnDirect(__instance, trigger, index);
+        }
+
+        private static void OnDirect(SpeakerClass __instance, EPhraseTrigger trigger, int index)
+        {
             try
             {
                 // PlayDirect uses the bank index. Translation and targeted effects use the clip's NetId.
@@ -1368,13 +1428,14 @@ public static class SubtitlePatch
                 var main = gw?.MainPlayer;
                 IPlayer mainPlayer = main as IPlayer;
                 if (main != null && UnityCompat.SameObject(main.Speaker, __instance)) return;
-                IPlayer speaker = SpeakerIndex.TryGetBySpeaker(__instance) ?? TryResolveByProfileMap(__instance) ??
+                IPlayer speaker;
+                using (SubtitlePerformance.Measure(PerfPart.Speaker))
+                    speaker = SpeakerIndex.TryGetBySpeaker(__instance) ?? TryResolveByProfileMap(__instance) ??
                     SpeakerResolver.TryResolveStrong(__instance) ?? SpeakerResolver.TryResolveFallback(__instance);
                 if (speaker?.IsYourPlayer == true) return;
 
                 // Subtitles and danmaku can use the replicated bank while the actor is still unindexed.
                 // The 3D channel needs the actor's transform and is gated in EmitPhrase.
-                string voiceKey = ResolveVoiceKey(speaker, __instance);
                 string netIdStr = clip.NetId.ToString();
                 // —— 去重（防护 PlayDirect 自身的重复调用；本地玩家已被提前 return）——
                 if (SuppressDuplicate(__instance, netIdStr, trigger))
@@ -1383,40 +1444,15 @@ public static class SubtitlePatch
                     Subtitle.DebugTools.DebugPhrasePanel.ObserveBotPlayback(__instance, trigger, netIdStr, duplicate, duplicate, duplicate);
                     if ((Settings.EnableDebugTools != null && Settings.EnableDebugTools.Value) ||
                         (Settings.VoiceEventDebugLog != null && Settings.VoiceEventDebugLog.Value))
-                        Subtitle.DebugTools.DebugDiagnostics.RecordVoice(voiceKey,
-                            trigger.ToString(), netIdStr, GetDisplayName(speaker), GetAITypeOrPlayer(speaker), null,
-                            duplicate, duplicate, duplicate);
+                    {
+                        using (SubtitlePerformance.Measure(PerfPart.VoiceHistory))
+                            Subtitle.DebugTools.DebugDiagnostics.RecordVoice(ResolveVoiceKey(speaker, __instance),
+                                trigger.ToString(), netIdStr, GetDisplayName(speaker), GetAITypeOrPlayer(speaker), null,
+                                duplicate, duplicate, duplicate);
+                    }
                     return;
                 }
-                string aiTypeRaw = GetAITypeOrPlayer(speaker);
-                var character = ResolveCharacter(speaker, aiTypeRaw);
-                // 4) 友军判定（每事件一次）
-                bool isFriendly = false;
-                try { isFriendly = speaker != null && speaker.IsFriendlyToMain(); } catch { }
-
-                // 5) 玩家元数据每事件只解析一次，后续全部复用
-                string nameForShow = GetDisplayName(speaker);
-
-                // 6) 控制台实时事件日志与 GUI 调试工具相互独立。
-                if (Settings.VoiceEventDebugLog != null && Settings.VoiceEventDebugLog.Value &&
-                    LogThrottle.Allow("voice.events", 0.2))
-                {
-                    try
-                    {
-                        s_Log.LogInfo(
-                            "[SubtitleNet] voiceKey=" + voiceKey +
-                            " trigger=" + trigger +
-                            " netId=" + netIdStr +
-                            " name=" + nameForShow +
-                            " friendly=" + (isFriendly ? "1" : "0"));
-                    }
-                    catch { }
-                }
-
-                // 8) 统一输出管线（PlayDirect 路径已提前去重，丧尸规则由本机统一应用）
-                EmitPhrase(__instance, speaker, voiceKey, netIdStr, trigger,
-                    false, isFriendly, aiTypeRaw, nameForShow, mainPlayer,
-                    clip, false, character);
+                EmitPhrase(__instance, speaker, netIdStr, trigger, false, mainPlayer, clip, false);
             }
             catch (Exception e)
             {

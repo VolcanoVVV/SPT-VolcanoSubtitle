@@ -8,6 +8,7 @@
     <!-- 使用 SDK 自带依赖，不需要从 NuGet 下载，也不加载游戏或 Unity。 -->
     <Reference Include="Newtonsoft.Json" HintPath="$(MSBuildSDKsPath)/../Newtonsoft.Json.dll" />
     <Compile Include="Regression.cs" />
+    <Compile Include="../Debug/SubtitlePerformance.cs" />
     <Compile Include="Stubs.cs" />
     <Compile Include="TextMeshStubs.cs" />
     <Compile Include="../Patch/SubtitleTextWarpPatch.cs" />

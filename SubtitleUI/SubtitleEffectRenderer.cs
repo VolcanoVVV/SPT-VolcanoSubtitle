@@ -28,7 +28,8 @@ namespace SubtitleSystem
         private float _nextWarpUpdate;
         private TextMeshProUGUI[] _dialogueBlur, _movingBlur;
         private int _frame = -1;
-        private TextMeshProUGUI[] _statusBlur;
+        private TextMeshProUGUI _statusBlur;
+        private float _statusRadius;
         private RectTransform _motionRoot;
         private SubtitleEffectPlan _plan;
         private TextMeshProUGUI _stable, _shake, _garble, _ghostLeft, _ghostRight;
@@ -76,6 +77,12 @@ namespace SubtitleSystem
         }
 
         internal void Update(float now, SubtitleStatusVisual status, bool enabled)
+        {
+            using (_preview ? default : SubtitlePerformance.Measure(PerfPart.Effects))
+                RenderEffects(now, status, enabled);
+        }
+
+        private void RenderEffects(float now, SubtitleStatusVisual status, bool enabled)
         {
             if (!_source) return;
 
@@ -131,13 +138,12 @@ namespace SubtitleSystem
             if (statusBlur)
             {
                 float radius = Mathf.Lerp(.75f, 3.8f, status.Blur) * textScale;
-                // A separable three-tap binomial kernel [1, 2, 1] on each axis.
-                for (int i = 0; i < _statusBlur.Length; i++)
+                if (Mathf.Abs(radius - _statusRadius) > .025f)
                 {
-                    float weight = i == 0 ? .25f : i <= 4 ? .125f : .0625f;
-                    _statusBlur[i].rectTransform.anchoredPosition = BlurOffsets[i] * radius;
-                    SetOpacity(_statusBlur[i], weight * status.Blur);
+                    _statusRadius = radius;
+                    SubtitleTextWarpPatch.Rebuild(_statusBlur);
                 }
+                SetOpacity(_statusBlur, status.Blur);
             }
 
             if (ghost)
@@ -209,10 +215,14 @@ namespace SubtitleSystem
                     ? SubtitleEffectText.Paint(source, _plan, 0, shake, garble, _seed, mergeVisibleLayers: true)
                     : source;
 
-            if (statusBlur && _statusBlur == null) _statusBlur = new TextMeshProUGUI[BlurOffsets.Length];
-            if (_statusBlur != null)
-                for (int i = 0; i < _statusBlur.Length; i++)
-                    SetLayer(ref _statusBlur[i], statusText, statusBlur, 0f);
+            bool createBlur = statusBlur && !_statusBlur;
+            SetLayer(ref _statusBlur, statusText, statusBlur, 0f);
+            if (createBlur)
+            {
+                // Attach AFTER the glyph/warp callback: distort the originals only once.
+                _statusBlur.vertexBufferAutoSizeReduction = false;
+                _statusBlur.OnPreRenderText += ExpandStatusBlur;
+            }
 
             SetLayer(ref _ghostLeft, statusText, ghost, 0f);
             SetLayer(ref _ghostRight, statusText, ghost, 0f);
@@ -224,6 +234,50 @@ namespace SubtitleSystem
             _visible = true;
             _motionRoot.gameObject.SetActive(true);
             SetOpacity(_source, 0f);
+        }
+
+        // Keep TMP's own material, masks and fallback-font submeshes. Duplicate quads
+        // in the upload buffer instead of laying out the same string nine times.
+        private void ExpandStatusBlur(TMP_TextInfo info)
+        {
+            using (_preview ? default : SubtitlePerformance.Measure(PerfPart.Effects))
+                ExpandSamples(info);
+        }
+
+        private void ExpandSamples(TMP_TextInfo info)
+        {
+            var meshes = info.meshInfo;
+            for (int m = 0; m < info.materialCount; m++)
+            {
+                var mesh = meshes[m];
+                int count = mesh.vertexCount;
+                if (count == 0 || count > 65532 / BlurOffsets.Length) continue;
+                int total = count * BlurOffsets.Length;
+                if (mesh.vertices.Length < total) mesh.ResizeMeshInfo((total + 3) / 4);
+                var positions = mesh.vertices;
+                var colors = mesh.colors32;
+                var uv = mesh.uvs0;
+                var sdf = mesh.uvs2;
+                // Write the center last so every tap uses the unattenuated alpha.
+                for (int tap = BlurOffsets.Length - 1; tap >= 0; tap--)
+                {
+                    var delta = (Vector3)(BlurOffsets[tap] * _statusRadius);
+                    int divisor = tap == 0 ? 4 : tap <= 4 ? 8 : 16;
+                    int first = tap * count;
+                    for (int i = 0; i < count; i++)
+                    {
+                        int j = first + i;
+                        positions[j] = positions[i] + delta;
+                        uv[j] = uv[i];
+                        sdf[j] = sdf[i];
+                        var color = colors[i];
+                        color.a = (byte)((color.a + divisor / 2) / divisor);
+                        colors[j] = color;
+                    }
+                }
+                mesh.vertexCount = total;
+                meshes[m] = mesh;
+            }
         }
 
         private void SetBlur(ref TextMeshProUGUI[] layers, bool active, string source,
@@ -263,7 +317,7 @@ namespace SubtitleSystem
                     _motionRoot = CreateLayerRect("SubtitleEffects", _source.transform);
                 var rt = CreateLayerRect("SubtitleEffectLayer", _motionRoot, typeof(TextMeshProUGUI));
                 layer = rt.GetComponent<TextMeshProUGUI>();
-                SubtitleTextWarpPatch.Attach(layer);
+                SubtitleTextWarpPatch.Attach(layer, _preview);
                 layer.raycastTarget = false;
                 if (_warpLayers == null) _warpLayers = new List<KeyValuePair<int, TextMeshProUGUI>>();
                 _warpLayers.Add(new KeyValuePair<int, TextMeshProUGUI>(layer.GetInstanceID(), layer));

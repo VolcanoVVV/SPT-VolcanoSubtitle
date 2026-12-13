@@ -97,6 +97,8 @@ namespace Subtitle.Utils
             }
         }
 
+        internal static void WarmSharedLines() => SharedLines();
+
         private static IEnumerable<JObject> SharedLines()
         {
             if (s_SharedLines == null)

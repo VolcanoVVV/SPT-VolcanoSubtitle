@@ -26,6 +26,10 @@ namespace Subtitle.Utils
                 : Math.Max(0f, range) * Clamp01(effectMultiplier, 1f);
         }
 
+        // Unknown distance cannot prove that a line is out of range.
+        internal static bool InRange(float? distance, float limit, float minimum = 0f) =>
+            !distance.HasValue || (distance.Value >= minimum && distance.Value <= limit);
+
         internal static float ResolveChannelLimit(float fixedLimit, float? dynamicLimit, bool ignoreDynamic)
         {
             return ignoreDynamic ? fixedLimit : dynamicLimit ?? fixedLimit;

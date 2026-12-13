@@ -21,6 +21,8 @@ namespace Subtitle.SettingsUI
         private RectTransform _primary, _secondary;
         private Text _saveLabel, _liveLabel, _brandLine;
         private Button _saveButton, _resetButton;
+        private RectTransform _applyCheck, _applyAlert, _applySweep;
+        private Color _applyRestColor;
         private string _activeSection;
 
         private static string SectionFor(string page)
@@ -287,6 +289,74 @@ namespace Subtitle.SettingsUI
             return btn;
         }
 
+        private void BindApplyFeedback()
+        {
+            var face = (RectTransform)_saveButton.transform;
+            _applyRestColor = _saveButton.image.color;
+            _applyCheck = (RectTransform)face.Find("Icon");
+            _applyAlert = DrawIcon(face, "alert", 21, 24, Color.white);
+            _applyAlert.gameObject.SetActive(false);
+            _applySweep = Panel(face, "ApplySweep", Vector2.zero, Vector2.right, Vector2.zero,
+                new Vector2(0, 4), Color.white);
+            _applySweep.gameObject.SetActive(false);
+            _saveButton.onClick.AddManagedListener(SaveSettings);
+        }
+
+        private void SaveSettings()
+        {
+            try { Settings.Config.Save(); }
+            catch (Exception ex)
+            {
+                Plugin.Log?.LogError(ex);
+                SetHint(I18n.Text("Apply.SaveError", "设置保存失败，请查看日志。"));
+                ShowApplyResult(false);
+                return;
+            }
+            SetHint(PlayerText("Saved"));
+            ShowApplyResult(true, saved: true);
+        }
+
+        // The header survives preset-driven row rebuilds. Its motion is replaced on
+        // repeat clicks and finishes when F9 closes, even if the library hides Apply.
+        internal static void ShowApplyResult(bool success, bool saved = false)
+        {
+            var window = s_instance;
+            if (window == null || !window.IsVisible || !window._saveButton) return;
+            window.PlayApplyResult(success, saved);
+        }
+
+        private void PlayApplyResult(bool success, bool saved)
+        {
+            var face = _saveButton.image;
+            var icon = success ? _applyCheck : _applyAlert;
+            var tint = success ? new Color(.18f, .52f, .31f, 1f) : new Color(.65f, .21f, .15f, 1f);
+            _saveLabel.text = !success ? I18n.Text("Apply.Failed", "失败") :
+                saved ? I18n.Text("Apply.Saved", "已保存") : I18n.Text("Apply.Done", "已应用");
+            _applyCheck.gameObject.SetActive(success);
+            _applyAlert.gameObject.SetActive(!success);
+            _applySweep.GetComponent<Image>().color = success ?
+                new Color(.70f, 1f, .76f, 1f) : new Color(1f, .72f, .50f, 1f);
+            _applySweep.gameObject.SetActive(true);
+
+            Animate(_saveButton.transform.parent, success ? 1.45f : 2.1f, t =>
+            {
+                // Animate the graphic only, keeping the button's hit area fixed.
+                float pop = Mathf.Clamp01(t / .075f);
+                float fade = Mathf.InverseLerp(.86f, 1f, t);
+                float scale = Mathf.Lerp(.55f, 1f, pop) + .36f * Mathf.Sin(Mathf.PI * pop);
+                icon.localScale = Vector3.one * scale;
+                face.color = Color.Lerp(tint, _applyRestColor, fade);
+                _applySweep.anchorMax = new Vector2(Mathf.Clamp01(t / .11f), 0);
+                _applySweep.offsetMax = new Vector2(0, 4f * (1f - fade));
+                if (t < 1f) return;
+                _applyCheck.localScale = _applyAlert.localScale = Vector3.one;
+                _applySweep.gameObject.SetActive(false);
+                _applyAlert.gameObject.SetActive(false);
+                _applyCheck.gameObject.SetActive(true);
+                _saveLabel.text = I18n.Text("BtnApply", "应用");
+            });
+        }
+
         private void RefreshShellLabels()
         {
             _brandLine.text = PlayerText("Tagline");
@@ -324,11 +394,7 @@ namespace Subtitle.SettingsUI
             _resetButton = ActionButton(top,"Reset",ResetAllText,-378,-232,out _resetAllLabel);
             _resetButton.onClick.AddManagedListener(() => ArmReset(true));
             _saveButton = ActionButton(top,"Apply","",-222,-123,out _saveLabel);
-            _saveButton.onClick.AddManagedListener(() =>
-            {
-                try { Settings.Config.Save(); SetHint(PlayerText("Saved")); }
-                catch (Exception ex) { Plugin.Log?.LogError(ex); SetHint(ex.Message); }
-            });
+            BindApplyFeedback();
             ActionButton(top,"Close",I18n.Text("Close","关闭"),-113,-16,out _closeLabel).onClick.AddManagedListener(Toggle);
             Panel(top,"Rule",Vector2.zero,Vector2.right,Vector2.zero,new Vector2(0,1),Rule);
 

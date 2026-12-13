@@ -288,6 +288,8 @@ namespace Subtitle.DebugTools
             return names.Count == 0 ? null : I18n.Format("Debug.Bot.Effects", "台词特效：{0}", string.Join(", ", names));
         }
 
+        internal static bool BotPlaybackPending => s_BotPlayback != null;
+
         internal static bool IsBotPlayback(SpeakerClass speaker, EPhraseTrigger trigger, string netId)
         {
             var result = s_BotPlayback;

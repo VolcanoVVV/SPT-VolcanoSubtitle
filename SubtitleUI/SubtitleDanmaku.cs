@@ -92,7 +92,7 @@ namespace SubtitleSystem
             ApplyDanmakuSettings();
 
             _danmakuInited = true;
-            DLog("[Danmaku] Layer inited. lanes=" + _laneCount);
+            if (Subtitle.Config.Settings.DanmakuDebugVerbose?.Value == true) DLog("[Danmaku] Layer inited. lanes=" + _laneCount);
         }
 
         private float _danmakuTopOffsetPercent = 0.10f;  // 顶部起点，默认 10% 屏高
@@ -149,7 +149,7 @@ namespace SubtitleSystem
                     Subtitle.Config.Settings.DanmakuTopOffsetPercent.Value);
                 _danmakuAreaMaxPercent = Mathf.Clamp01(
                     Subtitle.Config.Settings.DanmakuAreaMaxPercent.Value);
-                DLog("[Danmaku] ApplySettings lanes=" + _laneCount +
+                if (Subtitle.Config.Settings.DanmakuDebugVerbose?.Value == true) DLog("[Danmaku] ApplySettings lanes=" + _laneCount +
                     " speed=" + _speedPxPerSec +
                     " density=" + _densityMultiplier +
                     " opacity=" + _danmakuOpacity +
@@ -227,7 +227,8 @@ namespace SubtitleSystem
                     bool failed = false;
                     try
                     {
-                        spawned = TrySpawnDanmaku(item);
+                        using (SubtitlePerformance.Measure(PerfPart.Danmaku))
+                            spawned = TrySpawnDanmaku(item);
                     }
                     catch (Exception error)
                     {
@@ -259,12 +260,13 @@ namespace SubtitleSystem
             var effects = go.GetComponent<SubtitleRawText>()?.DanmakuEffects;
             while (x > endX)
             {
-                if (!_hudHidden && _combatVisibility.DanmakuOpacity > 0f) effects?.UpdateDialogue(Time.unscaledTime);
-                x -= speedPxPerSec * Time.unscaledDeltaTime;
-                rt.anchoredPosition = new Vector2(x, GetDanmakuLaneY(lane, parentHeight));
-                if (first)
+                using (SubtitlePerformance.Measure(PerfPart.Danmaku))
                 {
-                    DLog("[Danmaku] moving... x=" + x + " y=" + rt.anchoredPosition.y);
+                    if (!_hudHidden && _combatVisibility.DanmakuOpacity > 0f) effects?.UpdateDialogue(Time.unscaledTime);
+                    x -= speedPxPerSec * Time.unscaledDeltaTime;
+                    rt.anchoredPosition = new Vector2(x, GetDanmakuLaneY(lane, parentHeight));
+                    if (first && Subtitle.Config.Settings.DanmakuDebugVerbose?.Value == true)
+                        DLog("[Danmaku] moving... x=" + x + " y=" + rt.anchoredPosition.y);
                     first = false;
                 }
                 yield return null;
@@ -283,8 +285,8 @@ namespace SubtitleSystem
             if (laneCountEffective < 1) laneCountEffective = 1;
             if (laneCountEffective > _lanes.Length) laneCountEffective = _lanes.Length;
             // 从 0 开始顺序找——最大化复用低编号车道
-                        for (int i = 0; i < laneCountEffective; i++)
-                           {
+            for (int i = 0; i < laneCountEffective; i++)
+            {
                 float previousSpeed = _lanes[i].lastSpeed > 0f ? _lanes[i].lastSpeed : _speedPxPerSec;
                 float minInterval;
                 if (incomingSpeed > previousSpeed + 0.01f)
@@ -296,8 +298,8 @@ namespace SubtitleSystem
                 {
                     minInterval = (_lanes[i].lastTextWidth + _minGapPx) / Mathf.Max(1f, previousSpeed);
                 }
-                                if (now - _lanes[i].lastSpawnTime >= minInterval) return i;
-                            }
+                if (now - _lanes[i].lastSpawnTime >= minInterval) return i;
+            }
             return -1;
         }
 
@@ -312,12 +314,13 @@ namespace SubtitleSystem
             int lanes = _laneCount;
             if (_danmakuLaneHeight > 0f && Time.unscaledTime < _danmakuClearAt)
                 lanes = Mathf.Clamp(Mathf.FloorToInt(height * _danmakuAreaMaxPercent / _danmakuLaneHeight), 1, lanes);
-            if (PickLaneGreedy(lanes, speed, width) < 0) return false;
+            int lane = PickLaneGreedy(lanes, speed, width);
+            if (lane < 0) return false;
 
             var go = GetDanmakuItem();
             try
             {
-                return TrySpawnDanmaku(go, item.Text, item.Color, item.Effects, speed, width, height);
+                return TrySpawnDanmaku(go, item.Text, item.Color, item.Effects, speed, width, height, lane);
             }
             catch
             {
@@ -327,16 +330,19 @@ namespace SubtitleSystem
         }
 
         private bool TrySpawnDanmaku(GameObject go, string text, Color color, SubtitleEffectPlan effects,
-            float itemSpeed, float parentW, float parentH)
+            float itemSpeed, float parentW, float parentH, int lane)
         {
             var rt = (RectTransform)go.transform;
             var txt = go.GetComponent<TextMeshProUGUI>();
-            Subtitle.Config.Settings.ApplyDanmakuTextOverrides(txt);
-
-            // 内容 & 样式
             var raw = go.GetComponent<SubtitleRawText>() ?? go.AddComponent<SubtitleRawText>();
             raw.Value = text;
-            SubtitleChannelFonts.SetText(txt, text, Subtitle.Config.Settings.Channel.Danmaku);
+            // Resolve fonts once against the new line, never the previous pool occupant.
+            using (SubtitlePerformance.Measure(PerfPart.TextStyle))
+            {
+                Subtitle.Config.Settings.ApplyDanmakuTextOverrides(txt, text);
+                if (BilingualSubtitles.HasSecondary(txt.text))
+                    txt.text = SubtitleChannelFonts.AlignBilingual(txt, txt.text, float.PositiveInfinity);
+            }
             txt.richText = true;
             txt.enableWordWrapping = false;
             txt.overflowMode = TextOverflowModes.Overflow;
@@ -362,8 +368,9 @@ namespace SubtitleSystem
             int maxByArea = Mathf.Max(1, Mathf.FloorToInt(maxAreaH / laneH));
             int laneCountEffective = Mathf.Min(_laneCount, maxByArea);
 
-            int lane = PickLaneGreedy(laneCountEffective, itemSpeed, parentW);
-            if (lane < 0)
+            // This frame's first free lane is still the first free one after measuring.
+            // A taller row can only remove lanes from the end of the range.
+            if (lane >= laneCountEffective)
             {
                 // 车道暂不可用：把对象放回池里，告诉上层“稍后再来”
                 Recycle(go);

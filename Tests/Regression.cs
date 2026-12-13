@@ -241,6 +241,83 @@ internal static class Regression
         }
     }
 
+    private static void CheckPerformanceCapture()
+    {
+        Check(!SubtitlePerformance.Enabled && !SubtitlePerformance.HasData, "diagnostics are initially disabled");
+        using (SubtitlePerformance.Measure(PerfPart.Voice)) SubtitlePerformance.Cache(true);
+        SubtitlePerformance.Tick();
+        Check(SubtitlePerformance.Events == 0 && SubtitlePerformance.Hits == 0, "disabled scopes ignore events");
+        SubtitlePerformance.Start();
+        using (SubtitlePerformance.Measure(PerfPart.Voice))
+        using (SubtitlePerformance.Measure(PerfPart.Stack))
+        using (SubtitlePerformance.Measure(PerfPart.Stack))
+        using (SubtitlePerformance.Measure(PerfPart.PrepareGlyphs))
+        using (SubtitlePerformance.Measure(PerfPart.GlyphBatch))
+        {
+            SubtitlePerformance.AcceptVoice();
+            SubtitlePerformance.AcceptVoice();
+            System.Threading.Thread.SpinWait(10000);
+        }
+        SubtitlePerformance.Pool(false, true);
+        SubtitlePerformance.Pool(true, false);
+        SubtitlePerformance.Measurement(true);
+        SubtitlePerformance.Measurement(false);
+        SubtitlePerformance.BypassVoice();
+        SubtitlePerformance.NoteMenuGlyphs(8);
+        var counters = SubtitlePerformance.Report("test", "4.1");
+        Check((int)counters["menuGlyphsAddedDuringCapture"] == 8 &&
+            (int)counters["menuGlyphsAddedAtStart"] == SubtitlePerformance.MenuGlyphsAdded - 8,
+            "distinguish menu glyphs prepared before and during the recording");
+        Check((int)counters["pool"]["rowsReused"] == 1 && (int)counters["pool"]["bubblesCreated"] == 1 &&
+            (int)counters["measureHits"] == 1 && (int)counters["measureMisses"] == 1 &&
+            (int)counters["bypassedVoiceEvents"] == 1 && (int)counters["calls"]["Stack"] == 1,
+            "report records pool, measurement, voice bypass and nested span counters");
+        Check((int)counters["schema"] == 4 && (int)counters["calls"]["GlyphBatch"] == 1 &&
+            (int)counters["calls"]["PrepareGlyphs"] == 1 && (int)counters["calls"]["Hearing"] == 0 &&
+            (int)counters["calls"]["ResolveText"] == 0 && (int)counters["calls"]["VoiceHistory"] == 0 &&
+            (int)counters["calls"]["EffectPlan"] == 0, "schema 4 reports font and voice stages separately");
+        Check((int)counters["calls"]["AcceptedVoice"] == 1 &&
+            (double)counters["rolling"]["AcceptedVoice"]["max"] == (double)counters["rolling"]["Voice"]["max"],
+            "more than one channel accepting a line only counts one voice callback");
+        Check(SubtitlePerformance.AllocAvailable, "CLR allocation counter observes a known allocation");
+        SubtitlePerformance.Cache(true);
+        SubtitlePerformance.Cache(false);
+        SubtitlePerformance.Tick();
+        var total = SubtitlePerformance.Stats(PerfPart.Total);
+        var stack = SubtitlePerformance.Stats(PerfPart.Stack);
+        Check(total.Count == 1 && stack.Peak > 0 && stack.Peak <= total.Peak &&
+            total.Peak == SubtitlePerformance.Stats(PerfPart.Voice).Peak,
+            "nested channel timings never double-count the measured total");
+        var worker = new System.Threading.Thread(() =>
+        {
+            using (SubtitlePerformance.Measure(PerfPart.Voice)) SubtitlePerformance.Cache(false);
+        });
+        worker.Start();
+        worker.Join();
+        Check(SubtitlePerformance.Events == 1 && SubtitlePerformance.Misses == 1, "workers cannot pollute game-thread capture");
+        for (int i = 0; i < SubtitlePerformance.Window; i++) SubtitlePerformance.Tick();
+        SubtitlePerformance.Stop();
+        var report = JObject.Parse(SubtitlePerformance.Report("test", "4.1").ToString());
+        Check(((JArray)report["longestUpdateIntervalsMs"]).Count == 8 &&
+            (double)report["rolling"]["UpdateInterval"]["max"] > 0,
+            "long game update intervals are tracked separately from subtitle timing");
+        Check((int)report["rolling"]["Total"]["n"] == SubtitlePerformance.Window &&
+            (double)report["rolling"]["Total"]["max"] == 0 &&
+            (double)report["slowestFramesMs"][0]["Total"] == total.Peak &&
+            (int)report["tableHits"] == 1 && (int)report["rolling"]["Voice"]["n"] == 1,
+            "voice samples and slowest frames survive rolling frame expiration");
+        SubtitlePerformance.Tick();
+        Check(SubtitlePerformance.Frames == SubtitlePerformance.Window + 1, "stopping freezes data for export");
+        SubtitlePerformance.Start();
+        using (SubtitlePerformance.Measure(PerfPart.Voice)) { }
+        Check(SubtitlePerformance.Stats(PerfPart.AcceptedVoice).Count == 0, "filtered callback excluded from accepted sample");
+        SubtitlePerformance.Reset();
+        Check(SubtitlePerformance.Enabled && SubtitlePerformance.Events == 0, "reset keeps an active capture running");
+        SubtitlePerformance.Stop();
+        SubtitlePerformance.Reset();
+        Check(!SubtitlePerformance.HasData && !SubtitlePerformance.Enabled, "reset while stopped stays disabled");
+    }
+
     public static void Main(string[] args)
     {
         string root = args.Length == 0 ? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../")) : args[0];
@@ -254,6 +331,7 @@ internal static class Regression
         I18n.Reload("ch");
         try
         {
+            CheckPerformanceCapture();
             CheckSharedLineRules();
         CheckPreviewGeometry();
         CheckEffectMesh();
@@ -438,6 +516,36 @@ internal static class Regression
             PhraseFilterManager.Filter = null;
             Settings.StreamerModeEnabled.Value = false;
             Settings.BilingualSubtitleMode.Value = BilingualMode.Off;
+
+            // Only danmaku and 3D are bilingual. No lookup should touch disk after warming.
+            string ruProbe = Path.Combine(russianVoices, "Scav_4.jsonc");
+            string enProbe = Path.Combine(englishVoices, "Usec_8.jsonc");
+            File.WriteAllText(ruProbe, "{'Clear':{'0':'Первый'}}");
+            File.WriteAllText(enProbe, "{'Clear':{'0':'First'}}");
+            PhraseSubtitle.InvalidateCache();
+            PhraseSubtitle.WarmCurrentLocaleAsync().GetAwaiter().GetResult();
+            File.WriteAllText(ruProbe, "{'Clear':{'0':'Второй'}}");
+            File.WriteAllText(enProbe, "{'Clear':{'0':'Second'}}");
+            Check(BilingualSubtitles.VoiceOriginal("Scav_4", "Clear", "0", Settings.Channel.Danmaku) == "Первый" &&
+                BilingualSubtitles.VoiceOriginal("Usec_8", "Clear", "0", Settings.Channel.World3D) == "First" &&
+                BilingualSubtitles.VoiceOriginal("Usec_8", "Clear", "0") == null,
+                "secondary voices preload independently of the subtitle channel");
+            PhraseSubtitle.InvalidateCache();
+            Settings.BilingualWorld3DMode.Value = BilingualMode.Off;
+            PhraseSubtitle.WarmCurrentLocaleAsync(originalsOnly: true).GetAwaiter().GetResult();
+            File.WriteAllText(enProbe, "{'Clear':{'0':'Third'}}");
+            Settings.BilingualWorld3DMode.Value = BilingualMode.English;
+            PhraseSubtitle.WarmCurrentLocaleAsync(originalsOnly: true).GetAwaiter().GetResult();
+            File.WriteAllText(enProbe, "{'Clear':{'0':'Fourth'}}");
+            Check(BilingualSubtitles.VoiceOriginal("Scav_4", "Clear", "0", Settings.Channel.Danmaku) == "Второй" &&
+                BilingualSubtitles.VoiceOriginal("Usec_8", "Clear", "0", Settings.Channel.World3D) == "Third",
+                "reload drops stale originals and enabling a new language warms only the new tables");
+            Check(DynamicHearingRange.InRange(null, 0, 5) && DynamicHearingRange.InRange(5, 30, 5) &&
+                DynamicHearingRange.InRange(30, 30, 5) && !DynamicHearingRange.InRange(4, 30, 5) &&
+                !DynamicHearingRange.InRange(31, 30, 5), "early rejection preserves unknown distances and inclusive bounds");
+            Check(DynamicHearingRange.InRange(40, DynamicHearingRange.ResolveChannelLimit(30, 45, false)) &&
+                !DynamicHearingRange.InRange(40, DynamicHearingRange.ResolveChannelLimit(30, 45, true)),
+                "dynamic range can extend beyond a fixed channel limit");
 
             var previousCulture = CultureInfo.CurrentCulture;
             try
@@ -784,6 +892,13 @@ internal static class Regression
             File.WriteAllText(Path.Combine(voicesDir, "invalid.jsonc"), "{");
             PhraseSubtitle.InvalidateCache();
             PhraseSubtitle.WarmCurrentLocaleAsync().GetAwaiter().GetResult();
+            Check(PhraseSubtitle.FrequentGlyphs.Contains("b"), "background preload publishes ranked glyphs");
+            var ranked = PhraseSubtitle.RankGlyphs(new[] { PhraseSubtitle.ParseVoiceTable(
+                JObject.Parse("{'Event':{'1':'<b>你你 好😀</b>','2':'好啊','General':'qqqq'}}")) });
+            Check(ranked == "你好啊", "rank ties deterministically and skip markup, non-BMP, spaces and duplicate General");
+            var many = new string(Enumerable.Range(0x4e00, 500).Select(v => (char)v).ToArray());
+            Check(PhraseSubtitle.RankGlyphs(new[] { PhraseSubtitle.ParseVoiceTable(
+                JObject.Parse("{'Event':{'General':'" + many + "'}}")) }).Length == 320, "glyph ranking is bounded");
             int resolutions = PhraseFilterManager.VoiceResolutions;
             File.WriteAllText(Path.Combine(voicesDir, "warm.jsonc"), "{'OnFight':{'1':['after']}}");
             Check(PhraseSubtitle.GetEventSubtitles("WARM", "OnFight", "1", true, true, true) ==
@@ -795,6 +910,7 @@ internal static class Regression
             var oldWarmup = PhraseSubtitle.WarmCurrentLocaleAsync();
             PhraseSubtitle.InvalidateCache();
             oldWarmup.GetAwaiter().GetResult();
+            Check(PhraseSubtitle.FrequentGlyphs == null, "old locale worker cannot publish stale glyphs");
             Check(PhraseSubtitle.GetSubtitleForChannel("Subtitle", "warm", "OnFight", "1") == "after",
                 "cache reload discards preloaded voices");
 
@@ -806,7 +922,22 @@ internal static class Regression
             Check(eventLines.Subtitle == "后撤！" && eventLines.Subtitle == eventLines.Danmaku &&
                 eventLines.Subtitle == eventLines.World3D && UnityEngine.Random.Calls == 1, "one random General choice for all channels");
             PhraseFilterManager.Filter = (channel, voice) => channel == "Danmaku" ? (false, true) : (true, true);
-            var exactAndGeneral = PhraseSubtitle.GetEventSubtitles("missing", "OnFight", "1", true, true, true);
+            var exactAndGeneral = PhraseSubtitle.ResolveEvent("missing", "OnFight", "1", true, true, true, null,
+                out _, out var sources);
+            int additionalLookups = 0;
+            PhraseFilterManager.Filter = (channel, voice) =>
+            {
+                additionalLookups++;
+                return channel == "Danmaku" ? (false, true) : (true, true);
+            };
+            Check(PhraseSubtitle.DescribeSource(sources.Best, "missing", "OnFight", "1", null)
+                    == "VOICE: missing.jsonc / OnFight / #1" &&
+                PhraseSubtitle.DescribeRejectedSource(sources.Danmaku) == "FILTER: shared dialogue source" &&
+                additionalLookups == 0 && UnityEngine.Random.Calls == 1,
+                "diagnostics reuse the chosen source without rule lookup or another random draw");
+            Check(PhraseSubtitle.DescribeRejectedSource(PhraseSubtitle.LineSource.Filtered) == "FILTER: PhraseFilter" &&
+                PhraseSubtitle.DescribeRejectedSource(PhraseSubtitle.LineSource.DefaultFiltered) == "FILTER: Default_Voice disabled",
+                "filter reasons survive source reuse");
             Check(exactAndGeneral.Subtitle == "原文" && exactAndGeneral.World3D == "原文" && exactAndGeneral.Danmaku == null,
                 "a channel cannot substitute a different source for the same voice event");
             var onlyGeneral = PhraseSubtitle.GetEventSubtitles("missing", "OnFight", "1", false, true, false);
@@ -978,6 +1109,14 @@ internal static class Regression
                 PhraseSubtitle.GetSubtitleForChannel("Subtitle", "missing", "OnFight", "42") == "新增台词" &&
                 PhraseSubtitle.GetSubtitleForChannel("Subtitle", "missing", "OnFight", "43") == "自定义通用",
                 "Chinese exact and general overrides survive reloading");
+            PhraseSubtitle.InvalidateCache();
+            PhraseSubtitle.WarmCustomDialogue("ch");
+            SubtitleEffectRules.WarmSharedLines();
+            PhraseSubtitle.ResolveEvent("missing", "OnFight", "42", true, true, true, null,
+                out var warmed, out var editedSources);
+            Check(warmed.Text == "新增台词" &&
+                PhraseSubtitle.DescribeSource(editedSources.Best, "missing", "OnFight", "42", null).StartsWith("CUSTOM: ch"),
+                "preloaded local edits retain priority and their diagnostic source");
             var randomEntry = PhraseSubtitle.GetEditorText("ch", "missing", "OnFight", "General");
             Check(randomEntry.Original.Count == 3 && randomEntry.Edited == "自定义通用",
                 "an override preserves all three numbered original choices");

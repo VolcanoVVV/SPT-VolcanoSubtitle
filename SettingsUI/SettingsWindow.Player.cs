@@ -246,6 +246,7 @@ namespace Subtitle.SettingsUI
 
         private void BuildPlayerPage(Category page)
         {
+            if (page.Section == Settings.DebugSection) BuildPerformancePanel();
             if (page.Section == "EffectDemo")
             {
                 _resetCatLabel.transform.parent.gameObject.SetActive(false);

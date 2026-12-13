@@ -118,7 +118,7 @@ namespace SubtitleSystem
             }
         }
 
-        private bool TryLoad()
+        internal bool TryLoad()
         {
             if (_entries != null) return true;
             if (_loadFailed) return false;

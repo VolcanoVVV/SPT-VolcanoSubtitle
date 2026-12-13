@@ -2,6 +2,39 @@
 
 [简体中文](DIAGNOSTICS.md) · **English**
 
+## Performance diagnostics
+
+Enable **Developer mode** in **F9 → System → Interface & controls**. Go to **Testing / Debug → Performance diagnostics**, select **Start capture**, then close F9 and reproduce the problem. Return to the panel, stop recording and select **Export JSON**. Reports are saved under `BepInEx/plugins/subtitle/user/diagnostics/`. No other debug switch or logging option is required. Capture starts off on every launch. Disabling developer mode stops it. Starting a new capture clears the previous in-memory results and keeps exported files.
+
+- The table shows the mean, 95th percentile and peak in milliseconds over the last 600 frames. Voice processing uses the most recent 600 events.
+- The measured total covers instrumented main-thread code. Voice, channel and effect timings overlap. Avoid adding them together. The game update interval also includes waits and other mods. GPU work and deferred Unity rendering or layout outside the probes are excluded from the subtitle total.
+- The JSON keeps the eight highest subtitle totals and the eight longest game update intervals for the session. Match frame numbers to compare event counts, table misses, allocations and channel timings. Settings reflect the moment of export. Export before changing settings for a comparison.
+- Cache hits cover table lookups. Missing files can cause misses without an actual read. Allocation figures cover managed allocations on the sampled thread, not resident memory. A dash indicates missing or unsupported data.
+- Export is local and manual. Reports omit dialogue, player names and save data. When reporting a stutter, attach the JSON and mention whether anyone was speaking and whether tinnitus effects or a free camera were active.
+
+### Investigating spikes when a line appears
+
+Schema 4 adds detail to the JSON report. Compare measurements for the same frame number. Nested timings overlap.
+
+| Field | Meaning |
+| --- | --- |
+| `AcceptedVoice` | Full callback time for the last 600 events accepted by at least one channel. Each callback counts once. Queued scrolling captions count as accepted. These events are included in `Voice` |
+| `MenuDialogue` | Reading role mappings, existing filters, local edits and shared dialogue across menu frames. Excludes reads before capture |
+| `MenuGlyphs` | Font preparation outside raids and the hideout, including batch atlas updates |
+| `menuGlyphsAddedAtStart`, `menuGlyphsAddedDuringCapture` | Glyphs added by menu preparation since launch before capture and during capture, respectively. Counts new entries across fonts |
+| `Speaker` | Speaker, voice, role and name lookup |
+| `RowAcquire`, `BubbleAcquire` | Fetching or creating a row or bubble during playback |
+| `TextStyle`, `Layout`, `MeasureText` | Styling, layout and size queries. Layout includes size queries |
+| `PrepareGlyphs`, `GlyphBatch` | Missing glyph checks including time spent in batch atlas updates. Single or unresolved glyphs may still load during measurement or rendering |
+| `Hearing`, `ResolveText` | Dynamic hearing calculation and dialogue selection |
+| `EffectPlan`, `VoiceHistory` | Matching dialogue effects and recording debug events |
+| `Warmup` | Preparing rows, bubbles and distance digits on separate idle frames without measuring sample dialogue |
+| `pool`, `calls` | Session object creation, reuse and timing counts. Warmup before capture is excluded |
+| `measureHits`, `measureMisses` | Eligible text measurement cache hits and misses |
+| `bypassedVoiceEvents` | Voice callbacks skipped while all channels were off |
+
+With all channels off, automatic speaker resolution and background event recording stop unless the live voice log, event inspector or Bot audition needs the event. Performance recording can run independently. If the runtime counter misses a known allocation, `allocatedBytes` is `null` and the UI shows a dash.
+
 ## Event report
 
 Enable developer tools or the live voice-event log to retain the latest 200 voice events in memory. Open the diagnostics panel from F9 to view or copy the report. The panel is available with detailed console logging turned off.

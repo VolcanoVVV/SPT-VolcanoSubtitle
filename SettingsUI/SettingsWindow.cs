@@ -151,6 +151,7 @@ namespace Subtitle.SettingsUI
             }
             UpdateMotions();
             _tickLibrary?.Invoke();
+            _tickPerformance?.Invoke();
             if (SettingVisibilityChanged && Time.unscaledTime >= _categoryRebuildAt)
                 RebuildCategoryNavigation();
             else if (_searchAt >= 0 && Time.unscaledTime >= _searchAt) SearchSettings();
@@ -296,6 +297,7 @@ namespace Subtitle.SettingsUI
 
         private void RebuildCenter(Category cat)
         {
+            _tickPerformance = null;
             HideFloatingHintInstance(); // 防御：行被销毁后 PointerExit 不会再触发，先收起浮动说明框
             UiWidgets.ClearChildren(_centerContent);
             if (cat == null || cat.Entries == null) return;

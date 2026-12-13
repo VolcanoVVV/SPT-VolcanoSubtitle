@@ -79,8 +79,18 @@ namespace Subtitle.Utils
 
         internal static string VoiceOverride(string key) => Language(Load(), "Voices", key);
         internal static string DefaultLanguage => ReadLanguage(Load()["Default"]) ?? "en";
-        internal static string ForVoice(string key) => IsVoice(key)
-            ? VoiceOverride(key) ?? (AdditionalRussianVoices.Contains(key) ? "ru" : DefaultLanguage) : Unknown;
+        internal static string ForVoice(string key) => ForVoice(Load(), key);
+        private static string ForVoice(JObject table, string key) => IsVoice(key)
+            ? Language(table, "Voices", key) ?? (AdditionalRussianVoices.Contains(key) ? "ru" : ReadLanguage(table["Default"]) ?? "en")
+            : Unknown;
+
+        // SaveVoice replaces the whole table. Workers read only the captured version.
+        internal static Func<string, string> CaptureResolver()
+        {
+            var table = Load();
+            return key => ForVoice(table, key);
+        }
+
         internal static string ForTrader(string id) => string.IsNullOrWhiteSpace(id) ||
             id == "6864e812f9fe664cb8b8e152" ? Unknown
             : Language(Load(), "Traders", id) ?? Language(Defaults, "Traders", id) ?? DefaultLanguage;

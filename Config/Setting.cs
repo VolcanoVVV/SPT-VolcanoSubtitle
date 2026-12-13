@@ -595,6 +595,11 @@ namespace Subtitle.Config
             BilingualWorld3DMode = Reg(World3DGeneralSection, "3D气泡 双语字幕", BilingualMode.Off,
                 new ConfigDescription("有精确原文时，在气泡台词下方显示较小的英文或俄文原声。", null,
                     new ConfigurationManagerAttributes()), "BilingualWorld3DMode");
+            void WarmOriginals(object sender, EventArgs args) =>
+                _ = SubtitleSystem.PhraseSubtitle.WarmCurrentLocaleAsync(originalsOnly: true);
+            BilingualSubtitleMode.SettingChanged += WarmOriginals;
+            BilingualDanmakuMode.SettingChanged += WarmOriginals;
+            BilingualWorld3DMode.SettingChanged += WarmOriginals;
 
             CombatSubtitleEnabled = Reg(SubtitleGeneralSection, "瞄准与连射简化", true,
                 new ConfigDescription("本地玩家开镜或持续开火时，按各频道设置隐藏字幕或降低不透明度。", null,

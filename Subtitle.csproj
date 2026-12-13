@@ -237,6 +237,8 @@
     <Compile Include="Debug\DebugPhrasePanel.cs" />
     <Compile Include="Debug\DebugPhrasePanel.BotPlayback.cs" />
     <Compile Include="Debug\DebugPhrasePanel.Viewing.cs" />
+    <Compile Include="Debug\SubtitlePerformance.cs" />
+    <Compile Include="SettingsUI\SettingsWindow.Performance.cs" />
     <Compile Include="Debug\DebugDiagnostics.cs" />
     <Compile Include="Patch\BattleUIScreenShowPatch.cs" />
     <Compile Include="Patch\GameWorldPatches.cs" />
@@ -276,6 +278,8 @@
     <Compile Include="SubtitleUI\SubtitleEffectRenderer.cs" />
     <Compile Include="SubtitleUI\CustomEffectPlayback.cs" />
     <Compile Include="SubtitleUI\SubtitleGlyphCentering.cs" />
+    <Compile Include="SubtitleUI\SubtitleMetrics.cs" />
+    <Compile Include="SubtitleUI\SubtitleFontWarmup.cs" />
     <Compile Include="Utils\I18n.cs" />
     <Compile Include="Utils\LogThrottle.cs" />
     <Compile Include="Utils\DiagnosticText.cs" />

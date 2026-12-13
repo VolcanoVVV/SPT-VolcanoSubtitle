@@ -57,6 +57,14 @@ namespace Subtitle.Config
             get { return s_channels; }
         }
 
+        // Speculative reads must not create defaults or migrate a legacy file.
+        internal static void WarmExisting()
+        {
+            if (s_loaded || !File.Exists(GetPresetPath(DefaultPresetName))) return;
+            s_loaded = true; // GetOrCreateCurrent also checks EnsureLoaded.
+            if (!TryLoadPreset(DefaultPresetName)) s_loaded = false;
+        }
+
         internal static void EnsureLoaded()
         {
             if (s_loaded) return;

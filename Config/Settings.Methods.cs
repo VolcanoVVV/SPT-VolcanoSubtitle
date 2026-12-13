@@ -838,7 +838,7 @@ namespace Subtitle.Config
             }
         }
 
-        private static string GetChannelWesternFont(Channel channel)
+        internal static string GetChannelWesternFont(Channel channel)
         {
             switch (channel)
             {
@@ -1321,13 +1321,15 @@ namespace Subtitle.Config
             return b;
         }
 
-        public static void ApplySubtitleTextOverrides(TextMeshProUGUI text)
+        public static void ApplySubtitleTextOverrides(TextMeshProUGUI text) => ApplySubtitleTextOverrides(text, null);
+
+        internal static void ApplySubtitleTextOverrides(TextMeshProUGUI text, string content)
         {
             var align = SubtitleLayoutOverrideAlign != null && SubtitleLayoutOverrideAlign.Value != TextAnchorOption.None
                 ? SubtitleLayoutOverrideAlign : SubtitleAlignment;
             ApplyChannelTextStyle(text, Channel.Subtitle, align, SubtitleWrap,
                 SubtitleOutlineEnabled, SubtitleOutlineColor, SubtitleOutlineDistX, SubtitleOutlineDistY, 1.5f,
-                SubtitleShadowEnabled, SubtitleShadowColor, SubtitleShadowDistX, SubtitleShadowDistY);
+                SubtitleShadowEnabled, SubtitleShadowColor, SubtitleShadowDistX, SubtitleShadowDistY, content: content);
         }
 
 #if GAME_4_1 && !GAME_IL2CPP
@@ -1435,7 +1437,7 @@ namespace Subtitle.Config
         // SubRole_LabAnnouncer / SubText_LabAnnouncer / DmRole_LabAnnouncer / DmText_LabAnnouncer
 
         // ===================== 角色映射/本地资源 =====================
-        private static void EnsureUserRoleMapLoaded()
+        internal static void EnsureUserRoleMapLoaded()
         {
             if (s_RoleTypeLoaded) return;
             s_RoleTypeLoaded = true;
@@ -1621,11 +1623,13 @@ namespace Subtitle.Config
             return BuildFontSpec(DanmakuFontBundleName, DanmakuFontFamilyCsv, DanmakuFontSize, 24, DanmakuFontBold, DanmakuFontItalic);
         }
 
-        public static void ApplyDanmakuTextOverrides(TextMeshProUGUI text)
+        public static void ApplyDanmakuTextOverrides(TextMeshProUGUI text) => ApplyDanmakuTextOverrides(text, null);
+
+        internal static void ApplyDanmakuTextOverrides(TextMeshProUGUI text, string content)
         {
             ApplyChannelTextStyle(text, Channel.Danmaku, null, null,
                 DanmakuOutlineEnabled, DanmakuOutlineColor, DanmakuOutlineDistX, DanmakuOutlineDistY, 1.2f,
-                DanmakuShadowEnabled, DanmakuShadowColor, DanmakuShadowDistX, DanmakuShadowDistY);
+                DanmakuShadowEnabled, DanmakuShadowColor, DanmakuShadowDistX, DanmakuShadowDistY, content: content);
             text.alignment = TextAlignmentOptions.Left;
         }
 
@@ -1675,11 +1679,13 @@ namespace Subtitle.Config
             ApplyShadowOverride(text, World3DShadowEnabled, World3DShadowColor, World3DShadowDistX, World3DShadowDistY, World3DShadowUseGraphicAlpha);
         }
 
-        public static bool ApplyWorld3DTMPOverrides(TextMeshProUGUI text)
+        public static bool ApplyWorld3DTMPOverrides(TextMeshProUGUI text) => ApplyWorld3DTMPOverrides(text, null);
+
+        internal static bool ApplyWorld3DTMPOverrides(TextMeshProUGUI text, string content)
         {
             return ApplyChannelTextStyle(text, Channel.World3D, World3DAlignment, World3DWrap,
                 World3DOutlineEnabled, World3DOutlineColor, World3DOutlineDistX, World3DOutlineDistY, 1.5f,
-                World3DShadowEnabled, World3DShadowColor, World3DShadowDistX, World3DShadowDistY);
+                World3DShadowEnabled, World3DShadowColor, World3DShadowDistX, World3DShadowDistY, content: content);
         }
 
         private static bool ApplyChannelTextStyle(TextMeshProUGUI text, Channel channel,

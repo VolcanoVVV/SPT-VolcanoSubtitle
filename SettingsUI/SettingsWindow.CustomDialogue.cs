@@ -747,6 +747,7 @@ namespace Subtitle.SettingsUI
                 string nextLanguage = originalLanguages[(choice + 1) % originalLanguages.Count];
                 if (VoiceLanguages.SaveVoice(voice, nextLanguage))
                 {
+                    _ = SubtitleSystem.PhraseSubtitle.WarmCurrentLocaleAsync(originalsOnly: true);
                     RefreshVoiceLanguage();
                     Settings.TryRefreshSubtitleStyleRuntime();
                 }

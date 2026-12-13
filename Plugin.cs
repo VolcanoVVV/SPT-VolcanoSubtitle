@@ -35,7 +35,7 @@ namespace Subtitle
 #endif
     {
         public const string PluginGuid = "com.volcano.subtitle";
-        internal const string PluginVersion = "2.4.1";
+        internal const string PluginVersion = "2.4.2";
         public static Plugin Instance { get; private set; }
 #if GAME_IL2CPP
         public new static ManualLogSource Log => ((BasePlugin)Instance)?.Log;
@@ -47,6 +47,10 @@ namespace Subtitle
         public SubtitleManager SubtitleComponent { get; private set; }
         private GameObject _debugUiGo;
         private readonly SubtitleCanvas _subtitleCanvas = new SubtitleCanvas();
+        private readonly SubtitleFontWarmup _fontWarmup = new SubtitleFontWarmup();
+        private int _nextMenuWarmup = 180;
+        private string _dialogueLanguage;
+        private int _dialogueStep;
         private EftBattleUIScreen _battleScreen;
         private bool _battleScreenHidden;
         private GameWorld _subtitleWorld;
@@ -70,8 +74,8 @@ namespace Subtitle
             CustomUiFontsCompatibility.Install(harmony, Logger);
 #endif
             Settings.Init(Config);
-            _ = PhraseSubtitle.WarmCurrentLocaleAsync();
             VoiceLanguages.Initialize();
+            _ = PhraseSubtitle.WarmCurrentLocaleAsync();
 #if GAME_4_1 || GAME_IL2CPP
             MerchantOriginals.WarmUp();
 #endif
@@ -245,9 +249,54 @@ namespace Subtitle
         }
 #endif
 
+        // Resolve one lazy metadata cache per menu slice, before the first voice.
+        // Do not simulate a voice, touch the listener, or roll any random dialogue.
+        private bool PrepareDialogueStep()
+        {
+            if (Settings.EnableSubtitle?.Value != true && Settings.EnableDanmaku?.Value != true &&
+                Settings.EnableWorld3D?.Value != true) return false;
+            string language = BilingualSubtitles.PrimaryLanguage;
+            if (_dialogueLanguage != language)
+            {
+                _dialogueLanguage = language;
+                _dialogueStep = 0;
+            }
+            if (_dialogueStep >= 4 || PhraseSubtitle.FrequentGlyphs == null) return false;
+            using (SubtitlePerformance.Measure(PerfPart.MenuDialogue))
+            {
+                try
+                {
+                    switch (_dialogueStep++)
+                    {
+                        case 0: Settings.EnsureUserRoleMapLoaded(); break;
+                        case 1: PhraseFilterManager.WarmExisting(); break;
+                        case 2: PhraseSubtitle.WarmCustomDialogue(language); break;
+                        case 3: SubtitleEffectRules.WarmSharedLines(); break;
+                    }
+                }
+                catch (Exception error)
+                {
+                    Log?.LogWarning("Dialogue cache warmup skipped: " + error.Message);
+                }
+            }
+            return true;
+        }
+
         void Update()
         {
-            UpdateBattleObserver();
+            if (SubtitlePerformance.Enabled)
+            {
+                if (Settings.ShowDeveloperOptions?.Value != true) SubtitlePerformance.Stop();
+                else SubtitlePerformance.Tick();
+            }
+            using (SubtitlePerformance.Measure(PerfPart.Observer))
+                UpdateBattleObserver();
+            if (_battleScreen == null && Time.frameCount >= _nextMenuWarmup)
+            {
+                bool canWarm = Singleton<GameWorld>.Instance == null && Time.unscaledDeltaTime <= .04f;
+                bool working = canWarm && (PrepareDialogueStep() || _fontWarmup.Step(PhraseSubtitle.FrequentGlyphs));
+                _nextMenuWarmup = Time.frameCount + (working ? 3 : 60);
+            }
             // 设置界面热键：轮询放在这里（与调试面板同一条已验证可靠的路径）；SettingsWindow 自身不再轮询，避免双触发
             if (Subtitle.Config.Settings.SettingsWindowHotkey != null &&
                 Subtitle.Config.Settings.SettingsWindowHotkey.Value.IsDown())

@@ -52,7 +52,7 @@ namespace Subtitle.Utils
             if (!ShouldShow(mode, PrimaryLanguage, language)) return null;
             PhraseFilterManager.GetAllowFlags(channel.ToString(), voice, trigger, netId, out bool exact, out _);
             if (!exact) return null;
-            var text = PhraseSubtitle.GetEditorText(language, voice, trigger, netId);
+            var text = PhraseSubtitle.GetEditorText(language, voice, trigger, netId, playback: true);
             string line = text.Edited ?? (text.Original != null && text.Original.Count > 0 ? text.Original[0] : null);
             return FilterOriginal(line, language);
         }

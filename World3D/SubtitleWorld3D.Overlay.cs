@@ -139,7 +139,10 @@ namespace SubtitleSystem
             float gap = Mathf.Clamp(unitsPerMeter * _w3dSnap.StackOffsetY, 4f, 18f);
             for (int i = 0; i < group.Bubbles.Count; i++)
             {
-                float height = group.Bubbles[i].PlaceOnOverlay(projection.SnapToPixel(point), scale);
+                // Keep stack spacing for fading lines, but only animate projected, unoccluded text.
+                var bubble = group.Bubbles[i];
+                if (bubble.HasVisibleAlpha) bubble.UpdateEffects(now);
+                float height = bubble.PlaceOnOverlay(projection.SnapToPixel(point), scale);
                 point.y += height + gap;
             }
         }
