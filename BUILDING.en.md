@@ -28,7 +28,9 @@ The experimental project targets SPT 5.0 BE, EFT `1.3.5.1-48982-6fb17acb`, Unity
 dotnet build IL2CPP/Subtitle.IL2CPP.csproj -c Release
 ```
 
-Pass `"-p:SptGamePath=D:\Games\SPT 5.0"` to use another install. The project needs SPTushonka Reflection and managed Newtonsoft.Json 13.x. The build defaults to `BepInEx/plugins/Newtonsoft.Json.dll`, and `ManagedJsonPath` can specify another compatible DLL. The loader also needs a compatible managed assembly at runtime. The same filename under `BepInEx/interop` refers to the game interop assembly.
+Pass `"-p:SptGamePath=D:\Games\SPT 5.0"` to use another install. The project requires SPTushonka Reflection. NuGet restores Newtonsoft.Json 13.0.3 on first build. The default is the managed netstandard2.0 assembly. Use `ManagedJsonPath` to select another compatible signed 13.x assembly. The build rejects the game interop DLL under `BepInEx/interop`.
+
+The 5.0 BE `Package` target copies the selected library to `BepInEx/plugins/Newtonsoft.Json.dll` and the license to `BepInEx/plugins/subtitle/Newtonsoft.Json.LICENSE.txt`. Zip the entire `BepInEx` tree so both files are included.
 
 Merge the generated package's `BepInEx` into the matching test game, preserving personal resources and settings. See the [2.2.1 release notes](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/tag/2.2.1) for the tested scope.
 

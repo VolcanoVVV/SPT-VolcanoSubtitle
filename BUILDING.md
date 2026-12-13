@@ -28,7 +28,9 @@ dotnet build Subtitle.csproj -c Debug-4.1
 dotnet build IL2CPP/Subtitle.IL2CPP.csproj -c Release
 ```
 
-本机目录不同时传入 `"-p:SptGamePath=D:\Games\SPT 5.0"`。工程还引用 SPTushonka Reflection 与托管版 Newtonsoft.Json 13.x。构建默认从 `BepInEx/plugins/Newtonsoft.Json.dll` 取托管库，也可指定 `ManagedJsonPath`。运行时加载器也需要找到同类托管库。`BepInEx/interop` 中的同名 DLL 提供 IL2CPP 游戏类型。
+本机目录不同时传入 `"-p:SptGamePath=D:\Games\SPT 5.0"`。工程还引用 SPTushonka Reflection。首次构建会通过 NuGet 还原 Newtonsoft.Json 13.0.3，默认使用 netstandard2.0 托管版。可通过 `ManagedJsonPath` 指定兼容的已签名 13.x 程序集。构建会拒绝游戏 `BepInEx/interop` 下的同名互操作 DLL。
+
+5.0 BE 的 `Package` 目标将编译使用的库复制到 `BepInEx/plugins/Newtonsoft.Json.dll`，并将其许可证放入 `BepInEx/plugins/subtitle/Newtonsoft.Json.LICENSE.txt`。发布时压缩整个 `BepInEx` 目录，确保这两个文件都在 ZIP 内。
 
 5.0 BE 打包后将包内 `BepInEx` 合并到测试游戏目录，保留已有语言资源、预设及过滤规则。2.2.1 实测范围见 [发布说明](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/tag/2.2.1)。
 

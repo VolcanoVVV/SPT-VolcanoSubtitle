@@ -12,7 +12,7 @@ Version **2.4.2** starts in English on a fresh installation. Change the language
 
 ## Install and start
 
-1. Close the game and download the package for your SPT build. Versions 3.11, 4.0, and 4.1 have separate Mono packages. The experimental 5.0 BE IL2CPP package requires a loadable managed Newtonsoft.Json 13.x assembly. [Downloads and tested versions](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases)
+1. Close the game and download the package for your SPT build. Versions 3.11, 4.0, and 4.1 have separate Mono packages. The experimental 5.0 BE IL2CPP package includes the managed library at `BepInEx/plugins/Newtonsoft.Json.dll`. You can keep an existing compatible 13.x copy. [Downloads and tested versions](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases)
 2. Merge the package's `BepInEx` folder into the game root. Check for `BepInEx/plugins/subtitle/Subtitle.dll`. Before updating, back up edited lines, presets, filters, `BepInEx/config/com.volcano.subtitle.cfg`, and `BepInEx/plugins/subtitle/user/`.
 3. Start the game and press **F9** and use **Language** at the bottom right. A fresh configuration uses the Tarkov Tactical preset with subtitles, 3D bubbles, and dynamic hearing enabled. You can turn on scrolling comments separately.
 

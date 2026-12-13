@@ -5,7 +5,7 @@
     <DefineConstants>$(DefineConstants);GAME_4_1;GAME_IL2CPP</DefineConstants>
     <SptGamePath Condition="'$(SptGamePath)' == ''">V:\EFToffline\EFToffline - 5.0debug</SptGamePath>
     <BepInExPath>$(SptGamePath)\BepInEx</BepInExPath>
-    <ManagedJsonPath Condition="'$(ManagedJsonPath)' == ''">$(BepInExPath)\plugins\Newtonsoft.Json.dll</ManagedJsonPath>
+    <ManagedJsonPath Condition="'$(ManagedJsonPath)' == ''">$(PkgNewtonsoft_Json)\lib\netstandard2.0\Newtonsoft.Json.dll</ManagedJsonPath>
     <PackageRoot Condition="'$(PackageRoot)' == '' And '$(PackagePath)' == ''">$(MSBuildProjectDirectory)\..\ReleasePackages\$(Configuration)-5.0-IL2CPP</PackageRoot>
     <PackagePath Condition="'$(PackagePath)' == ''">$(PackageRoot)\BepInEx\plugins\subtitle</PackagePath>
   </PropertyGroup>
@@ -14,6 +14,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Use the same signed managed assembly for compilation and packaging. -->
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" GeneratePathProperty="true" PrivateAssets="all" ExcludeAssets="all" />
     <EmbeddedResource Include="..\Icon\Rendered\*.png">
       <LogicalName>Volcano.Subtitle.Icon.%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
@@ -39,11 +41,18 @@
 
   <Target Name="CheckSptReferences" BeforeTargets="ResolveAssemblyReferences">
     <Error Condition="!Exists('$(BepInExPath)\interop\Assembly-CSharp.dll') Or !Exists('$(BepInExPath)\core\BepInEx.Unity.IL2CPP.dll')" Text="Set SptGamePath to a SPT 5.0 BE installation with generated BepInEx interop assemblies." />
-    <Error Condition="!Exists('$(ManagedJsonPath)')" Text="Set ManagedJsonPath to a managed Newtonsoft.Json 13.x DLL. Use the CoreCLR assembly from the plugin installation." />
+    <Error Condition="!Exists('$(ManagedJsonPath)')" Text="Restore NuGet packages or set ManagedJsonPath to a managed Newtonsoft.Json 13.x assembly." />
+    <GetAssemblyIdentity AssemblyFiles="$(ManagedJsonPath)">
+      <Output TaskParameter="Assemblies" ItemName="_JsonIdentity" />
+    </GetAssemblyIdentity>
+    <Error Condition="'%(_JsonIdentity.Name)' != 'Newtonsoft.Json' Or '%(_JsonIdentity.PublicKeyToken)' != '30ad4fe6b2a6aeed' Or !$([System.String]::Copy('%(_JsonIdentity.Version)').StartsWith('13.'))"
+           Text="ManagedJsonPath must point to the signed managed Newtonsoft.Json 13.x library. The game interop DLL is incompatible." />
   </Target>
 
   <Target Name="Package" DependsOnTargets="Build">
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(PackagePath)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ManagedJsonPath)" DestinationFiles="$(PackagePath)\..\Newtonsoft.Json.dll" />
+    <Copy SourceFiles="$(PkgNewtonsoft_Json)\LICENSE.md" DestinationFiles="$(PackagePath)\Newtonsoft.Json.LICENSE.txt" />
     <Copy SourceFiles="..\LICENSE.txt" DestinationFolder="$(PackagePath)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(PackageDoc)" DestinationFolder="$(PackageRoot)" SkipUnchangedFiles="true" Condition="'$(PackageRoot)' != ''" />
     <Copy SourceFiles="@(PackageResource)" DestinationFiles="@(PackageResource->'$(PackagePath)\%(RelativePath)')" SkipUnchangedFiles="true" />

@@ -6,6 +6,7 @@
 - 在菜单空闲时分批准备常用字形，预读角色分类、已有过滤规则和玩家修改的台词。进入战局后分帧准备字幕行和气泡，减少首次显示时集中创建对象的开销。
 - 新增默认关闭的性能诊断。可在 F9「测试/调试」采样并手动导出本地 JSON，分别查看语音回调、频道接收、文字排版和游戏更新间隔。[诊断指南](docs/DIAGNOSTICS.md#性能诊断)
 - F9「应用」按钮增加动画与结果提示，支持简体中文、英文和俄文。
+- SPT 5.0 BE 安装包随附托管版 `BepInEx/plugins/Newtonsoft.Json.dll` 和许可证。其他三个版本的依赖保持不变。
 
 [GitHub 中英文发布说明](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/tag/2.4.2)
 

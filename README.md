@@ -12,7 +12,7 @@
 
 ## 安装与第一次使用
 
-1. 退出游戏，从发布页下载与 SPT 对应的包。3.11、4.0、4.1 使用各自的 Mono 包。5.0 BE 使用实验版 IL2CPP 包，并需要可加载的托管 Newtonsoft.Json 13.x。[下载与版本说明](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases)
+1. 退出游戏，从发布页下载与 SPT 对应的包。3.11、4.0、4.1 使用各自的 Mono 包。5.0 BE 的实验版 IL2CPP 包已附带托管版 `BepInEx/plugins/Newtonsoft.Json.dll`。若已有兼容的 13.x 版本，可保留原文件。[下载与版本说明](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases)
 2. 将包内的 `BepInEx` 合并到游戏根目录，确认存在 `BepInEx/plugins/subtitle/Subtitle.dll`。更新前备份自定义台词、预设、过滤规则、`BepInEx/config/com.volcano.subtitle.cfg` 和 `BepInEx/plugins/subtitle/user/`。
 3. 启动游戏按 **F9**，在右下角 **Language** 旁直接点击语言名。新配置默认使用「塔科夫战术」，开启普通字幕、3D 气泡和动态听力，弹幕可在 F9 单独开启。
 
