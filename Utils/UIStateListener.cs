@@ -5,9 +5,7 @@ namespace Subtitle
 {
     public class UIStateListener : MonoBehaviour
     {
-#if GAME_IL2CPP
         public UIStateListener(System.IntPtr pointer) : base(pointer) { }
-#endif
         private EftBattleUIScreen _screen;
 
         private void OnEnable()

@@ -7,23 +7,7 @@ namespace Subtitle
 {
     internal enum NativeSpeakerGroup { Story, Narrator, Merchant, Player, Laboratory }
 
-#if GAME_4_1 && !GAME_IL2CPP
-    internal readonly struct NativeCaptionText
-    {
-        internal readonly string Text;
-        internal readonly NativeSpeakerGroup Group;
-        internal readonly NativeSpeakerGroup[] LineGroups;
-
-        internal NativeCaptionText(string text, NativeSpeakerGroup group, NativeSpeakerGroup[] lineGroups = null)
-        {
-            Text = text;
-            Group = group;
-            LineGroups = lineGroups;
-        }
-    }
-#else
     internal readonly record struct NativeCaptionText(string Text, NativeSpeakerGroup Group, NativeSpeakerGroup[] LineGroups = null);
-#endif
 
     internal static class NativeNarrationText
     {

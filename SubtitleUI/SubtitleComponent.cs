@@ -1,8 +1,6 @@
 using TMPro;
 using Subtitle.Utils;
-#if GAME_IL2CPP
 using BepInEx.Unity.IL2CPP.Utils;
-#endif
 using EFT.UI;
 using System;
 using System.Collections;
@@ -16,7 +14,6 @@ namespace SubtitleSystem
 {
     public partial class SubtitleManager : MonoBehaviour
     {
-#if GAME_IL2CPP
         public SubtitleManager(System.IntPtr pointer) : base(pointer) { }
 
         internal static void RegisterLineComponents()
@@ -25,16 +22,13 @@ namespace SubtitleSystem
             Il2CppInterop.Runtime.Injection.ClassInjector.RegisterTypeInIl2Cpp<SubtitleMarqueeState>();
             Il2CppInterop.Runtime.Injection.ClassInjector.RegisterTypeInIl2Cpp<SubtitleLineState>();
         }
-#endif
         // 单例模式实例，用于全局访问 SubtitleManager
         private static SubtitleManager _instance;
 
         // 字幕面板和当前显示行列表
         private GameObject _subtitlePanel; // 字幕面板对象
-#if GAME_IL2CPP || GAME_4_1
         private float _stackNaturalY;
         private float _narrationReserveOffset;
-#endif
         private readonly Stack<GameObject> _linePool = new Stack<GameObject>(); // 字幕行对象池（减少 GC）
         private readonly List<GameObject> _activeLines = new List<GameObject>(); // 当前显示的字幕行
         private List<SubtitlePlayback> _battlePlayback;
@@ -80,9 +74,7 @@ namespace SubtitleSystem
 
         private sealed class SubtitleRawText : MonoBehaviour
         {
-#if GAME_IL2CPP
             public SubtitleRawText(System.IntPtr pointer) : base(pointer) { }
-#endif
             public string Value;
             internal SubtitleEffectRenderer DanmakuEffects;
             private void OnDisable() => DanmakuEffects?.Clear();
@@ -91,9 +83,7 @@ namespace SubtitleSystem
         // 超长滚动的几何信息随行复用，重新排版时继续使用该行原来的播放起点。
         private sealed class SubtitleMarqueeState : MonoBehaviour
         {
-#if GAME_IL2CPP
             public SubtitleMarqueeState(System.IntPtr pointer) : base(pointer) { }
-#endif
             public bool Active;
             public RectTransform TextRect;
             public RectTransform OriginalRect;
@@ -105,9 +95,7 @@ namespace SubtitleSystem
         // 字幕行生命周期状态随对象池复用；版本号用于让旧协程安全退出
         private sealed class SubtitleLineState : MonoBehaviour
         {
-#if GAME_IL2CPP
             public SubtitleLineState(System.IntPtr pointer) : base(pointer) { }
-#endif
             public int Version;
             internal SubtitlePlayback Playback;
             public int Priority => Playback.Priority;
@@ -289,10 +277,8 @@ namespace SubtitleSystem
                     rt.anchorMax = new Vector2(1f, position.y);
                     rt.anchoredPosition = new Vector2((position.x - .5f) * (selfRt != null ? selfRt.rect.width : Screen.width), 0f);
                 }
-#if GAME_IL2CPP || GAME_4_1
                 _stackNaturalY = rt.anchoredPosition.y;
                 _narrationReserveOffset = 0f;
-#endif
             }
 
             var vlg = _subtitlePanel.GetComponent<VerticalLayoutGroup>();
@@ -309,17 +295,12 @@ namespace SubtitleSystem
             _stackLayoutDirty = true;
         }
 
-#if GAME_IL2CPP || GAME_4_1
         internal void ReserveNativeNarrationSpace(float screenBottom, float screenTop)
         {
             if (_subtitlePanel == null || (screenTop <= 0f && _narrationReserveOffset == 0f)) return;
             var panel = _subtitlePanel.GetComponent<RectTransform>();
             float offset = 0f;
-#if GAME_IL2CPP
             if (screenTop > 0f && _subtitlePanel.activeInHierarchy && panel.parent.TryCast<RectTransform>() is RectTransform parent)
-#else
-            if (screenTop > 0f && _subtitlePanel.activeInHierarchy && panel.parent is RectTransform parent)
-#endif
             {
                 var canvas = _subtitlePanel.GetComponentInParent<Canvas>();
                 Camera cam = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
@@ -336,7 +317,6 @@ namespace SubtitleSystem
             _narrationReserveOffset = offset;
             panel.anchoredPosition = new Vector2(panel.anchoredPosition.x, _stackNaturalY + offset);
         }
-#endif
 
         // 初始化字幕面板
         private void InitializePanel()
@@ -443,11 +423,7 @@ namespace SubtitleSystem
 
         internal void CapturePreparation(SubtitlePerformance.DispatchSample sample)
         {
-#if GAME_IL2CPP
             sample.MenuMethods = "n/a";
-#else
-            sample.MenuMethods = Subtitle.VoiceMethodWarmup.Status;
-#endif
             sample.PoolStep = _warmStep;
             sample.PoolSteps = WarmSteps;
             sample.Rows = _linePool.Count;
@@ -821,7 +797,6 @@ namespace SubtitleSystem
             return TryAddSubtitle(text, color, durationSec, roleKind, effects, out _, voiceDurationSec);
         }
 
-#if GAME_IL2CPP
         internal bool CanPresentDialogue => isActiveAndEnabled && _subtitlePanel != null &&
             _subtitlePanel.activeInHierarchy && _subtitlePanel.GetComponentInParent<Canvas>() is { isActiveAndEnabled: true };
 
@@ -846,7 +821,6 @@ namespace SubtitleSystem
                     return line;
             return null;
         }
-#endif
 
         internal bool TryAddSubtitle(string text, Color color, float durationSec, Subtitle.Config.Settings.RoleKind roleKind,
             SubtitleEffectPlan effects, out long sequence, float voiceDurationSec = 0f)

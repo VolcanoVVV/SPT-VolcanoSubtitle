@@ -14,34 +14,18 @@ using System.Reflection;
 using UnityEngine;
 using Subtitle;
 
-#if GAME_IL2CPP
 using BepInEx.Unity.IL2CPP;
 using static UnityEngine.Object;
-#endif
 
 namespace Subtitle
 {
     [BepInPlugin(Plugin.PluginGuid, "Volcano-Subtitle", Plugin.PluginVersion)]
-#if !GAME_IL2CPP
-    [BepInDependency(CustomUiFontsCompatibility.PluginGuid, BepInDependency.DependencyFlags.SoftDependency)]
-#endif
-#if GAME_4_1 && !GAME_IL2CPP
-    [BepInDependency(MonoCompatibility.VisitApiSubtitles.PluginGuid, BepInDependency.DependencyFlags.SoftDependency)]
-#endif
-#if GAME_IL2CPP
     public partial class Plugin : BasePlugin
-#else
-    public partial class Plugin : BaseUnityPlugin
-#endif
     {
         public const string PluginGuid = "com.volcano.subtitle";
         internal const string PluginVersion = "2.4.2";
         public static Plugin Instance { get; private set; }
-#if GAME_IL2CPP
         public new static ManualLogSource Log => ((BasePlugin)Instance)?.Log;
-#else
-        public static ManualLogSource Log => Instance?.Logger;
-#endif
 
         public GameObject SubtitleGO { get; private set; }
         public SubtitleManager SubtitleComponent { get; private set; }
@@ -57,36 +41,21 @@ namespace Subtitle
         private readonly List<SubtitleManager.SubtitlePlayback> _battleSubtitlePlayback =
             new List<SubtitleManager.SubtitlePlayback>();
 
-#if GAME_IL2CPP
         public override void Load()
-#else
-        private void Awake()
-#endif
         {
-#if GAME_IL2CPP
             Il2CppConfigConverters.Register();
-#endif
             if (SubtitleUserFiles.Migrate(Config.ConfigFilePath))
                 Config.Reload();
 
             var harmony = new HarmonyLib.Harmony(PluginGuid);
-#if !GAME_IL2CPP
-            CustomUiFontsCompatibility.Install(harmony, Logger);
-#endif
             Settings.Init(Config);
             VoiceLanguages.Initialize();
             _ = PhraseSubtitle.WarmCurrentLocaleAsync();
-#if GAME_4_1 || GAME_IL2CPP
             MerchantOriginals.WarmUp();
-#endif
             Subtitle.Api.SubtitleApi.Initialize();
             Instance = this;
-#if GAME_IL2CPP
             RegisterUnityComponents();
             AddComponent<SubtitleUpdateBehaviour>();
-#else
-            DontDestroyOnLoad(this);
-#endif
 
             // UI canvases are created only on explicit user requests.
             SubtitleSystem.SubtitleTextPreset.Current = null;
@@ -120,24 +89,7 @@ namespace Subtitle
 
         private void EnablePatches(HarmonyLib.Harmony harmony)
         {
-#if GAME_IL2CPP
             EnableIl2CppHarmonyPatches(harmony);
-#else
-            // 先 PatchAll 整个程序集（包含嵌套类与独立 patch 类）
-            try
-            {
-                harmony.PatchAll(Assembly.GetExecutingAssembly());
-            }
-            catch (Exception e)
-            {
-                Log?.LogError("[Subtitle] PatchAll failed (continue): " + e);
-            }
-
-            new BattleUIScreenShowPatch().Enable();
-#if GAME_4_1
-            MonoCompatibility.NativeSubtitleCompatibility.Install(harmony);
-#endif
-#endif
             new GameWorldRegisterPlayerPatch().Enable();
             new GameWorldUnregisterPlayerPatch().Enable();
 
@@ -287,19 +239,6 @@ namespace Subtitle
             _subtitleCanvas.Release();
         }
 
-#if !GAME_IL2CPP
-        private void OnDisable() => OverlaySafety.Recover("plugin disabled");
-
-        private void OnDestroy()
-        {
-            SpeakerIndex.Clear();
-            ClearRaidBindings();
-            DestroySubtitleView();
-#if GAME_4_1
-            MonoCompatibility.NativeSubtitleCompatibility.Shutdown();
-#endif
-        }
-#endif
 
         // Resolve one lazy metadata cache per menu slice, before the first voice.
         // Do not simulate a voice, touch the listener, or roll any random dialogue.
@@ -316,11 +255,7 @@ namespace Subtitle
             }
             if (_dialogueStep >= 7 || PhraseSubtitle.FrequentGlyphs == null)
             {
-#if !GAME_IL2CPP
-                return VoiceMethodWarmup.Step();
-#else
                 return false;
-#endif
             }
             using (SubtitlePerformance.Measure(PerfPart.MenuDialogue))
             {
@@ -420,13 +355,9 @@ namespace Subtitle
     // This entry provides dependency ordering and leaves all work to the main plugin.
     [BepInPlugin(SubtitleUserFiles.LegacyGuid, "Volcano Subtitle Legacy Dependency", Plugin.PluginVersion)]
     [BepInDependency(Plugin.PluginGuid)]
-#if GAME_IL2CPP
     public sealed class LegacySubtitleDependency : BasePlugin
     {
         public override void Load() { }
     }
-#else
-    public sealed class LegacySubtitleDependency : BaseUnityPlugin { }
-#endif
 
 }

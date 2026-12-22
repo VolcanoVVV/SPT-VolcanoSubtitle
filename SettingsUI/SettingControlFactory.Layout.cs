@@ -56,16 +56,6 @@ namespace Subtitle.SettingsUI
                 }
 
                 var normal = entries.ToList();
-#if GAME_4_1 && !GAME_IL2CPP
-                if (entries.Key == Settings.ModIntegrationSection && normal.Remove(Settings.ReplaceNativeSubtitles))
-                {
-                    var visitApi = AddOption(Settings.ReplaceNativeSubtitles, catalog);
-                    rows.Add(visitApi);
-                    var children = normal.Where(IsVisitApiOption).ToList();
-                    AppendOptions(children, visitApi.GetChildren(), catalog);
-                    normal.RemoveAll(entry => children.Contains(entry));
-                }
-#endif
                 AppendOptions(normal, rows, catalog);
             }
             options = catalog;
@@ -141,7 +131,7 @@ namespace Subtitle.SettingsUI
         private static LayoutRow AddOption(ConfigEntryBase entry, Dictionary<string, LayoutOption> catalog)
         {
             string id = OptionId(entry);
-            string key = GetEntryTextKey(entry);
+            string key = entry.Definition.Key;
             catalog.Add(id, new LayoutOption
             {
                 Id = id,

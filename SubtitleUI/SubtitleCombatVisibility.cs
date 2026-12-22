@@ -21,11 +21,7 @@ namespace SubtitleSystem
             Player.FirearmController firearm = null;
             if (localPlayer)
             {
-#if GAME_IL2CPP
                 firearm = player.HandsController?.TryCast<Player.FirearmController>();
-#else
-                firearm = player.HandsController as Player.FirearmController;
-#endif
             }
 
             bool trackFire = Settings.CombatSubtitleOnFire.Value &&

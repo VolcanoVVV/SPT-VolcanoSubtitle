@@ -1,6 +1,4 @@
-#if GAME_IL2CPP
 using BepInEx.Unity.IL2CPP.Utils;
-#endif
 using System;
 using System.Collections.Generic;
 using Comfort.Common;
@@ -10,11 +8,7 @@ using Subtitle.Config;
 using Subtitle.Utils;
 using UnityEngine;
 using UnityEngine.UI;
-#if GAME_4_1
 using SpeakerClass = EFT.BaseSpeaker;
-#else
-using SpeakerClass = PhraseSpeakerClass;
-#endif
 
 namespace Subtitle.DebugTools
 {

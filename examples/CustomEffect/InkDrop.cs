@@ -10,17 +10,9 @@ namespace VolcanoSubtitleExample
     [BepInPlugin("com.volcano.subtitle.example.ink", "Volcano Subtitle Ink Drop Example", "1.0.0")]
     [BepInDependency("com.volcano.subtitle")]
     public sealed class InkDropPlugin :
-#if GAME_IL2CPP
         BepInEx.Unity.IL2CPP.BasePlugin
-#else
-        BaseUnityPlugin
-#endif
     {
-#if GAME_IL2CPP
         public override void Load() => Register();
-#else
-        private void Awake() => Register();
-#endif
         private static void Register()
         {
             SubtitleEffects.Register("volcano.example.ink-drop", json => new InkDrop(JObject.Parse(json)),

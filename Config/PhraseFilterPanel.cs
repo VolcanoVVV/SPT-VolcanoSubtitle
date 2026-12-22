@@ -1,6 +1,4 @@
-#if GAME_IL2CPP
 using BepInEx.Unity.IL2CPP.Utils;
-#endif
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -16,9 +14,7 @@ namespace Subtitle.Config
 {
     public partial class PhraseFilterPanel : MonoBehaviour
     {
-#if GAME_IL2CPP
         public PhraseFilterPanel(System.IntPtr pointer) : base(pointer) { }
-#endif
         private static PhraseFilterPanel s_instance;
         private Action _returnToDialogue;
 

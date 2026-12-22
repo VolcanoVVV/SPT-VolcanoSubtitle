@@ -92,7 +92,7 @@ namespace SubtitleSystem
                 _ = text.fontMaterial;
             }
 
-            text.text = ComposeText(text, source, western, chinese, prepare: content != null);
+            text.text = ComposeText(channel, source, western, chinese, prepare: content != null);
         }
 
         internal static void SetText(TextMeshProUGUI text, string content, Settings.Channel channel,
@@ -102,16 +102,28 @@ namespace SubtitleSystem
             TMP_FontAsset chinese;
             using (SubtitlePerformance.Measure(PerfPart.ResolveFont))
                 chinese = ResolveChinese(channel, source, styledText: text);
-            string mixed = ComposeText(text, source, text.font, chinese, prepare: true);
+            string mixed = ComposeText(channel, source, text.font, chinese, prepare: true);
             text.text = AlignBilingual(text, mixed, maxWidth);
         }
 
-        private static string ComposeText(TextMeshProUGUI text, string source,
+        internal static string RussianFile(Settings.Channel channel) =>
+            FontLanguage.Primary(BilingualSubtitles.PrimaryLanguage) == FontSlot.Russian
+                ? Settings.GetChannelRussianFont(channel) : null;
+
+        internal static TMP_FontAsset ResolveRussian(string file, TMP_FontAsset western)
+        {
+            if (string.IsNullOrEmpty(file)) return null;
+            var font = SubtitleFontLoader.ResolveChannelFontFile(file);
+            return font != null && font != western && font.material != null && font.HasCharacter('Я', false, true)
+                ? font : null;
+        }
+
+        private static string ComposeText(Settings.Channel channel, string source,
             TMP_FontAsset western, TMP_FontAsset chinese, bool prepare)
         {
-            string tag = GetFontTag(chinese, western);
-            if (prepare) PrepareGlyphs(source, text.font, chinese);
-            return MixText(source, tag);
+            var russian = ResolveRussian(RussianFile(channel), western);
+            if (prepare) PrepareGlyphs(source, western, chinese, russian: russian);
+            return MixText(source, GetFontTag(chinese, western), GetFontTag(russian, western));
         }
 
         internal static string AlignBilingual(TextMeshProUGUI text, string content, float maxWidth)
@@ -192,7 +204,8 @@ namespace SubtitleSystem
         private const int MaxBatch = 48;
         private static bool s_BatchUnavailable;
 
-        internal static void PrepareGlyphs(string source, TMP_FontAsset western, TMP_FontAsset cjk, bool preload = false)
+        internal static void PrepareGlyphs(string source, TMP_FontAsset western, TMP_FontAsset cjk, bool preload = false,
+            TMP_FontAsset russian = null)
         {
             if (s_BatchUnavailable || string.IsNullOrEmpty(source) || source.Length > 1024 ||
                 source.IndexOf("<font=", StringComparison.OrdinalIgnoreCase) >= 0) return;
@@ -201,6 +214,7 @@ namespace SubtitleSystem
                 try
                 {
                     var latinTarget = DynamicFont(western);
+                    var russianTarget = DynamicFont(russian);
                     var cjkTarget = cjk == null ? latinTarget : DynamicFont(cjk);
                     // A static Latin subset may delegate CJK to a dynamic fallback.
                     // Only follow a direct fallback already known to contain 中.
@@ -219,11 +233,12 @@ namespace SubtitleSystem
                     if (preload)
                     {
                         latinTarget = PreloadTarget(latinTarget);
+                        russianTarget = PreloadTarget(russianTarget);
                         cjkTarget = PreloadTarget(cjkTarget);
                     }
-                    if (latinTarget == null && cjkTarget == null) return;
+                    if (latinTarget == null && cjkTarget == null && russianTarget == null) return;
 
-                    StringBuilder latin = null, east = null;
+                    StringBuilder latin = null, east = null, cyrillic = null;
                     bool shared = latinTarget == cjkTarget;
                     for (int i = 0; i < source.Length; i++)
                     {
@@ -236,7 +251,8 @@ namespace SubtitleSystem
                             continue;
                         }
                         if (char.IsSurrogate(ch) || char.IsWhiteSpace(ch) || char.IsControl(ch)) continue;
-                        if (!shared && IsCjk(ch))
+                        if (russian != null && IsCyrillic(ch)) Collect(ref cyrillic, russianTarget, ch);
+                        else if (!shared && IsCjk(ch))
                         {
                             if (cjkTarget != null && cjkTarget != cjk && cjk.HasCharacter(ch, true, false)) continue;
                             Collect(ref east, cjkTarget, ch);
@@ -245,6 +261,7 @@ namespace SubtitleSystem
                     }
                     AddMissing(latinTarget, latin, preload);
                     AddMissing(cjkTarget, east, preload);
+                    AddMissing(russianTarget, cyrillic, preload);
                 }
                 catch (Exception ex)
                 {
@@ -306,31 +323,42 @@ namespace SubtitleSystem
             return false;
         }
 
-        private static string MixText(string content, string fontTag)
+        private static string MixText(string content, string chinese, string russian)
         {
-            if (string.IsNullOrEmpty(content) || fontTag == null) return content;
-            var result = new StringBuilder(content.Length + 48);
-            bool alternate = false;
+            if (string.IsNullOrEmpty(content) || (chinese == null && russian == null)) return content;
+            StringBuilder result = null;
+            string active = null;
+            int start = 0;
             for (int i = 0; i < content.Length;)
             {
                 int count = char.IsSurrogatePair(content, i) ? 2 : 1;
-                bool useChinese = IsCjk(count == 2 ? char.ConvertToUtf32(content, i) : content[i]);
+                int code = count == 2 ? char.ConvertToUtf32(content, i) : content[i];
+                string next = IsCyrillic(code) ? russian : IsCjk(code) ? chinese : null;
                 if (content[i] == '<')
                 {
                     int tagEnd = content.IndexOf('>', i + 1);
                     if (tagEnd >= 0) count = tagEnd - i + 1;
                 }
-                if (useChinese != alternate)
+                if (next != active)
                 {
-                    result.Append(useChinese ? fontTag : EndFont);
-                    alternate = useChinese;
+                    if (result == null) result = new StringBuilder(content.Length + 48);
+                    result.Append(content, start, i - start);
+                    if (active != null) result.Append(EndFont);
+                    if (next != null) result.Append(next);
+                    start = i;
+                    active = next;
                 }
-                result.Append(content, i, count);
                 i += count;
             }
-            if (alternate) result.Append(EndFont);
+            if (result == null) return content;
+            result.Append(content, start, content.Length - start);
+            if (active != null) result.Append(EndFont);
             return result.ToString();
         }
+
+        private static bool IsCyrillic(int code) =>
+            (code >= 0x0400 && code <= 0x052f) || (code >= 0x1c80 && code <= 0x1c8f) ||
+            (code >= 0x2de0 && code <= 0x2dff) || (code >= 0xa640 && code <= 0xa69f);
 
         private static bool IsCjk(int codePoint) =>
             (codePoint >= 0x2e80 && codePoint <= 0x30ff) ||

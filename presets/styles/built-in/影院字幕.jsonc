@@ -28,6 +28,7 @@
     "SubtitleZombieCooldownSec": 10,
     "SubtitleFontBundleName": "",
     "SubtitleChineseFont": "",
+    "SubtitleRussianFont": "",
     "SubtitleWesternFont": "",
     "SubtitleFontFamilyCsv": [
       "SimSun",
@@ -110,6 +111,7 @@
     "DanmakuZombieCooldownSec": 5,
     "DanmakuFontBundleName": "",
     "DanmakuChineseFont": "",
+    "DanmakuRussianFont": "",
     "DanmakuWesternFont": "",
     "DanmakuFontFamilyCsv": [
       "SimSun",
@@ -176,6 +178,7 @@
     ],
     "World3DFontBundleName": "",
     "World3DChineseFont": "",
+    "World3DRussianFont": "",
     "World3DWesternFont": "",
     "World3DFontFamilyCsv": [
       "SimSun",
@@ -702,22 +705,6 @@
       0.96,
       0.88,
       1.0
-    ],
-    "IntegrationChineseFont": "",
-    "IntegrationWesternFont": "",
-    "IntegrationFontSize": 0,
-    "IntegrationBackground": true,
-    "IntegrationBackgroundColor": [
-      0.0,
-      0.0,
-      0.0,
-      0.55
-    ],
-    "IntegrationPaddingX": 20.0,
-    "IntegrationPaddingY": 10.0,
-    "IntegrationTypewriter": false,
-    "IntegrationCharactersPerSecond": 35.0,
-    "IntegrationOffsetX": 0,
-    "IntegrationOffsetY": 100
+    ]
   }
 }

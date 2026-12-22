@@ -1,6 +1,4 @@
-#if GAME_IL2CPP
 using KeyboardShortcut = BepInEx.Unity.IL2CPP.Configuration.KeyboardShortcut;
-#endif
 using System;
 using System.Collections.Generic;
 using BepInEx.Configuration;
@@ -19,9 +17,7 @@ namespace Subtitle.SettingsUI
     /// </summary>
     public partial class SettingsWindow : MonoBehaviour
     {
-#if GAME_IL2CPP
         public SettingsWindow(System.IntPtr pointer) : base(pointer) { }
-#endif
         private static SettingsWindow s_instance;
 
         private static readonly KeyboardShortcut HudBack = new KeyboardShortcut(KeyCode.Escape);
@@ -319,9 +315,6 @@ namespace Subtitle.SettingsUI
             if (string.Equals(section, "4.1 3D气泡 - 进阶", StringComparison.Ordinal)) return 410;
             if (string.Equals(section, "4.2 3D气泡 - 角色颜色", StringComparison.Ordinal)) return 420;
             if (string.Equals(section, "4.3 3D气泡 - 角色文本颜色", StringComparison.Ordinal)) return 430;
-#if GAME_4_1 && !GAME_IL2CPP
-            if (string.Equals(section, Settings.ModIntegrationSection, StringComparison.Ordinal)) return 500;
-#endif
 
             if (string.Equals(section, "99. 测试", StringComparison.Ordinal)) return 9900;
             return 9000;

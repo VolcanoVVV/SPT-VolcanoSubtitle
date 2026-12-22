@@ -22,30 +22,7 @@ namespace Subtitle
         private bool _backgroundEnabled;
         private bool _backdropDirty;
         private Vector2 _padding;
-#if GAME_IL2CPP
         private Il2CppSystem.Action<TMP_TextInfo> _captureMesh;
-#else
-        private System.Action<TMP_TextInfo> _captureMesh;
-
-        internal bool HasGlyphs => _hasGlyphs;
-
-        internal void SetVisibleCharacters(int count)
-        {
-            int limit = count < _text.textInfo.characterCount ? count : int.MaxValue;
-            if (_text.maxVisibleCharacters != limit) _text.maxVisibleCharacters = limit;
-        }
-
-        internal void Dispose()
-        {
-            if (_captureMesh != null) Canvas.willRenderCanvases -= FlushBeforeRender;
-            if (_text != null) _text.OnPreRenderText -= _captureMesh;
-            if (_root != null)
-            {
-                Hide();
-                Object.Destroy(_root.gameObject);
-            }
-        }
-#endif
 
         internal NativeCaptionView(System.Action onBoundsChanged)
         {
@@ -72,11 +49,7 @@ namespace Subtitle
                 Create(anchor);
 
             var canvas = native.canvas.rootCanvas;
-#if GAME_IL2CPP
             float canvasWidth = canvas.transform.TryCast<RectTransform>().rect.width;
-#else
-            float canvasWidth = ((RectTransform)canvas.transform).rect.width;
-#endif
             float width = frame != null
                 ? Mathf.Abs(anchor.InverseTransformVector(frame.TransformVector(new Vector3(frame.rect.width, 0f, 0f))).x)
                 : anchor.rect.width;
@@ -88,11 +61,6 @@ namespace Subtitle
                 ? (Vector2)anchor.InverseTransformPoint(frame.TransformPoint(frame.rect.center)) - anchor.rect.center
                 : Vector2.zero;
             _group.alpha = native.color.a * (SubtitleManager.Instance?.CombatStackOpacity ?? 1f);
-#if !GAME_IL2CPP
-            if (_text.font == null) _text.font = native.font;
-            var screenOffset = new Vector2(Settings.IntegrationOffsetX?.Value ?? 0, Settings.IntegrationOffsetY?.Value ?? 0);
-            ApplyScreenOffset(anchor, canvas, screenOffset);
-#endif
             bool wasActive = _root.gameObject.activeSelf;
             _root.gameObject.SetActive(true);
 
@@ -101,29 +69,10 @@ namespace Subtitle
             return true;
         }
 
-#if !GAME_IL2CPP
-        private void ApplyScreenOffset(RectTransform anchor, Canvas canvas, Vector2 screenOffset)
-        {
-            bool offset = screenOffset != Vector2.zero;
-            _text.maskable = !offset;
-            _backdrop.maskable = !offset;
-            if (!offset) return;
-
-            var camera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
-            Vector2 center = _root.anchoredPosition + anchor.rect.center;
-            Vector2 screen = RectTransformUtility.WorldToScreenPoint(camera, anchor.TransformPoint(center));
-            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(anchor, screen + screenOffset, camera, out var position))
-                _root.anchoredPosition += position - center;
-        }
-#endif
 
         private void Create(RectTransform anchor)
         {
-#if GAME_IL2CPP
             if (_text != null) _text.remove_OnPreRenderText(_captureMesh);
-#else
-            if (_text != null) _text.OnPreRenderText -= _captureMesh;
-#endif
             if (_root != null)
             {
                 Hide();
@@ -146,11 +95,7 @@ namespace Subtitle
                 _ = CanvasUpdateRegistry.instance;
                 Canvas.willRenderCanvases += FlushBeforeRender;
             }
-#if GAME_IL2CPP
             _text.add_OnPreRenderText(_captureMesh);
-#else
-            _text.OnPreRenderText += _captureMesh;
-#endif
             Invalidate();
         }
 
@@ -169,31 +114,19 @@ namespace Subtitle
 
         private bool Layout(string content, float width)
         {
-#if GAME_IL2CPP
             Settings.ApplySubtitleTextOverrides(_text);
-#else
-            _text.maxVisibleCharacters = int.MaxValue;
-            Settings.ApplyIntegrationSubtitleTextOverrides(_text, content);
-#endif
             _text.color = Color.white;
             _text.richText = true;
             _text.enableWordWrapping = true;
             _text.alignment = TextAlignmentOptions.Center;
             if (_text.font == null) return false;
 
-#if GAME_IL2CPP
             var spec = Settings.BuildSubtitleBackgroundSpec();
             var padding = spec?.padding;
             float paddingX = padding?.Length >= 2 ? Mathf.Max(5f, (float)padding[0]) : 12f;
             float paddingY = padding?.Length >= 2 ? Mathf.Max(3f, (float)padding[1]) : 6f;
             _backgroundEnabled = spec?.enabled == true;
             _backdrop.color = Settings.SubtitleBgColor?.Value ?? new Color(0f, 0f, 0f, .35f);
-#else
-            float paddingX = Settings.IntegrationPaddingX?.Value ?? 12f;
-            float paddingY = Settings.IntegrationPaddingY?.Value ?? 6f;
-            _backgroundEnabled = Settings.IntegrationBackground?.Value == true;
-            _backdrop.color = Settings.IntegrationBackgroundColor?.Value ?? new Color(0f, 0f, 0f, .35f);
-#endif
             float outlineX = Settings.SubtitleOutlineEnabled?.Value == true ? Mathf.Abs(Settings.SubtitleOutlineDistX?.Value ?? 0f) : 0f;
             float outlineY = Settings.SubtitleOutlineEnabled?.Value == true ? Mathf.Abs(Settings.SubtitleOutlineDistY?.Value ?? 0f) : 0f;
             float shadowX = Settings.SubtitleShadowEnabled?.Value == true ? Mathf.Abs(Settings.SubtitleShadowDistX?.Value ?? 0f) : 0f;
@@ -203,11 +136,7 @@ namespace Subtitle
                 paddingX + edge + Mathf.Max(outlineX, shadowX),
                 paddingY + edge + Mathf.Max(outlineY, shadowY));
             float maxWidth = Mathf.Max(60f, width - _padding.x * 2f);
-#if GAME_IL2CPP
             SubtitleChannelFonts.SetText(_text, content, Settings.Channel.Subtitle, maxWidth);
-#else
-            _text.text = SubtitleChannelFonts.AlignBilingual(_text, _text.text, maxWidth);
-#endif
             float wrap = Mathf.Clamp(_text.GetPreferredValues(_text.text).x + 6f, 1f, maxWidth);
             float height = _text.GetPreferredValues(_text.text, wrap, float.PositiveInfinity).y;
             _text.rectTransform.sizeDelta = new Vector2(wrap, Mathf.Max(1f, height));
@@ -224,10 +153,6 @@ namespace Subtitle
         private void CaptureGlyphBounds(TMP_TextInfo info)
         {
             if (_root == null || !_root.gameObject.activeInHierarchy) return;
-#if !GAME_IL2CPP
-            // Keep the full line's background and wrapping while TMP reveals its characters.
-            if (_text.maxVisibleCharacters < info.characterCount) return;
-#endif
             Vector2 min = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
             Vector2 max = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
             for (int i = 0; i < info.characterCount; i++)

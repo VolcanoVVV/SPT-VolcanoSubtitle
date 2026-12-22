@@ -109,11 +109,7 @@ namespace Subtitle.DebugTools
             var drag = new EventTrigger.Entry { eventID = EventTriggerType.Drag };
             drag.callback.AddManagedListener((BaseEventData data) =>
             {
-#if GAME_IL2CPP
                 var pointer = data?.TryCast<PointerEventData>();
-#else
-                var pointer = data as PointerEventData;
-#endif
                 if (pointer == null || pointer.button != PointerEventData.InputButton.Left || !SubtitleInterfaceCursor.IsActive)
                     return;
 

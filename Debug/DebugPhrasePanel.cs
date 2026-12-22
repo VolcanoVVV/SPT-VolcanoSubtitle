@@ -1,7 +1,5 @@
-#if GAME_IL2CPP
 using BepInEx.Unity.IL2CPP.Utils;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
-#endif
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -15,19 +13,13 @@ using EFT;
 using BepInEx.Logging;
 using Subtitle.Config;
 using Subtitle.Utils;
-#if GAME_4_1
 using SpeakerClass = EFT.BaseSpeaker;
-#else
-using SpeakerClass = PhraseSpeakerClass;
-#endif
 
 namespace Subtitle.DebugTools
 {
     public partial class DebugPhrasePanel : MonoBehaviour
     {
-#if GAME_IL2CPP
         public DebugPhrasePanel(System.IntPtr pointer) : base(pointer) { }
-#endif
         private static DebugPhrasePanel s_Instance;
         private static readonly ManualLogSource s_Log =
         BepInEx.Logging.Logger.CreateLogSource("Subtitle.PhraseDebug");
@@ -774,18 +766,14 @@ row.onClick.AddManagedListener(delegate {
             public string FilePath;
         }
 
-#if GAME_IL2CPP
         internal static void RegisterAudioCaptureComponent()
         {
             Il2CppInterop.Runtime.Injection.ClassInjector.RegisterTypeInIl2Cpp<AudioPcmCapture>();
         }
-#endif
 
         private sealed class AudioPcmCapture : MonoBehaviour
         {
-#if GAME_IL2CPP
             public AudioPcmCapture(IntPtr pointer) : base(pointer) { }
-#endif
             private readonly object _sync = new object();
             private List<float> _samples = new List<float>();
             private bool _recording;
@@ -821,29 +809,18 @@ row.onClick.AddManagedListener(delegate {
             }
 
             // Unity 在音频线程调用；这里只进行加锁复制，不访问其他 Unity 对象。
-#if GAME_IL2CPP
             private void OnAudioFilterRead(Il2CppStructArray<float> data, int channels)
-#else
-            private void OnAudioFilterRead(float[] data, int channels)
-#endif
             {
                 if (data == null || data.Length == 0) return;
                 lock (_sync)
                 {
                     if (!_recording) return;
                     if (_channels == 0) _channels = channels;
-#if GAME_IL2CPP
                     for (int i = 0; i < data.Length; i++)
                     {
                         _samples.Add(data[i]);
                         data[i] = 0f;
                     }
-#else
-                    _samples.AddRange(data);
-
-                    // 捕获用 AudioSource 必须实际进入 DSP 管线，但不应被用户听见。
-                    Array.Clear(data, 0, data.Length);
-#endif
                 }
             }
         }
@@ -1470,7 +1447,6 @@ row.onClick.AddManagedListener(delegate {
             var merged = new List<object>();
             var indexByNetId = new Dictionary<int, int>();
 
-#if GAME_IL2CPP
             if (!(bank is TagBank nativeBank)) return null;
 
             MergeTaggedClips(nativeBank.Clips, merged, indexByNetId);
@@ -1492,61 +1468,9 @@ row.onClick.AddManagedListener(delegate {
                         merged.Add(fallback[i]);
                 }
             }
-#else
-            const BindingFlags BF = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-            System.Collections.IEnumerable direct = GetEnumerableMember(
-                bank, BF, "Clips", "_clips", "clips");
-            MergeTaggedClips(direct, merged, indexByNetId);
-
-            System.Collections.IEnumerable spreadGroups = GetEnumerableMember(
-                bank, BF, "SpreadGroups", "_spreadGroups", "spreadGroups");
-            if (spreadGroups != null)
-            {
-                foreach (object group in spreadGroups)
-                {
-                    if (group == null) continue;
-                    System.Collections.IEnumerable groupClips = GetEnumerableMember(
-                        group, BF, "Clips", "_clips", "clips");
-                    MergeTaggedClips(groupClips, merged, indexByNetId);
-                }
-            }
-
-#endif
             return merged.Count > 0 ? merged : null;
         }
 
-#if !GAME_IL2CPP
-        private static System.Collections.IEnumerable GetEnumerableMember(
-            object owner,
-            BindingFlags bindingFlags,
-            params string[] names)
-        {
-            if (owner == null || names == null) return null;
-            var type = owner.GetType();
-            for (int i = 0; i < names.Length; i++)
-            {
-                try
-                {
-                    var property = type.GetProperty(names[i], bindingFlags);
-                    if (property != null && property.CanRead)
-                    {
-                        var value = property.GetValue(owner, null) as System.Collections.IEnumerable;
-                        if (value != null) return value;
-                    }
-
-                    var field = type.GetField(names[i], bindingFlags);
-                    if (field != null)
-                    {
-                        var value = field.GetValue(owner) as System.Collections.IEnumerable;
-                        if (value != null) return value;
-                    }
-                }
-                catch { }
-            }
-            return null;
-        }
-
-#endif
         private static void MergeTaggedClips(
             System.Collections.IEnumerable source,
             List<object> merged,
@@ -1672,7 +1596,6 @@ row.onClick.AddManagedListener(delegate {
         private static System.Collections.IDictionary GetTriggerBankMap(SpeakerClass spk)
         {
             if (spk == null) return null;
-#if GAME_IL2CPP
             var banks = spk.PhrasesBanks;
             if (banks == null) return null;
 
@@ -1680,51 +1603,6 @@ row.onClick.AddManagedListener(delegate {
             foreach (var entry in banks)
                 managedBanks[entry.Key] = entry.Value;
             return managedBanks;
-#else
-            const System.Reflection.BindingFlags BF =
-                System.Reflection.BindingFlags.Instance |
-                System.Reflection.BindingFlags.Public |
-                System.Reflection.BindingFlags.NonPublic;
-
-            // 优先找字典类型字段/属性，键类型名里包含 EPhraseTrigger
-            var fs = spk.GetType().GetFields(BF);
-            for (int i = 0; i < fs.Length; i++)
-            {
-                object v = null; try { v = fs[i].GetValue(spk); } catch { }
-                var dict = v as System.Collections.IDictionary;
-                if (dict == null) continue;
-
-                foreach (System.Collections.DictionaryEntry de in dict)
-                {
-                    if (de.Key == null) continue;
-                    string keyTypeName = de.Key.GetType().Name;
-                    if (keyTypeName.IndexOf("EPhraseTrigger", System.StringComparison.OrdinalIgnoreCase) >= 0)
-                        return dict;
-                    break; // 看到第一条就够了
-                }
-            }
-
-            // 兜底：看看是否有属性暴露
-            var ps = spk.GetType().GetProperties(BF);
-            for (int i = 0; i < ps.Length; i++)
-            {
-                if (!ps[i].CanRead) continue;
-                object v = null; try { v = ps[i].GetValue(spk, null); } catch { }
-                var dict = v as System.Collections.IDictionary;
-                if (dict == null) continue;
-
-                foreach (System.Collections.DictionaryEntry de in dict)
-                {
-                    if (de.Key == null) continue;
-                    string keyTypeName = de.Key.GetType().Name;
-                    if (keyTypeName.IndexOf("EPhraseTrigger", System.StringComparison.OrdinalIgnoreCase) >= 0)
-                        return dict;
-                    break;
-                }
-            }
-
-            return null;
-#endif
         }
 
         private static void CollectSpeakersFromObject(object obj, System.Collections.Generic.List<SpeakerClass> dest)

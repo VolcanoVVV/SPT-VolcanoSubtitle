@@ -51,7 +51,7 @@
     <Compile Include="../IL2CPP/NativeNarrationText.cs" />
     <Compile Include="../IL2CPP/NativeDialogueSpeakers.cs" />
     <Compile Include="../IL2CPP/NativeNarrationReferences.cs" />
-    <Compile Include="../MonoCompatibility/SubtitleReveal.cs" />
+    <Compile Include="../Utils/FontLanguage.cs" />
     <Compile Include="../SettingsUI/NumericSettingValue.cs" />
     <Compile Include="../SettingsUI/PreviewGeometry.cs" />
   </ItemGroup>

@@ -1,7 +1,5 @@
 using Newtonsoft.Json.Linq;
-#if GAME_IL2CPP
 using KeyboardShortcut = BepInEx.Unity.IL2CPP.Configuration.KeyboardShortcut;
-#endif
 using System;
 using System.Collections.Generic;
 using BepInEx.Configuration;
@@ -39,6 +37,8 @@ namespace Subtitle.SettingsUI
         internal static bool ShouldSkip(ConfigEntryBase entry)
         {
             if (entry == null || entry.Definition == null) return true;
+            var font = Settings.ChannelFontSlot(entry);
+            if (font.HasValue && !FontLanguage.Visible(font.Value, I18n.CurrentLanguage)) return true;
             // 图形化设置入口仍是 F12 的 IMGUI 按钮，不在设置窗口内重复生成。
             // 注意："99. 测试" 调试区不再整体跳过，作为普通分类进 GUI。
             var attrs = GetCmAttributes(entry);
@@ -65,11 +65,6 @@ namespace Subtitle.SettingsUI
             // 继续使用旧配置键，界面内按用途显示。
             if (ReferenceEquals(entry, Settings.SettingsWindowOpacity)) return Settings.InterfaceSection;
             if (ReferenceEquals(entry, Settings.VoiceDedupWindowSec)) return Settings.CompatibilitySection;
-#if GAME_4_1 && !GAME_IL2CPP
-            if (ReferenceEquals(entry, Settings.ReplaceNativeSubtitles) ||
-                ReferenceEquals(entry, Settings.SubRole_NativeStory) ||
-                ReferenceEquals(entry, Settings.SubText_Narrator)) return Settings.ModIntegrationSection;
-#endif
             if (ReferenceEquals(entry, Settings.World3DShortFadesMigrated)) return Settings.DebugSection;
             if (IsVoiceRangeEntry(entry) || entry.SettingType == typeof(BilingualMode) ||
                 ReferenceEquals(entry, Settings.CombatSubtitleEnabled) ||
@@ -154,7 +149,7 @@ namespace Subtitle.SettingsUI
         internal static void Build(ConfigEntryBase entry, RectTransform parent, Action<string> setHint, Action requestRebuild = null)
         {
             // 显示名/悬停说明走 I18n；语言表缺失时回落到 剥频道前缀的键 / ConfigDescription 原文
-            string key = GetEntryTextKey(entry);
+            string key = entry.Definition.Key;
             string label = s_LayoutAppearance?.Name ?? I18n.SettingName(key, FormatEntryLabel(key));
             string tooltip = I18n.SettingDesc(key, entry.Description != null ? entry.Description.Description : null);
             var type = entry.SettingType;
@@ -179,7 +174,7 @@ namespace Subtitle.SettingsUI
             }
             else if (type == typeof(string))
             {
-                if (Settings.IsChannelFontEntry(entry))
+                if (Settings.ChannelFontSlot(entry).HasValue)
                     BuildFontBundleRow(parent, (ConfigEntry<string>)entry, label, setHint, requestRebuild);
                 else
                 {
@@ -200,17 +195,6 @@ namespace Subtitle.SettingsUI
             }
         }
 
-        private static string GetEntryTextKey(ConfigEntryBase entry)
-        {
-            string key = entry.Definition.Key;
-#if GAME_4_1 && !GAME_IL2CPP
-            if (ReferenceEquals(entry, Settings.ReplaceNativeSubtitles)) key = "VisitAPI 接管游戏原生字幕";
-            if (ReferenceEquals(entry, Settings.SubText_Narrator)) key = "兼容字幕 文本颜色";
-            if (ReferenceEquals(entry, Settings.SubRole_NativeStory)) key = "兼容字幕 角色名颜色";
-#endif
-            return key;
-        }
-
         // ---------- 子选项组（Indent 折叠） ----------
 
         // 记录本次游戏会话中展开的组。相同角色名在不同颜色页各用独立状态。
@@ -220,22 +204,6 @@ namespace Subtitle.SettingsUI
 
         private static string GetCollapseKey(ConfigEntryBase entry) => entry.Definition.ToString();
 
-#if GAME_4_1 && !GAME_IL2CPP
-        private static bool IsVisitApiOption(ConfigEntryBase entry) =>
-            ReferenceEquals(entry, Settings.SubText_Narrator) ||
-            ReferenceEquals(entry, Settings.SubRole_NativeStory) ||
-            ReferenceEquals(entry, Settings.IntegrationChineseFont) ||
-            ReferenceEquals(entry, Settings.IntegrationWesternFont) ||
-            ReferenceEquals(entry, Settings.IntegrationFontSize) ||
-            ReferenceEquals(entry, Settings.IntegrationBackground) ||
-            ReferenceEquals(entry, Settings.IntegrationBackgroundColor) ||
-            ReferenceEquals(entry, Settings.IntegrationPaddingX) ||
-            ReferenceEquals(entry, Settings.IntegrationPaddingY) ||
-            ReferenceEquals(entry, Settings.IntegrationOffsetX) ||
-            ReferenceEquals(entry, Settings.IntegrationOffsetY) ||
-            ReferenceEquals(entry, Settings.IntegrationTypewriter) ||
-            ReferenceEquals(entry, Settings.IntegrationCharactersPerSecond);
-#endif
 
         // 按显示顺序构建整个分类的普通条目，并把连续的 Indent>=1 条目归到最近一个 bool 开关父项下：
         // - 子项始终构建（默认收起），父行最左侧始终带 ▼/▶ 折叠按钮；
@@ -439,11 +407,7 @@ namespace Subtitle.SettingsUI
             bool dragFar = false;
             void MoveThumb(BaseEventData data, bool selectThumb)
             {
-#if GAME_IL2CPP
                 var pointer = data?.TryCast<PointerEventData>();
-#else
-                var pointer = data as PointerEventData;
-#endif
                 if (pointer == null || pointer.button != PointerEventData.InputButton.Left ||
                     !RectTransformUtility.ScreenPointToLocalPointInRectangle(track, pointer.position,
                         pointer.pressEventCamera, out var point)) return;

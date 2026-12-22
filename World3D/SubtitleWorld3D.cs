@@ -3,19 +3,11 @@ using Subtitle.Utils;
 using System.Collections;
 using System.Collections.Generic;
 using EFT;
-#if GAME_IL2CPP
 using Il2CppInterop.Runtime.InteropTypes;
-#else
-using HarmonyLib;
-#endif
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-#if GAME_4_1
 using WorldCameraManager = EFT.CameraControl.CameraManager;
-#else
-using WorldCameraManager = CameraClass;
-#endif
 
 namespace SubtitleSystem
 {
@@ -35,9 +27,6 @@ namespace SubtitleSystem
         private readonly Dictionary<int, World3DBubbleGroup> _world3dBubbles = new Dictionary<int, World3DBubbleGroup>(8);
         private readonly List<int> _world3dRemoveIds = new List<int>();
         private readonly Queue<World3DBubble> _world3dPool = new Queue<World3DBubble>(); // 气泡对象池（减少 GC）
-#if !GAME_IL2CPP
-        private readonly Dictionary<IPlayer, Transform> _headTransformCache = new Dictionary<IPlayer, Transform>(8); // 头部 Transform 缓存
-#endif
         private Camera _world3dCamera;
         private float _world3dNextCamRefresh;
 
@@ -386,9 +375,6 @@ namespace SubtitleSystem
                 var pooled = _world3dPool.Dequeue();
                 if (pooled != null) pooled.Destroy();
             }
-#if !GAME_IL2CPP
-            _headTransformCache.Clear();
-#endif
 
             if (_world3dBubbles.Count == 0) return;
             foreach (var kv in _world3dBubbles)
@@ -535,112 +521,17 @@ namespace SubtitleSystem
             if (headTransform != null)
                 return new World3DAnchor(headTransform, World3DHeadOffset, head);
 
-#if !GAME_IL2CPP
-            if (head?.UseImitation != true)
-            {
-                var fallbackHead = TryGetHeadTransform(speaker);
-                if (fallbackHead != null)
-                    return new World3DAnchor(fallbackHead, World3DHeadOffset, head);
-            }
-#endif
             var body = speaker.Transform;
             var bodyTransform = body?.Original;
-#if GAME_IL2CPP
             if (bodyTransform == null)
             {
                 var component = speaker as Component ?? (speaker as Il2CppObjectBase)?.TryCast<Component>();
                 if (component != null) bodyTransform = component.transform;
             }
-#else
-            if (bodyTransform == null)
-                bodyTransform = (speaker as Component)?.transform ?? TryGetPlayerTransform(speaker);
-#endif
             // A head driven by PlayerSpirit may have no Unity Transform to attach to.
             return new World3DAnchor(bodyTransform, World3DBodyOffset, body, head);
         }
 
-#if !GAME_IL2CPP
-        // 头部 Transform 按玩家缓存，失效（Unity 假空）时自动重解析
-        private Transform TryGetHeadTransform(IPlayer speaker)
-        {
-            if (speaker == null) return null;
-
-            Transform cached;
-            if (_headTransformCache.TryGetValue(speaker, out cached))
-            {
-                if (cached != null) return cached;
-                _headTransformCache.Remove(speaker);
-            }
-
-            var head = ResolveHeadTransform(speaker);
-            if (head != null) _headTransformCache[speaker] = head;
-            return head;
-        }
-
-        // Fallback for modded speakers exposing a separate head transform.
-        private static Transform ResolveHeadTransform(IPlayer speaker)
-        {
-            try
-            {
-                var ts = Traverse.Create(speaker);
-                var headProp = ts.Property("HeadTransform");
-                var head = ExtractTransform(headProp != null ? headProp.GetValue() : null);
-                if (head != null) return head;
-
-                var bodyProp = ts.Property("PlayerBody");
-                var body = bodyProp != null ? bodyProp.GetValue() : null;
-                if (body != null)
-                {
-                    var tb = Traverse.Create(body);
-                    var hb = tb.Property("Head");
-                    head = ExtractTransform(hb != null ? hb.GetValue() : null);
-                    if (head != null) return head;
-                }
-            }
-            catch { }
-
-            return null;
-        }
-
-        private static Transform TryGetPlayerTransform(IPlayer speaker)
-        {
-            try
-            {
-                var ts = Traverse.Create(speaker);
-                var goProp = ts.Property("gameObject");
-                var go = (goProp != null ? goProp.GetValue() : null) as GameObject;
-                if (go != null) return go.transform;
-            }
-            catch { }
-
-            return null;
-        }
-
-        private static Transform ExtractTransform(object obj)
-        {
-            if (obj == null) return null;
-
-            var tr = obj as Transform;
-            if (tr != null) return tr;
-
-            try
-            {
-                var t = Traverse.Create(obj);
-                object trObj =
-                    (t.Property("Transform") != null ? t.Property("Transform").GetValue() : null) ??
-                    (t.Field("Transform") != null ? t.Field("Transform").GetValue() : null) ??
-                    (t.Property("Original") != null ? t.Property("Original").GetValue() : null) ??
-                    (t.Field("Original") != null ? t.Field("Original").GetValue() : null) ??
-                    (t.Property("Anchor") != null ? t.Property("Anchor").GetValue() : null) ??
-                    (t.Field("Anchor") != null ? t.Field("Anchor").GetValue() : null);
-                return trObj as Transform;
-            }
-            catch { }
-
-            return null;
-        }
-
-#endif
 
         private static float GetWorld3DExtraOffsetY()
         {

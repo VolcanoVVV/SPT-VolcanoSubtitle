@@ -5,9 +5,7 @@ using SubtitleSystem;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
-#if GAME_IL2CPP
 using Il2CppInterop.Runtime.InteropTypes;
-#endif
 
 namespace Subtitle.SettingsUI
 {
@@ -450,11 +448,7 @@ namespace Subtitle.SettingsUI
 
         private void DragHud(int channel, BaseEventData data, bool start)
         {
-#if GAME_IL2CPP
             var pointer = data?.TryCast<PointerEventData>();
-#else
-            var pointer = data as PointerEventData;
-#endif
             if (pointer == null || pointer.button != PointerEventData.InputButton.Left ||
                 !RectTransformUtility.ScreenPointToLocalPointInRectangle(_hudRoot, pointer.position,
                     pointer.pressEventCamera, out var local)) return;

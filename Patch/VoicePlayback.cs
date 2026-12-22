@@ -7,11 +7,7 @@ using UnityEngine;
 using VoicePoint = Subtitle.Utils.SubtitlePerformance.VoicePoint;
 using VoiceResult = Subtitle.Utils.SubtitlePerformance.VoiceResult;
 using VoiceSample = Subtitle.Utils.SubtitlePerformance.VoiceSample;
-#if GAME_4_1
 using SpeakerClass = EFT.BaseSpeaker;
-#else
-using SpeakerClass = PhraseSpeakerClass;
-#endif
 
 public static partial class SubtitlePatch
 {

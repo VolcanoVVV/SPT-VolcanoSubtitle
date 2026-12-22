@@ -10,11 +10,15 @@
 
 当前版本为 **2.4.2**。GitHub 安装包的新配置默认使用英文，可在 F9 切换语言。
 
+`main` 只构建 SPT 5.0 IL2CPP。旧版 Mono 的必要维护请切换至 [4.1-legacy](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/tree/4.1-legacy)。
+
 ## 安装与第一次使用
 
-1. 退出游戏，从发布页下载与 SPT 对应的包。3.11、4.0、4.1 使用各自的 Mono 包。5.0 正式版请选用对应的 IL2CPP 包，保留 `subtitle` 目录内的 `Subtitle.dll` 和 `Volcano.Subtitle.Json.dll`。[下载与版本说明](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases)
+1. 退出游戏，从发布页下载与 SPT 对应的包。5.0 正式版请选用对应的 IL2CPP 包，保留 `subtitle` 目录内的 `Subtitle.dll` 和 `Volcano.Subtitle.Json.dll`。[下载与版本说明](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases)
 2. 将包内的 `BepInEx` 合并到游戏根目录，确认存在 `BepInEx/plugins/subtitle/Subtitle.dll`。更新前备份自定义台词、预设、过滤规则、`BepInEx/config/com.volcano.subtitle.cfg` 和 `BepInEx/plugins/subtitle/user/`。
 3. 启动游戏按 **F9**，在右下角 **Language** 旁直接点击语言名。新配置默认使用「塔科夫战术」，开启普通字幕、3D 气泡和动态听力，弹幕可在 F9 单独开启。
+
+F9 根据当前语言显示各频道的字体选项。英文只显示英文字体，中文显示中文字体和西文字体，俄语显示俄文字体和西文字体。俄文字体留空时沿用西文字体。「塔科夫战术」的旁白正文默认为白色，已有配置保持不变。只想更新这一项时，可把旁白文本颜色设为 `#FFFFFF`。
 
 从 5.0 BE 升级时，请勿把旧包的 `BepInEx/plugins/Newtonsoft.Json.dll` 带入正式版。若已安装，确认它来自旧字幕包且没有其他模组依赖后，备份到游戏目录外并移出插件目录。保留游戏生成的 `BepInEx/interop` 文件。
 

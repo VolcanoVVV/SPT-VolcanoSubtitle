@@ -4,10 +4,6 @@ using EFT;
 using Subtitle.Config;
 using SubtitleSystem;
 using UnityEngine;
-#if !GAME_IL2CPP
-using BepInEx.Bootstrap;
-using System.Reflection;
-#endif
 
 namespace Subtitle.Utils
 {
@@ -64,11 +60,6 @@ namespace Subtitle.Utils
             _view = null;
             _tracker = default;
             _sample = default;
-#if !GAME_IL2CPP
-            _fikaController = null;
-            _fikaActive = null;
-            _findFikaAfter = 0f;
-#endif
         }
 
         internal static SubtitleObserver Read()
@@ -98,14 +89,6 @@ namespace Subtitle.Utils
             }
             Vector3? eye = camera != null ? (Vector3?)camera.transform.position : null;
             bool spectator = false;
-#if !GAME_IL2CPP
-            try { spectator = ReadOptionalControllers(world, ref eye); }
-            catch (Exception error)
-            {
-                if (LogThrottle.Allow("observer.controller", 30))
-                    Subtitle.Plugin.Log?.LogDebug("Free camera state unavailable: " + error.Message);
-            }
-#endif
             if (eye.HasValue && !Finite(eye.Value)) eye = null;
             float separation = 0f;
             if (!spectator && eye.HasValue && player != null)
@@ -137,63 +120,5 @@ namespace Subtitle.Utils
             return !float.IsNaN(square) && !float.IsInfinity(square);
         }
 
-#if !GAME_IL2CPP
-        // Resolve optional Mono integrations once. Neither assembly is a dependency.
-        private static bool _resolved;
-        private static Component _cineKit, _fikaController;
-        private static Func<bool> _cineActive, _fikaActive;
-        private static Func<Vector3> _cineEye;
-        private static Type _fikaType;
-        private static float _findFikaAfter;
-
-        private static Func<T> Getter<T>(Component owner, string key)
-        {
-            var method = owner.GetType().GetProperty(key, BindingFlags.Instance | BindingFlags.Public |
-                BindingFlags.NonPublic)?.GetGetMethod(true);
-            return method == null ? null : Delegate.CreateDelegate(typeof(Func<T>), owner, method, false) as Func<T>;
-        }
-
-        private static bool ReadOptionalControllers(GameWorld world, ref Vector3? eye)
-        {
-            if (!_resolved)
-            {
-                _resolved = true;
-                if (Chainloader.PluginInfos.TryGetValue("com.fika.core", out var fika) && fika.Instance != null)
-                    _fikaType = fika.Instance.GetType().Assembly.GetType("Fika.Core.Main.FreeCamera.FreeCameraController");
-                if (Chainloader.PluginInfos.TryGetValue("com.hysocs.cinekit", out var plugin) && plugin.Instance != null)
-                {
-                    _cineKit = plugin.Instance;
-                    _cineActive = Getter<bool>(_cineKit, "IsFreecamActive");
-                    _cineEye = Getter<Vector3>(_cineKit, "CurrentCameraPosition");
-                }
-            }
-            try
-            {
-                if (_cineKit != null && _cineActive?.Invoke() == true)
-                {
-                    // EFT can temporarily write the player pose before CineKit's pre-cull callback.
-                    if (eye.HasValue && _cineEye != null)
-                    {
-                        var pose = _cineEye();
-                        if (Finite(pose)) eye = pose;
-                    }
-                    return true;
-                }
-            }
-            catch { _cineActive = null; }
-            if (_fikaType == null) return false;
-            try
-            {
-                if (_fikaController == null && Time.unscaledTime >= _findFikaAfter)
-                {
-                    _findFikaAfter = Time.unscaledTime + .5f;
-                    _fikaController = world.GetComponent(_fikaType);
-                    if (_fikaController != null) _fikaActive = Getter<bool>(_fikaController, "IsScriptActive");
-                }
-                return _fikaController != null && _fikaActive?.Invoke() == true;
-            }
-            catch { _fikaActive = null; return false; }
-        }
-#endif
     }
 }

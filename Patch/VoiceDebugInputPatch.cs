@@ -2,15 +2,8 @@ using EFT.InputSystem;
 using EFT.UI;
 using HarmonyLib;
 using Subtitle.Utils;
-#if !GAME_IL2CPP
-using UnityEngine.EventSystems;
-#endif
-#if GAME_IL2CPP
 using CommandList = Il2CppSystem.Collections.Generic.List<EFT.InputSystem.ECommand>;
 using Axes = Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<float>;
-#else
-using CommandList = System.Collections.Generic.List<EFT.InputSystem.ECommand>;
-#endif
 
 namespace Subtitle.Patch
 {
@@ -19,20 +12,12 @@ namespace Subtitle.Patch
     {
         [HarmonyPrefix]
         private static void Prefix(InputNodeAbstract __instance, CommandList __0,
-#if GAME_IL2CPP
             ref Axes __1,
-#else
-            ref float[] __1,
-#endif
             out bool __state)
         {
             __state = false;
             if (!SubtitleInterfaceCursor.IsActive) return;
-#if GAME_IL2CPP
             if (__instance.TryCast<InputTree>() == null) return;
-#else
-            if (!(__instance is InputTree)) return;
-#endif
             __state = true;
             if (!SubtitleInterfaceCursor.BlocksGameplay) return;
 
@@ -55,15 +40,9 @@ namespace Subtitle.Patch
         {
             var ui = UIEventSystem.Instance;
             if (ui == null) return;
-#if GAME_IL2CPP
             // 5.0 tracks temporary owners as flags. Notes and Console own the first two bits.
             const UIEventSystem.EInputEnabler subtitleUi = (UIEventSystem.EInputEnabler)(1 << 2);
             ui.SetTemporaryStatus(subtitleUi, claimed);
-#elif GAME_4_1
-            ui.UpdateActiveness();
-#else
-            ui.method_0();
-#endif
         }
 
         private static bool IsRelease(ECommand command)
@@ -83,24 +62,4 @@ namespace Subtitle.Patch
             }
         }
     }
-#if !GAME_IL2CPP
-    // These versions share one temporary bit with the native console. Keep the game's
-    // own flags intact so native screens can still open and close while a subtitle UI uses the cursor.
-#if GAME_4_1
-    [HarmonyPatch(typeof(UIEventSystem), nameof(UIEventSystem.UpdateActiveness))]
-#else
-    [HarmonyPatch(typeof(UIEventSystem), nameof(UIEventSystem.method_0))]
-#endif
-    internal static class VoiceDebugEventSystemPatch
-    {
-        [HarmonyPrefix]
-        private static bool Prefix(UIEventSystem __instance)
-        {
-            if (!SubtitleInterfaceCursor.IsActive) return true;
-            __instance.GetComponent<EventSystem>().enabled = true;
-            __instance.GetComponent<StandaloneInputModule>().enabled = true;
-            return false;
-        }
-    }
-#endif
 }

@@ -8,7 +8,6 @@ using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 using Subtitle;
 using Subtitle.Config;
-using Subtitle.MonoCompatibility;
 using Subtitle.SettingsUI;
 using Subtitle.Api;
 using Subtitle.Patch;
@@ -288,6 +287,58 @@ internal static class Regression
         {
             BepInEx.Paths.PluginPath = previous;
             SubtitleEffectRules.Invalidate();
+        }
+    }
+
+    private static void CheckLanguageFonts(string root)
+    {
+        var defaults = JObject.Parse(File.ReadAllText(Path.Combine(root, "presets", "styles", "built-in", "塔科夫战术.jsonc")))["Setting"];
+        Check((string)defaults["SubText_Narrator"] == "#FFFFFF" && (string)defaults["SubRole_Narrator"] == "#E8C982",
+            "Tactical keeps a gold narrator label with white dialogue");
+        foreach (var pair in new[] { ("en", FontSlot.Western), ("ch", FontSlot.Chinese),
+            ("ru", FontSlot.Russian), ("ja", FontSlot.Japanese), ("other", FontSlot.Western) })
+        {
+            var visible = Enum.GetValues<FontSlot>().Where(x => FontLanguage.Visible(x, pair.Item1)).ToArray();
+            Check(visible.SequenceEqual(new[] { FontSlot.Western, pair.Item2 }.Distinct()),
+                pair.Item1 + " exposes only the relevant font choices");
+        }
+
+        var previous = I18n.CurrentLanguage;
+        var western = new TMPro.TMP_FontAsset();
+        var russian = new TMPro.TMP_FontAsset();
+        var chinese = new TMPro.TMP_FontAsset { HasCjk = true };
+        SubtitleFontLoader.FileResolver = name => name == "ru.ttf" ? russian : name == "west" ? western : name == "east" ? chinese : null;
+        try
+        {
+            foreach (Settings.Channel channel in Enum.GetValues(typeof(Settings.Channel)))
+            {
+                var view = new TMPro.TextMeshProUGUI();
+                Settings.RussianSelection = "ru.ttf";
+                I18n.Reload("ru");
+                const string raw = "<color=#ffffff>Привет</color> A1 Ёж中😀";
+                SubtitleChannelFonts.Apply(view, channel, "east", "west", null, raw);
+                string styled = view.text;
+                Check(view.font == western && styled.Contains(">Привет</font></color> A1 <font=") &&
+                    styled.Contains(">Ёж</font><font=") && styled.Contains(">中</font>😀") &&
+                    SubtitleChannelFonts.StripFontMarkup(styled) == raw,
+                    channel + " mixes Cyrillic, Latin and Chinese without touching markup or emoji");
+                SubtitleChannelFonts.SetText(view, styled, channel);
+                Check(styled == view.text, channel + " repeated font application is stable");
+                I18n.Reload("en");
+                SubtitleChannelFonts.SetText(view, "Hello мир", channel);
+                Check(view.text == "Hello мир" && Settings.RussianSelection == "ru.ttf",
+                    channel + " switching to English preserves the hidden Russian choice");
+                I18n.Reload("ru");
+                Settings.RussianSelection = "missing.ttf";
+                SubtitleChannelFonts.SetText(view, "Hello мир", channel);
+                Check(view.text == "Hello мир" && view.font == western, channel + " missing Russian font falls back to Western");
+            }
+        }
+        finally
+        {
+            I18n.Reload(previous);
+            Settings.RussianSelection = null;
+            SubtitleFontLoader.FileResolver = null;
         }
     }
 
@@ -1551,6 +1602,7 @@ internal static class Regression
             CheckRuleIndex(temp);
             CheckFontRouting();
             CheckChannelFallbacks();
+            CheckLanguageFonts(root);
             CheckSharedLineRules();
             CheckPreviewGeometry();
             CheckEffectMesh();
@@ -1800,21 +1852,6 @@ internal static class Regression
             {
                 CultureInfo.CurrentCulture = previousCulture;
             }
-
-            var reveal = new SubtitleReveal();
-            Check(reveal.Update("first", true, 20f, 10f) == 1 &&
-                reveal.Update("first", true, 20f, 10.25f) == 6,
-                "integrated subtitles reveal the first character immediately and advance at the selected rate");
-            Check(reveal.Update("first", true, 40f, 10.5f) == 16 &&
-                reveal.Update("first", true, 40f, 10.5f) == 16,
-                "integrated subtitle speed changes preserve progress and repeated render callbacks do not advance it");
-            Check(reveal.Update("first", false, 40f, 10.5f) == int.MaxValue &&
-                reveal.Update("first", true, 40f, 10.75f) == int.MaxValue &&
-                reveal.Update("second", true, 40f, 11f) == 1,
-                "integrated subtitle toggle keeps the active cue readable and applies to the next cue");
-            reveal = default;
-            Check(reveal.Update("second", true, 40f, 20f) == 1,
-                "a cue that repeats after the surface was hidden starts revealing from the beginning");
 
             var tracker = new DistanceOriginTracker();
             Check(!tracker.Observe(1f, 100f, false) && !tracker.Observe(1.2f, 100f, false) &&

@@ -2,9 +2,7 @@ using EFT;
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-#if GAME_IL2CPP
 using Il2CppInterop.Runtime.InteropTypes;
-#endif
 
 namespace Subtitle.Utils
 {
@@ -58,7 +56,7 @@ namespace Subtitle.Utils
             var t = p.GetType();
             object spk = null;
 
-            // 0) 强类型快路径：Player.Speaker 是公开字段（4.1.x）
+            // 0) 强类型快路径：Player.Speaker 是公开字段
             var pl = AsPlayer(p);
             if (pl != null)
             {
@@ -172,11 +170,7 @@ namespace Subtitle.Utils
 
         internal static Player AsPlayer(IPlayer player)
         {
-#if GAME_IL2CPP
             return player as Player ?? (player as Il2CppObjectBase)?.TryCast<Player>();
-#else
-            return player as Player;
-#endif
         }
 
         internal static void Clear()

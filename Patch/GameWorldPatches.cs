@@ -1,10 +1,6 @@
 using EFT;
 using HarmonyLib;
-#if GAME_IL2CPP
 using SPTushonka.Reflection.Patching;
-#else
-using SPT.Reflection.Patching;
-#endif
 using Subtitle.Utils;
 using System.Reflection;
 

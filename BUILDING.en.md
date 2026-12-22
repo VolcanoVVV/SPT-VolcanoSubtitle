@@ -2,23 +2,7 @@
 
 [简体中文](BUILDING.md) · **English**
 
-[Build and deploy Mono](#build-and-deploy-mono) · [Build 5.0](#build-50) · [Automated regression](#automated-regression) · [Client verification](#client-verification) · [Package and release](#package-and-release)
-
-Mono and IL2CPP share the caption, scrolling comments, 3D bubble, settings, and locale code. Each build references its target game's assemblies. The 5.0 project and its platform-specific patches live in `IL2CPP/`.
-
-## Build and deploy Mono
-
-Use .NET Framework 4.7.1 reference assemblies and check the game paths in `Subtitle.csproj`. Use the appropriate `Debug-3.11`, `Debug-4.0`, `Debug-4.1`, or corresponding `Release-*` configuration. Plain `Debug` and `Release` use the 4.1 references.
-
-```powershell
-# Build only
-dotnet build Subtitle.csproj -c Release-4.1 -p:DeployToGame=false
-
-# Build and deploy to the configured test game
-dotnet build Subtitle.csproj -c Debug-4.1
-```
-
-Deployment updates `BepInEx/plugins/subtitle/Subtitle.dll` and fills in missing locales, presets, and filters. To refresh existing resource files, back up edits and merge the matching package's resources.
+The `main` branch targets SPT 5.0 IL2CPP. Use [4.1-legacy](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/tree/4.1-legacy) for maintenance of earlier Mono builds.
 
 ## Build 5.0
 
@@ -55,19 +39,19 @@ The suite uses production JSONC, broadcast, voice, character binding, filtering,
 4. Trigger the same voice on a custom actor and its stock counterpart, confirming the override, standard fallback, unregistration, and raid cleanup.
 5. Compare the queue and filtering reports under high voice density and low display capacity. Check log throttling when detailed logs are enabled. Verify local, teammate, and AI speech separately on Fika hosts and peers.
 6. In 5.0, switch native subtitle takeover in F9. Check intro, narration, trader, and recording captions for the game's language, timing, speaker display, and scene cleanup.
+7. Switch between English, Chinese and Russian in F9. Check the font rows for all three channels and verify white narration text in Tarkov Tactical.
 
 See [diagnostics](docs/DIAGNOSTICS.en.md), [UI localization](docs/LOCALIZATION.en.md), and the [third-party API](docs/SUBTITLE_API.en.md).
 
 ## Package and release
 
 ```powershell
-dotnet msbuild Subtitle.csproj -t:Package -p:Configuration=Release-4.1 -p:DeployToGame=false
 dotnet build IL2CPP/Subtitle.IL2CPP.csproj -c Release -t:Package
 ```
 
 Pass `-p:SubtitleInitialLanguage=ch` to build a Chinese-default package. Standard builds start in English and existing installs keep the saved language.
 
-Mono writes to `ReleasePackages/<configuration>/`. IL2CPP writes to `ReleasePackages/Release-5.0-IL2CPP/`. In both cases the plugin is under `BepInEx/plugins/subtitle/`. Packaging writes files to a directory. The `build-all.bat` helper packages the six Mono configurations and then builds FontReplace using that project's own settings.
+Run `build-all.bat` to package the 5.0 Release build in `ReleasePackages/Release-5.0-IL2CPP/`. This does not deploy to a game.
 
 1. Align plugin metadata, the home page, the change log, and the Git tag. Run the regression suite and build each target separately.
 2. Verify each packaged DLL hash and confirm the presence of the license, locales, presets, and phrase filters. Use fresh output directories.

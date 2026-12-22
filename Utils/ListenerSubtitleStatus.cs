@@ -4,22 +4,10 @@ using Comfort.Common;
 using EFT;
 using EFT.HealthSystem;
 using UnityEngine;
-#if GAME_3_11
-using ContusionEffect = GInterface326;
-using StunEffect = GInterface334;
-using TremorEffect = GInterface335;
-using GameCameraManager = CameraClass;
-#elif GAME_4_0
-using ContusionEffect = GInterface352;
-using StunEffect = GInterface360;
-using TremorEffect = GInterface361;
-using GameCameraManager = CameraClass;
-#else
 using ContusionEffect = EFT.HealthSystem.IContusion;
 using StunEffect = EFT.HealthSystem.IStun;
 using TremorEffect = EFT.HealthSystem.ITremor;
 using GameCameraManager = EFT.CameraControl.CameraManager;
-#endif
 
 namespace Subtitle.Utils
 {

@@ -74,12 +74,8 @@ namespace Subtitle
             }
         }
 
-#if GAME_IL2CPP
         // Play is inlined in the 48982 client. Observe the clip as it enters the queue.
         [HarmonyPatch(typeof(global::QueuePlayer), nameof(global::QueuePlayer.OnItemAdded), new Type[] { typeof(AudioClip) })]
-#else
-        [HarmonyPatch(typeof(global::QueuePlayer), "Play", new Type[] { typeof(AudioClip) })]
-#endif
         [HarmonyPostfix]
         private static void QueuePlayer_Play_Postfix(global::QueuePlayer __instance, AudioClip __0)
         {
@@ -201,17 +197,12 @@ namespace Subtitle
                 bool subAccepted = false;
                 if (EnableSub && manager != null && manager.isActiveAndEnabled)
                 {
-#if GAME_IL2CPP
                     Subtitle.Patch.NativeBroadcastDedup.Submit(clip, () =>
                     {
                         if (EnableSub && manager != null && manager.isActiveAndEnabled)
                             subAccepted = manager.TryAddSubtitle(subText, subBodyColor, Math.Max(0.5f, durationSec),
                                 Config.Settings.RoleKind.Unknown, test?.WithPrefix(roleColoredSub), voiceDurationSec: voiceDurationSec);
                     });
-#else
-                    subAccepted = manager.TryAddSubtitle(subText, subBodyColor, Math.Max(0.5f, durationSec),
-                        Config.Settings.RoleKind.Unknown, test?.WithPrefix(roleColoredSub), voiceDurationSec: voiceDurationSec);
-#endif
                 }
                 bool dmQueued = EnableDm && manager != null && manager.isActiveAndEnabled &&
                     manager.TryAddDanmaku(dmText, dmBodyColor, test?.WithPrefix(roleColoredDm));

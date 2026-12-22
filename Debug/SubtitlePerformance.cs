@@ -601,13 +601,13 @@ namespace Subtitle.Utils
                     var method = typeof(GC).GetMethod("GetAllocatedBytesForCurrentThread", Type.EmptyTypes);
                     if (method == null) return;
                     var read = (Func<long>)Delegate.CreateDelegate(typeof(Func<long>), method);
-                    // Some Unity Mono builds return a constant zero, even for a known allocation.
+                    // Some runtimes return a constant zero, even for a known allocation.
                     long before = read();
                     var probe = new byte[256];
                     if (before >= 0 && read() - before >= probe.Length) ReadBytes = read;
                     GC.KeepAlive(probe);
                 }
-                catch (Exception) { /* Some Mono builds expose an unimplemented method. */ }
+                catch (Exception) { /* Some runtimes expose an unimplemented method. */ }
             }
 
             internal void Flush(bool final = false)

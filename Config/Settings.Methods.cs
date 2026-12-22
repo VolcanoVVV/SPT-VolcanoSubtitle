@@ -1,10 +1,6 @@
 // 文件：Subtitle/Config/Settings.Methods.cs
 using BepInEx.Configuration;
-#if GAME_IL2CPP
 using BepInEx.Unity.IL2CPP;
-#else
-using BepInEx.Bootstrap;
-#endif
 using Comfort.Common;
 using EFT;
 using Newtonsoft.Json.Linq;
@@ -23,11 +19,7 @@ namespace Subtitle.Config
 {
     internal partial class Settings
     {
-#if GAME_IL2CPP
         private static IReadOnlyDictionary<string, BepInEx.PluginInfo> LoadedPlugins => IL2CPPChainloader.Instance?.Plugins;
-#else
-        private static IReadOnlyDictionary<string, BepInEx.PluginInfo> LoadedPlugins => Chainloader.PluginInfos;
-#endif
 
         private static List<string> s_FontBundleNames = new List<string>();
         private static bool s_FontBundleListLoaded = false;
@@ -194,14 +186,8 @@ namespace Subtitle.Config
 
         internal static void TryRefreshSubtitleStyleRuntime()
         {
-#if GAME_4_1 || GAME_IL2CPP
             MerchantOriginals.WarmUp();
-#endif
-#if GAME_IL2CPP
             NativeNarration.InvalidateStyle();
-#elif GAME_4_1
-            MonoCompatibility.NativeSubtitleCompatibility.InvalidateStyle();
-#endif
             try
             {
                 var mgr = SubtitleSystem.SubtitleManager.Instance;
@@ -516,22 +502,6 @@ namespace Subtitle.Config
             if (instanceProp != null)
                 instance = instanceProp.GetValue(null, null);
 
-#if !GAME_IL2CPP
-            if (instance == null)
-            {
-                var objs = UnityEngine.Object.FindObjectsOfType(cmType);
-                if (objs != null && objs.Length > 0)
-                    instance = objs[0];
-            }
-
-            if (instance == null)
-            {
-                var all = Resources.FindObjectsOfTypeAll(cmType);
-                if (all != null && all.Length > 0)
-                    instance = all[0];
-            }
-
-#endif
             if (instance == null) return;
 
             string[] methods = {
@@ -820,13 +790,16 @@ namespace Subtitle.Config
             s_FontBundleSelectionValue[entry] = currentValue ?? "";
         }
 
-        internal static bool IsChannelFontEntry(ConfigEntryBase entry) =>
-#if GAME_4_1 && !GAME_IL2CPP
-            ReferenceEquals(entry, IntegrationChineseFont) || ReferenceEquals(entry, IntegrationWesternFont) ||
-#endif
-            ReferenceEquals(entry, SubtitleChineseFont) || ReferenceEquals(entry, SubtitleWesternFont) ||
-            ReferenceEquals(entry, DanmakuChineseFont) || ReferenceEquals(entry, DanmakuWesternFont) ||
-            ReferenceEquals(entry, World3DChineseFont) || ReferenceEquals(entry, World3DWesternFont);
+        internal static FontSlot? ChannelFontSlot(ConfigEntryBase entry)
+        {
+            if (ReferenceEquals(entry, SubtitleChineseFont) || ReferenceEquals(entry, DanmakuChineseFont) ||
+                ReferenceEquals(entry, World3DChineseFont)) return FontSlot.Chinese;
+            if (ReferenceEquals(entry, SubtitleRussianFont) || ReferenceEquals(entry, DanmakuRussianFont) ||
+                ReferenceEquals(entry, World3DRussianFont)) return FontSlot.Russian;
+            if (ReferenceEquals(entry, SubtitleWesternFont) || ReferenceEquals(entry, DanmakuWesternFont) ||
+                ReferenceEquals(entry, World3DWesternFont)) return FontSlot.Western;
+            return null;
+        }
 
         internal static string GetChannelChineseFont(Channel channel)
         {
@@ -835,6 +808,16 @@ namespace Subtitle.Config
                 case Channel.Danmaku: return DanmakuChineseFont?.Value;
                 case Channel.World3D: return World3DChineseFont?.Value;
                 default: return SubtitleChineseFont?.Value;
+            }
+        }
+
+        internal static string GetChannelRussianFont(Channel channel)
+        {
+            switch (channel)
+            {
+                case Channel.Danmaku: return DanmakuRussianFont?.Value;
+                case Channel.World3D: return World3DRussianFont?.Value;
+                default: return SubtitleRussianFont?.Value;
             }
         }
 
@@ -860,18 +843,11 @@ namespace Subtitle.Config
 
         private static void TryRefreshByFontBundleEntry(ConfigEntryBase entry)
         {
-#if GAME_4_1 && !GAME_IL2CPP
-            if (ReferenceEquals(entry, IntegrationChineseFont) || ReferenceEquals(entry, IntegrationWesternFont))
-            {
-                MonoCompatibility.NativeSubtitleCompatibility.InvalidateStyle();
-                return;
-            }
-#endif
-            if (ReferenceEquals(entry, SubtitleChineseFont) || ReferenceEquals(entry, SubtitleWesternFont))
+            if (ReferenceEquals(entry, SubtitleChineseFont) || ReferenceEquals(entry, SubtitleRussianFont) || ReferenceEquals(entry, SubtitleWesternFont))
                 TryRefreshSubtitleStyleRuntime();
-            else if (ReferenceEquals(entry, DanmakuChineseFont) || ReferenceEquals(entry, DanmakuWesternFont))
+            else if (ReferenceEquals(entry, DanmakuChineseFont) || ReferenceEquals(entry, DanmakuRussianFont) || ReferenceEquals(entry, DanmakuWesternFont))
                 TryRefreshDanmakuStyleRuntime();
-            else if (ReferenceEquals(entry, World3DChineseFont) || ReferenceEquals(entry, World3DWesternFont))
+            else if (ReferenceEquals(entry, World3DChineseFont) || ReferenceEquals(entry, World3DRussianFont) || ReferenceEquals(entry, World3DWesternFont))
                 TryRefreshWorld3DStyleRuntime();
         }
 
@@ -1354,23 +1330,6 @@ namespace Subtitle.Config
                 SubtitleShadowEnabled, SubtitleShadowColor, SubtitleShadowDistX, SubtitleShadowDistY, content: content);
         }
 
-#if GAME_4_1 && !GAME_IL2CPP
-        internal static void ApplyIntegrationSubtitleTextOverrides(TextMeshProUGUI text, string content)
-        {
-            var align = SubtitleLayoutOverrideAlign != null && SubtitleLayoutOverrideAlign.Value != TextAnchorOption.None
-                ? SubtitleLayoutOverrideAlign : SubtitleAlignment;
-            var spec = BuildSubtitleFontSpec();
-            int size = IntegrationFontSize?.Value ?? 0;
-            if (size > 0) spec.size = size;
-            string chinese = IntegrationChineseFont?.Value;
-            string western = IntegrationWesternFont?.Value;
-            ApplyChannelTextStyle(text, Channel.Subtitle, align, SubtitleWrap,
-                SubtitleOutlineEnabled, SubtitleOutlineColor, SubtitleOutlineDistX, SubtitleOutlineDistY, 1.5f,
-                SubtitleShadowEnabled, SubtitleShadowColor, SubtitleShadowDistX, SubtitleShadowDistY, spec,
-                string.IsNullOrWhiteSpace(chinese) ? null : chinese,
-                string.IsNullOrWhiteSpace(western) ? null : western, content);
-        }
-#endif
 
         // 三个渠道共用的描边组件应用逻辑（各自 try/catch 语义保留在 helper 内）
         private static void ApplyOutlineOverride(Text text, ConfigEntry<bool> enabledEntry, ConfigEntry<Color> colorEntry,
@@ -1582,11 +1541,7 @@ namespace Subtitle.Config
             VoiceLanguages.Invalidate();
             I18n.Reload(language);
             _ = SubtitleSystem.PhraseSubtitle.WarmCurrentLocaleAsync();
-#if GAME_IL2CPP
             NativeNarration.InvalidateStyle();
-#elif GAME_4_1
-            MonoCompatibility.NativeSubtitleCompatibility.InvalidateStyle();
-#endif
             ApplySlimConfigurationManagerLocalization();
             Subtitle.LabRadioPatch.ReloadLocaleResources();
             SettingsUI.SettingsWindow.RebuildAll();
@@ -1954,9 +1909,7 @@ namespace Subtitle.Config
             PmcBear, PmcUsec,
             Scav, Raider, Rogue, Cultist,
             BossFollower, Zombie, Goons, Bosses,
-#if GAME_IL2CPP
             Narrator
-#endif
         }
 
         public static int GetSubtitleRolePriority(RoleKind kind)
@@ -2033,9 +1986,7 @@ namespace Subtitle.Config
                         case RoleKind.Zombie: return role ? SubRole_Zombie : SubText_Zombie;
                         case RoleKind.Goons: return role ? SubRole_Goons : SubText_Goons;
                         case RoleKind.Bosses: return role ? SubRole_Bosses : SubText_Bosses;
-#if GAME_IL2CPP
                         case RoleKind.Narrator: return role ? SubRole_Narrator : SubText_Narrator;
-#endif
                         default: return null;
                     }
                 case Channel.Danmaku:

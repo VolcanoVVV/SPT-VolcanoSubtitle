@@ -54,23 +54,6 @@ namespace Subtitle.Utils
             var lines = new Dictionary<string, Line>(StringComparer.Ordinal);
             string database = Path.Combine(runtime, "SPT_Data", "database");
             LoadFile(Path.Combine(database, "templates", "dialogue.json"), lines);
-            string packs = Path.Combine(runtime, "user", "mods", "VisitAPI-Server", "packs");
-            try
-            {
-                if (!Directory.Exists(packs)) return lines;
-                var folders = Directory.GetDirectories(packs);
-                Array.Sort(folders, StringComparer.OrdinalIgnoreCase);
-                foreach (string folder in folders)
-                {
-                    string dialogue = Path.Combine(folder, "dialogues");
-                    if (!Directory.Exists(dialogue)) continue;
-                    var files = Directory.GetFiles(dialogue, "*.json");
-                    Array.Sort(files, StringComparer.OrdinalIgnoreCase);
-                    foreach (string file in files) LoadFile(file, lines);
-                }
-            }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
             return lines;
         }
 

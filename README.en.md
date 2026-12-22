@@ -10,11 +10,15 @@ Read player speech, AI dialogue, and Lab announcements in SPT. The mod matches e
 
 Version **2.4.2** starts in English on a fresh installation. Change the language in F9.
 
+The `main` branch targets SPT 5.0 IL2CPP. Use [4.1-legacy](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/tree/4.1-legacy) for maintenance of earlier Mono builds.
+
 ## Install and start
 
-1. Close the game and download the package for your SPT build. Versions 3.11, 4.0, and 4.1 have separate Mono packages. For SPT 5.0, use the IL2CPP package for the stable release. Keep `Subtitle.dll` and `Volcano.Subtitle.Json.dll` together in the `subtitle` directory. [Downloads and tested versions](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases)
+1. Close the game and download the package for your SPT build. For SPT 5.0, use the IL2CPP package for the stable release. Keep `Subtitle.dll` and `Volcano.Subtitle.Json.dll` together in the `subtitle` directory. [Downloads and tested versions](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases)
 2. Merge the package's `BepInEx` folder into the game root. Check for `BepInEx/plugins/subtitle/Subtitle.dll`. Before updating, back up edited lines, presets, filters, `BepInEx/config/com.volcano.subtitle.cfg`, and `BepInEx/plugins/subtitle/user/`.
 3. Start the game and press **F9** and use **Language** at the bottom right. A fresh configuration uses the Tarkov Tactical preset with subtitles, 3D bubbles, and dynamic hearing enabled. You can turn on scrolling comments separately.
+
+F9 shows an English font picker in English, Chinese and Western pickers in Chinese, and Russian and Western pickers in Russian. A blank Russian selection uses the Western font. Tarkov Tactical now uses white narration text. Existing settings are preserved. To change just this color, set the narrator text color to `#FFFFFF`.
 
 When upgrading from 5.0 BE, leave the old package’s `BepInEx/plugins/Newtonsoft.Json.dll` behind. If already installed, confirm it came from the old subtitle package and no other mod needs it before moving it outside the game folder as a backup. Keep the game-generated files in `BepInEx/interop`.
 

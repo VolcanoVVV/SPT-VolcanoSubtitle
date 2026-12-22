@@ -10,9 +10,7 @@ using System.Text.RegularExpressions;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-#if GAME_IL2CPP
 using UnityEngine.TextCore.LowLevel;
-#endif
 
 namespace SubtitleSystem
 {
@@ -309,13 +307,6 @@ public sealed class BackgroundSpec
         private static HashSet<string> _bundleTmpFontMissCache;
         private const int DynamicFontBaseSize = 32;
 
-        private static string CustomUiFontsDirectory =>
-#if GAME_IL2CPP
-            null;
-#else
-            CustomUiFontsCompatibility.FontsDirectory;
-#endif
-
         private const string SystemSimHei = "simhei.ttf";
 
         private static string FindSystemSimHei()
@@ -328,34 +319,22 @@ public sealed class BackgroundSpec
 
         internal static IEnumerable<string> ListFontFiles(bool useTmp)
         {
-            foreach (string name in SubtitleFontFiles.List(PluginPaths.PluginPath, CustomUiFontsDirectory, useTmp))
+            foreach (string name in SubtitleFontFiles.List(PluginPaths.PluginPath, null, useTmp))
                 yield return name;
             if (useTmp && FindSystemSimHei() != null)
                 yield return SystemSimHei;
         }
 
-        private static string FindFontFile(string name, bool useTmp, out bool custom)
+        private static string FindFontFile(string name, bool useTmp)
         {
-            var path = SubtitleFontFiles.Find(PluginPaths.PluginPath, CustomUiFontsDirectory, name, useTmp, out custom);
+            var path = SubtitleFontFiles.Find(PluginPaths.PluginPath, null, name, useTmp, out _);
             return path ?? (useTmp && string.Equals(name, SystemSimHei, StringComparison.OrdinalIgnoreCase)
                 ? FindSystemSimHei() : null);
         }
 
-        private static TMP_FontAsset LoadCustomUiFont(string path, bool custom)
-        {
-#if !GAME_IL2CPP
-            if (custom) return CustomUiFontsCompatibility.LoadFont(path);
-#endif
-            return null;
-        }
-
         private static TMP_FontAsset LoadTmpFontFile(string path)
         {
-#if GAME_IL2CPP
             var asset = TMP_FontAsset.CreateFontAsset(path, 0, 90, 9, GlyphRenderMode.SDFAA, 1024, 1024);
-#else
-            var asset = SubtitleMonoFont.Load(path, Path.GetFileName(path), out _);
-#endif
             if (asset != null && asset.material != null) return asset;
             if (asset != null) UnityEngine.Object.Destroy(asset);
             return null;
@@ -518,25 +497,12 @@ public sealed class BackgroundSpec
                 AssetBundle ab = null;
                 try
                 {
-                    string path = FindFontFile(key, useTmp: false, out bool custom);
+                    string path = FindFontFile(key, useTmp: false);
                     if (string.IsNullOrEmpty(path))
                     {
                         _bundleFontMissCache.Add(key);
                         continue;
                     }
-                    var customFont = LoadCustomUiFont(path, custom);
-                    if (customFont != null)
-                    {
-                        var sourceFont = customFont.sourceFontFile;
-                        if (sourceFont == null)
-                        {
-                            _bundleFontMissCache.Add(key);
-                            continue;
-                        }
-                        _bundleFontCache[key] = sourceFont;
-                        return sourceFont;
-                    }
-
                     ab = AssetBundle.LoadFromFile(path);
                     if (ab == null)
                     {
@@ -615,7 +581,7 @@ public sealed class BackgroundSpec
                 AssetBundle bundle = null;
                 try
                 {
-                    string path = FindFontFile(key, useTmp: true, out bool custom);
+                    string path = FindFontFile(key, useTmp: true);
                     if (string.IsNullOrEmpty(path))
                     {
                         _bundleTmpFontMissCache.Add(key);
@@ -632,13 +598,6 @@ public sealed class BackgroundSpec
                         _bundleTmpFontMissCache.Add(key);
                         continue;
                     }
-                    var customFont = LoadCustomUiFont(path, custom);
-                    if (customFont != null)
-                    {
-                        _bundleTmpFontCache[key] = customFont;
-                        return customFont;
-                    }
-
                     bundle = AssetBundle.LoadFromFile(path);
                     if (bundle == null)
                     {

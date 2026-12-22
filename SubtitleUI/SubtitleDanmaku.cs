@@ -1,8 +1,6 @@
 using TMPro;
 using Subtitle.Utils;
-#if GAME_IL2CPP
 using BepInEx.Unity.IL2CPP.Utils;
-#endif
 // Filename: Subtitle.Danmaku.cs
 using System;
 using System.Collections;

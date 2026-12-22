@@ -1,11 +1,7 @@
 using Subtitle.Utils;
 using UnityEngine;
 using UnityEngine.UI;
-#if GAME_4_1
 using WorldGeometryLayers = LayersMaskController;
-#else
-using WorldGeometryLayers = LayerMaskClass;
-#endif
 
 namespace SubtitleSystem
 {

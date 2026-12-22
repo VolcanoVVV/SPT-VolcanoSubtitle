@@ -24,9 +24,7 @@ namespace Subtitle.SettingsUI
     /// </summary>
     internal sealed class SettingsPreviewPanel : MonoBehaviour
     {
-#if GAME_IL2CPP
         public SettingsPreviewPanel(System.IntPtr pointer) : base(pointer) { }
-#endif
         private RectTransform _pane;
 
         // —— 预览状态：选中的角色类别 / 自定义台词 / 最近一次随机台词（RefreshAll 统一读取） ——
@@ -73,9 +71,7 @@ namespace Subtitle.SettingsUI
             _afterHudRefresh = afterRefresh;
             _demo = source._demo;
             _kind = source._kind;
-#if GAME_IL2CPP
             if (_kind == Settings.RoleKind.Narrator) _kind = Settings.RoleKind.PmcUsec;
-#endif
             _customText = source._customText;
             _lastRandomLine = source._lastRandomLine;
             _randomVoice = source._randomVoice;
@@ -343,9 +339,7 @@ namespace Subtitle.SettingsUI
         // 角色类别循环顺序：与颜色查找表的键集合一致（不含 Unknown）
         private static readonly Settings.RoleKind[] kCycleKinds =
         {
-#if GAME_IL2CPP
             Settings.RoleKind.Narrator,
-#endif
             Settings.RoleKind.Player, Settings.RoleKind.Teammate,
             Settings.RoleKind.PmcBear, Settings.RoleKind.PmcUsec,
             Settings.RoleKind.Scav, Settings.RoleKind.Raider, Settings.RoleKind.Rogue, Settings.RoleKind.Cultist,
@@ -458,9 +452,7 @@ namespace Subtitle.SettingsUI
             switch (kind)
             {
                 case Settings.RoleKind.Player: fallback = "玩家"; break;
-#if GAME_IL2CPP
                 case Settings.RoleKind.Narrator: return I18n.Text("NativeNarration.Label", "旁白");
-#endif
                 case Settings.RoleKind.Teammate: fallback = "队友"; break;
                 case Settings.RoleKind.PmcBear: fallback = "PMC·BEAR"; break;
                 case Settings.RoleKind.PmcUsec: fallback = "PMC·USEC"; break;
@@ -540,9 +532,7 @@ namespace Subtitle.SettingsUI
                 _picture.uvRect = new Rect((1-w)/2,(1-h)/2,w,h);
             }
             bool voices = true;
-#if GAME_IL2CPP
             voices = _kind != Settings.RoleKind.Narrator;
-#endif
             bool sub = _panoramic || _demo.HasValue || Settings.EnableSubtitle?.Value != false;
             bool dm = _panoramic || voices && (_demo.HasValue || Settings.EnableDanmaku?.Value == true);
             bool bubble = _panoramic || voices && (_demo.HasValue || Settings.EnableWorld3D?.Value == true);
@@ -603,7 +593,6 @@ namespace Subtitle.SettingsUI
             Settings.ApplySubtitleTextOverrides(_subText);
             if (_panoramic) _subText.fontSize = _hudSubtitleFontSize;
             _subText.color = Settings.GetTextColor(_kind, Settings.Channel.Subtitle);
-#if GAME_IL2CPP
             if (_kind == Settings.RoleKind.Narrator)
             {
                 line = NativeNarration.FormatNarratorPreview(GetSampleLine(I18n.Text("NativeNarration.Sample", "这里已经很久没有人来过了。")),
@@ -612,7 +601,6 @@ namespace Subtitle.SettingsUI
                 _renderers[0].SetPlan(_demo.HasValue ? SubtitleEffectPlan.Demo(_demo.Value, line, null) : null,
                     Time.unscaledTime, 23);
             }
-#endif
 
             bool wrap = Settings.SubtitleWrap != null && Settings.SubtitleWrap.Value;
             int limit = Settings.SubtitleWrapLength != null ? Settings.SubtitleWrapLength.Value : 0;

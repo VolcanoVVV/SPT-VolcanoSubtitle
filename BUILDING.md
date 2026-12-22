@@ -2,23 +2,7 @@
 
 **简体中文** · [English](BUILDING.en.md)
 
-[Mono 构建与部署](#mono-构建与部署) · [5.0 构建与依赖](#50-构建与依赖) · [自动回归](#自动回归) · [游戏内验证](#游戏内验证) · [打包与发布](#打包与发布)
-
-Mono 和 IL2CPP 共用字幕、弹幕、3D 气泡、设置和语言资源。各版本按目标安装引用游戏程序集，5.0 的专用工程和补丁在 `IL2CPP/`。
-
-## Mono 构建与部署
-
-支持 SPT 3.11、4.0 和 4.1，使用 .NET Framework 4.7.1 引用程序集。游戏目录在 `Subtitle.csproj` 配置。各版本使用相应的 `Debug-3.11`、`Debug-4.0`、`Debug-4.1` 或 `Release-*`。普通 `Debug`、`Release` 使用 4.1 引用。
-
-```powershell
-# 仅构建
-dotnet build Subtitle.csproj -c Release-4.1 -p:DeployToGame=false
-
-# 构建并部署到配置的本机测试目录
-dotnet build Subtitle.csproj -c Debug-4.1
-```
-
-部署更新 `BepInEx/plugins/subtitle/Subtitle.dll`，语言资源、预设和过滤表只在目标缺失时补齐。对需要手动更新的资源，先备份本地修改，再从对应构建的包中合并。
+`main` 只构建 SPT 5.0 IL2CPP。旧版 Mono 的必要维护请切换至 [4.1-legacy](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/tree/4.1-legacy)。
 
 ## 5.0 构建与依赖
 
@@ -55,19 +39,19 @@ dotnet run --file Tests/CheckIl2CppPackage.cs -- "D:\Games\SPT 5.0" "ReleasePack
 4. 用共用声线的第三方 Bot 与原版 Bot 各触发一次，检查角色专属台词、原版回退、实例解绑和退局清理。
 5. 在高密度语音及低显示容量下核对过滤、排队和拒绝状态。打开详细日志时检查限频。Fika 主机与队友客户端分别测试自己、队友和 AI 的远端语音与去重。
 6. 5.0 在 F9 切换「接管游戏原生字幕」，检查开局视频、旁白、商人和录音的开关、语言、说话者与时间轴，以及关闭界面时的清理。
+7. 在 F9 切换英语、中文和俄语，检查三个频道的字体选项和混排效果，并确认「塔科夫战术」旁白正文为白色。
 
 排查步骤见 [诊断与日志](docs/DIAGNOSTICS.md)。改界面文字见 [本地化维护](docs/LOCALIZATION.md)。第三方接入见 [字幕 API](docs/SUBTITLE_API.md)。
 
 ## 打包与发布
 
 ```powershell
-dotnet msbuild Subtitle.csproj -t:Package -p:Configuration=Release-4.1 -p:DeployToGame=false
 dotnet build IL2CPP/Subtitle.IL2CPP.csproj -c Release -t:Package
 ```
 
 需要中文默认版时，在打包命令追加 `-p:SubtitleInitialLanguage=ch`。默认构建使用英文，已有安装继续读取玩家选定的语言。
 
-Mono 输出到 `ReleasePackages/<配置>/`，IL2CPP 输出到 `ReleasePackages/Release-5.0-IL2CPP/`。各自的插件树始于 `BepInEx/plugins/subtitle/`。打包只生成目录。`build-all.bat` 打包六种 Mono 配置，再按 FontReplace 自己的工程配置构建该项目。
+也可以运行 `build-all.bat`，将 5.0 Release 构建输出至 `ReleasePackages/Release-5.0-IL2CPP/`。打包不会自动部署到游戏。
 
 1. 同步插件版本声明、首页、更新记录和 Git 标签。运行回归并分别构建目标版本。
 2. 核对每个包中的 DLL 哈希、许可证、语言、预设和台词过滤表。用独立打包目录避免旧产物混入。

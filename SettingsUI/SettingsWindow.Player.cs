@@ -73,8 +73,9 @@ namespace Subtitle.SettingsUI
                 Settings.World3DVerticalOffsetY, Settings.World3DWorldScale, Settings.World3DSmoothingEnabled,
                 Settings.SubtitleOutlineEnabled, Settings.DanmakuOutlineEnabled, Settings.World3DOutlineEnabled,
                 Settings.SubtitleBgEnabled, Settings.World3DBGEnabled,
-                Settings.SubtitleChineseFont, Settings.SubtitleWesternFont, Settings.DanmakuChineseFont,
-                Settings.DanmakuWesternFont, Settings.World3DChineseFont, Settings.World3DWesternFont,
+                Settings.SubtitleChineseFont, Settings.SubtitleRussianFont, Settings.SubtitleWesternFont,
+                Settings.DanmakuChineseFont, Settings.DanmakuRussianFont, Settings.DanmakuWesternFont,
+                Settings.World3DChineseFont, Settings.World3DRussianFont, Settings.World3DWesternFont,
                 Settings.SubtitleAnimationEnabled, Settings.World3DFadeInSec, Settings.World3DFadeOutSec,
                 Settings.SubtitleWrap, Settings.World3DWrap, Settings.SubtitleMarqueeEnabled
             };

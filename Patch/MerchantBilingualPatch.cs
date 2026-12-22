@@ -1,4 +1,3 @@
-#if GAME_4_1 || GAME_IL2CPP
 using System;
 using System.Collections.Generic;
 using EFT;
@@ -13,21 +12,13 @@ namespace Subtitle.Patch
     [HarmonyPatch(typeof(TraderDialogWindow), nameof(TraderDialogWindow.Redraw))]
     internal static class MerchantBilingualPatch
     {
-#if !GAME_IL2CPP
-        private static readonly System.Reflection.FieldInfo ControllerField =
-            AccessTools.DeclaredField(typeof(TraderDialogWindow), "_dialogController");
-#endif
         [HarmonyPostfix]
         private static void Postfix(TraderDialogWindow __instance, BaseTraderDialog __0)
         {
             if (!BilingualSubtitles.Enabled || __0 == null || __instance == null || __instance._traderText == null) return;
             try
             {
-#if GAME_IL2CPP
                 var line = __instance.dialogController?.LastNpcLine;
-#else
-                var line = (ControllerField?.GetValue(__instance) as ClientDialogController)?.LastNpcLine;
-#endif
                 if (line == null) return;
                 var text = __instance._traderText;
                 string main = line.LineTextConstructor.GetDialogLine();
@@ -53,4 +44,3 @@ namespace Subtitle.Patch
         }
     }
 }
-#endif

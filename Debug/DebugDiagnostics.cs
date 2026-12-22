@@ -175,9 +175,7 @@ namespace Subtitle.DebugTools
 
     internal sealed class DebugDiagnosticsPanel : MonoBehaviour
     {
-#if GAME_IL2CPP
         public DebugDiagnosticsPanel(System.IntPtr pointer) : base(pointer) { }
-#endif
         private static DebugDiagnosticsPanel s_Instance;
         private GameObject _panel;
         private Text _body;

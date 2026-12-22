@@ -158,14 +158,6 @@ namespace Subtitle.SettingsUI
             Refresh();
         }
 
-#if GAME_IL2CPP
         private const string PerfTarget = "5.0 BE";
-#elif GAME_3_11
-        private const string PerfTarget = "3.11";
-#elif GAME_4_0
-        private const string PerfTarget = "4.0";
-#else
-        private const string PerfTarget = "4.1";
-#endif
     }
 }

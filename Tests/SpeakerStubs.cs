@@ -1,3 +1,11 @@
+namespace Il2CppInterop.Runtime.InteropTypes
+{
+    public class Il2CppObjectBase
+    {
+        public T TryCast<T>() where T : class => this as T;
+    }
+}
+
 namespace EFT
 {
     public interface IPlayer { }

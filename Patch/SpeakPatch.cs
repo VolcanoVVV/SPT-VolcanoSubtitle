@@ -15,11 +15,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using UnityEngine;
 using static Subtitle.Config.Settings;
-#if GAME_4_1
 using SpeakerClass = EFT.BaseSpeaker;
-#else
-using SpeakerClass = PhraseSpeakerClass;
-#endif
 
 [HarmonyPatch]
 public static partial class SubtitlePatch
@@ -103,7 +99,7 @@ public static partial class SubtitlePatch
         try
         {
             if (p == null) return null;
-            // 强类型：IPlayer.AccountId（4.1.x）
+            // 强类型：IPlayer.AccountId
             var direct = p.AccountId;
             if (!string.IsNullOrEmpty(direct)) return direct;
 
@@ -129,7 +125,7 @@ public static partial class SubtitlePatch
         if (p == null) return null;
         try
         {
-            // AIData.BotOwner 直取（4.1.x 强类型）
+            // AIData.BotOwner 直取
             var bo = p.AIData != null ? p.AIData.BotOwner : null;
             if (bo != null) return bo;
         }
@@ -234,7 +230,7 @@ public static partial class SubtitlePatch
     {
         if (p == null) return I18n.Text("Speaker.Unknown", "未知");
 
-        // 1) 先用 Profile.Nickname（玩家/AI 都常有，4.1.x 强类型）
+        // 1) 先用 Profile.Nickname（玩家/AI 都常有）
         try
         {
             var prof = p.Profile;
@@ -288,11 +284,7 @@ public static partial class SubtitlePatch
     }
 
     // 实际说话层：只做 Postfix
-#if GAME_IL2CPP
     [HarmonyPatch(typeof(SpeakerClass), "Play", new[] { typeof(EPhraseTrigger), typeof(ETagStatus), typeof(bool), typeof(Il2CppSystem.Nullable<int>), typeof(ETagFilter) })]
-#else
-    [HarmonyPatch(typeof(SpeakerClass), "Play")]
-#endif
     [HarmonyPostfix]
     public static void PhraseSpeakerPlayPostfix(
         SpeakerClass __instance,
@@ -411,32 +403,6 @@ public static partial class SubtitlePatch
             var gw = Singleton<GameWorld>.Instance;
             if (gw == null) return null;
 
-#if !GAME_IL2CPP
-            var tgw = Traverse.Create(gw);
-
-            // 私有字段或公开属性两种命名都兼容
-            object dictObj =
-                tgw.Field("allAlivePlayersByID")?.GetValue()
-             ?? tgw.Property("AllAlivePlayersByID")?.GetValue()
-             ?? tgw.Property("allAlivePlayersByID")?.GetValue();
-
-            if (dictObj is System.Collections.IDictionary dict)
-            {
-                // 字典 key 可能是 int 或 string，这里都处理
-                if (dict.Contains(spkId)) return dict[spkId] as IPlayer;
-                var keyStr = spkId.ToString();
-                if (dict.Contains(keyStr)) return dict[keyStr] as IPlayer;
-
-                // 有些实现用 KeyValuePair<,> 迭代时更稳
-                foreach (System.Collections.DictionaryEntry kv in dict)
-                {
-                    if (kv.Key == null || kv.Value == null) continue;
-                    if (kv.Key is int ki && ki == spkId) return kv.Value as IPlayer;
-                    if (kv.Key is string ks && ks == keyStr) return kv.Value as IPlayer;
-                }
-            }
-
-#endif
             // 遍历 AllAlivePlayersList 比 Id / ProfileId
             var list = gw.AllAlivePlayersList;
             if (list != null)
@@ -498,7 +464,7 @@ public static partial class SubtitlePatch
                     {
                         try { return bo.GetPlayer; } catch { }
                     }
-                    // 反射兜底：注意 4.1.x 是 GetPlayer 属性（旧代码取 "Player" 恒为 null）
+                    // 反射兜底：使用 GetPlayer 属性（旧代码取 "Player" 恒为 null）
                     var maybePlayer = Traverse.Create(owner).Property("GetPlayer")?.GetValue()
                                    ?? Traverse.Create(owner).Property("Player")?.GetValue();
                     return maybePlayer as IPlayer;
@@ -844,7 +810,7 @@ public static partial class SubtitlePatch
             var prof = player.Profile;
             if (prof == null) return null;
 
-            // Profile.Info 上无强类型 Voice 成员（4.1.x 编译验证），走反射多路径探测
+            // Profile.Info 上无强类型 Voice 成员，走反射多路径探测
             var tp = Traverse.Create(prof);
             var infoObj = prof.Info;
             if (infoObj != null)
@@ -909,7 +875,6 @@ public static partial class SubtitlePatch
             yield break;
         }
 
-#if GAME_IL2CPP
         var registered = gw.RegisteredPlayers;
         if (registered != null)
         {
@@ -922,68 +887,6 @@ public static partial class SubtitlePatch
         {
             yield return gw.MainPlayer;
         }
-#else
-        var t = Traverse.Create(gw);
-
-        // AllPlayers / AllPlayersList
-        object listObj =
-            t.Property("AllPlayers")?.GetValue() ??
-            t.Property("AllPlayersList")?.GetValue();
-
-        if (listObj is System.Collections.IEnumerable en1)
-        {
-            foreach (var o in en1)
-            {
-                if (o is IPlayer ip1) yield return ip1;
-                else if (o != null && o.GetType().Name.Contains("Player"))
-                {
-                    var ip2 = o as IPlayer;
-                    if (ip2 != null) yield return ip2;
-                }
-            }
-            yield break;
-        }
-
-        // RegisteredPlayers: Dictionary<*, Player>（用反射拿值）
-        var reg = t.Property("RegisteredPlayers")?.GetValue() as System.Collections.IDictionary;
-        if (reg != null)
-        {
-            foreach (System.Collections.DictionaryEntry kv in reg)
-            {
-                if (kv.Value is IPlayer ip) yield return ip;
-            }
-            // 注意不要 return，这里还有 MainPlayer 和 Bots 可尝试
-        }
-
-        // MainPlayer
-        var mainObj = t.Property("MainPlayer")?.GetValue();
-        if (mainObj is IPlayer ipMain) yield return ipMain;
-
-        // 机器人集合：_allBots / Bots / BotOwners
-        var bots = t.Field("_allBots")?.GetValue() as System.Collections.IEnumerable
-                ?? t.Field("Bots")?.GetValue() as System.Collections.IEnumerable
-                ?? t.Property("Bots")?.GetValue() as System.Collections.IEnumerable
-                ?? t.Property("BotOwners")?.GetValue() as System.Collections.IEnumerable;
-
-        if (bots != null)
-        {
-            foreach (var b in bots)
-            {
-                // BotOwner.GetPlayer（4.1.x 强类型；旧版反射 Property("Player") 恒为 null）
-                var bo = b as BotOwner;
-                if (bo != null)
-                {
-                    IPlayer gp = null;
-                    try { gp = bo.GetPlayer; } catch { }
-                    if (gp != null) yield return gp;
-                    continue;
-                }
-                var bp = Traverse.Create(b).Property("GetPlayer")?.GetValue()
-                      ?? Traverse.Create(b).Property("Player")?.GetValue();
-                if (bp is IPlayer ip3) yield return ip3;
-            }
-        }
-#endif
     }
 
     private static float? GetDynamicHearingRange(IPlayer mainPlayer, TaggedClip clip, VoiceSample detail)
