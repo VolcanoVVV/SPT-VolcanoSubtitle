@@ -363,37 +363,21 @@ public sealed class BackgroundSpec
 
         internal static TMP_FontAsset ResolveChannelFontFile(string name)
         {
-            return string.IsNullOrWhiteSpace(name) ? null : TryLoadBundleTMPFont(new List<string> { name });
-        }
-
-        private static TMP_FontAsset _chineseGameFont;
-        private static float _retryChineseFontAt;
-
-        internal static TMP_FontAsset FindChineseGameFont()
-        {
-            if (_chineseGameFont != null) return _chineseGameFont;
-            var font = TMP_Settings.defaultFontAsset;
-            if (font != null && font.HasCharacter('中', true, false))
-                return _chineseGameFont = font;
-            // A non-CJK install may have no fallback at all. Avoid a global resource
-            // scan for every channel and every line, but allow fonts loaded later.
-            float now = Time.realtimeSinceStartup;
-            if (now < _retryChineseFontAt) return null;
-            _retryChineseFontAt = now + 10f;
-            var assets = Resources.FindObjectsOfTypeAll<TMP_FontAsset>();
-            foreach (var candidate in assets)
+            if (string.IsNullOrWhiteSpace(name)) return null;
+            if (_bundleTmpFontCache != null && _bundleTmpFontCache.TryGetValue(name, out var cached))
             {
-                if (candidate != null && candidate.material != null && candidate.HasCharacter(0x4e2d))
-                    return _chineseGameFont = candidate;
+                if (cached != null) return cached;
+                _bundleTmpFontCache.Remove(name);
             }
-            return null;
+            if (_bundleTmpFontMissCache?.Contains(name) == true) return null;
+            return TryLoadBundleTMPFont(new List<string> { name });
         }
 
         // 清空资源包字体缓存：局内替换/新增同名字体文件后，由设置界面的「刷新」按钮调用，
-        // 强制下次解析重新从磁盘加载（定向失效，不影响游戏字体缓存）
+        // 下次解析重新从磁盘加载，并允许重新查找游戏内中文回退字体。
         public static void InvalidateBundleFontCache()
         {
-            _retryChineseFontAt = 0f;
+            SubtitleChannelFonts.ResetGameFontLookup();
             if (_bundleFontCache != null) _bundleFontCache.Clear();
             if (_bundleTmpFontCache != null) _bundleTmpFontCache.Clear();
             if (_bundleFontMissCache != null) _bundleFontMissCache.Clear();
@@ -715,14 +699,17 @@ public sealed class BackgroundSpec
             if (_gameTmpFontCache != null) return;
             _gameTmpFontCache = new Dictionary<string, TMP_FontAsset>(StringComparer.OrdinalIgnoreCase);
 
-            TMP_FontAsset[] all = Resources.FindObjectsOfTypeAll<TMP_FontAsset>();
-            if (all == null) return;
-            for (int i = 0; i < all.Length; i++)
+            using (SubtitlePerformance.Measure(PerfPart.FontScan))
             {
-                TMP_FontAsset font = all[i];
-                if (font == null || string.IsNullOrEmpty(font.name)) continue;
-                if (!_gameTmpFontCache.ContainsKey(font.name))
-                    _gameTmpFontCache.Add(font.name, font);
+                TMP_FontAsset[] all = Resources.FindObjectsOfTypeAll<TMP_FontAsset>();
+                if (all == null) return;
+                for (int i = 0; i < all.Length; i++)
+                {
+                    TMP_FontAsset font = all[i];
+                    if (font == null || string.IsNullOrEmpty(font.name)) continue;
+                    if (!_gameTmpFontCache.ContainsKey(font.name))
+                        _gameTmpFontCache.Add(font.name, font);
+                }
             }
         }
 

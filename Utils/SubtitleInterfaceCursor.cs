@@ -18,6 +18,14 @@ namespace Subtitle.Utils
         internal static bool AltShortcutEnabled =>
             Settings.ShowDeveloperOptions?.Value == true && Settings.HoldAltForCursor?.Value == true;
 
+        internal static void Release()
+        {
+            BlocksGameplay = false;
+            if (!s_Claimed) return;
+            s_Claimed = false;
+            VoiceDebugInputPatch.RefreshSubtitleEventSystem(false);
+        }
+
         internal static void Update()
         {
             bool focused = Application.isFocused;

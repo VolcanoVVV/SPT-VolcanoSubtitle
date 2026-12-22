@@ -4,7 +4,7 @@ namespace UnityEngine
     public class Component { public Transform transform; public int GetInstanceID() => 1; }
     public class Transform { public string name; public Transform parent; }
     public class AudioClip { public string name; public float length = 1; }
-    public struct Color { public static Color white => new Color(); }
+    public struct Color { public float a; public static Color white => new Color(); }
     public static class ColorUtility { public static string ToHtmlStringRGB(Color c) => "FFFFFF"; }
     public static class Random
     {
@@ -33,6 +33,7 @@ namespace BepInEx.Logging
     public class ManualLogSource
     {
         public void LogInfo(object s) { }
+        public void LogError(object s) { }
         public void LogWarning(object s) { }
     }
     public static class Logger { public static ManualLogSource CreateLogSource(string s) => new ManualLogSource(); }
@@ -55,6 +56,11 @@ namespace Subtitle.Config
     {
         public enum RoleKind { Unknown }
         public enum Channel { Subtitle, Danmaku, World3D }
+        public static Entry<bool> EnableWorld3D = new Entry<bool>(true);
+        public static System.Func<Channel, string> ChineseSelection;
+        public static string GetChannelChineseFont(Channel channel) => ChineseSelection == null ? "east" : ChineseSelection(channel);
+        public static string GetChannelWesternFont(Channel channel) => "west";
+        public static SubtitleSystem.FontSpec GetLegacyChannelFontSpec(Channel channel) => null;
         public static Entry<bool> EnableSubtitle = new Entry<bool>(true), EnableDanmaku = new Entry<bool>(true),
             EnableMapBroadcastSubtitle = new Entry<bool>(true), EnableMapBroadcastDanmaku = new Entry<bool>(true),
             MapBroadcastDebug = new Entry<bool>(false), SubtitleShowRoleTag = new Entry<bool>(false),
@@ -95,7 +101,7 @@ namespace Subtitle.Config
 }
 namespace SubtitleSystem
 {
-    public class SubtitleManager
+    public partial class SubtitleManager
     {
         public static SubtitleManager Instance = new SubtitleManager();
         public bool isActiveAndEnabled = true;
@@ -103,10 +109,11 @@ namespace SubtitleSystem
         public readonly System.Collections.Generic.List<string> Danmaku = new System.Collections.Generic.List<string>();
         public void AddSubtitle(string text, UnityEngine.Color color, float duration) => Subtitles.Add(text);
         public void AddDanmaku(string text, UnityEngine.Color color) => Danmaku.Add(text);
-        public bool TryAddSubtitle(string text, UnityEngine.Color color, float duration, Subtitle.Config.Settings.RoleKind kind,
-            float voiceDurationSec = 0f)
-        { AddSubtitle(text, color, duration); return true; }
-        public bool TryAddDanmaku(string text, UnityEngine.Color color)
-        { AddDanmaku(text, color); return true; }
+        internal Subtitle.Utils.SubtitleEffectPlan SubtitlePlan, DanmakuPlan;
+        internal bool TryAddSubtitle(string text, UnityEngine.Color color, float duration, Subtitle.Config.Settings.RoleKind kind,
+            Subtitle.Utils.SubtitleEffectPlan effects = null, float voiceDurationSec = 0f)
+        { SubtitlePlan = effects; AddSubtitle(text, color, duration); return true; }
+        internal bool TryAddDanmaku(string text, UnityEngine.Color color, Subtitle.Utils.SubtitleEffectPlan effects = null)
+        { DanmakuPlan = effects; AddDanmaku(text, color); return true; }
     }
 }

@@ -32,17 +32,18 @@ namespace Subtitle.SettingsUI
 
         private void CloseCustomDialogue()
         {
-            PhraseFilterPanel.CloseForDialogue();
+            var panel = _customDialogue;
+            if (panel != null) panel.SetActive(false);
+            _customDialogue = null;
             _canCloseCustomDialogue = null;
-            _stopEffects?.Invoke();
-            _linePreviewEffects?.Clear();
+            OverlaySafety.Attempt("filter close", PhraseFilterPanel.CloseForDialogue);
+            if (_stopEffects != null) OverlaySafety.Attempt("preview stop", _stopEffects);
+            if (_linePreviewEffects != null) OverlaySafety.Attempt("preview clear", _linePreviewEffects.Clear);
             _linePreviewEffects = null;
             _tickLibrary = _tickEffects = _stopEffects = _refreshPersonalRules = null;
-            if (_customDialogue == null) return;
-            _customDialogue.SetActive(false);
-            Destroy(_customDialogue);
-            _customDialogue = null;
-            _previewPanel.gameObject.SetActive(true);
+            if (panel == null) return;
+            Destroy(panel);
+            if (_previewPanel != null) _previewPanel.gameObject.SetActive(true);
             UpdateCategoryHighlight();
         }
 
@@ -51,8 +52,8 @@ namespace Subtitle.SettingsUI
             if (_customDialogue != null || _windowRt == null) return;
             HideFloatingHintInstance();
             var shield = UiWidgets.CreateRect(_windowRt, "CustomDialogueShield", Vector2.zero, Vector2.one, Vector2.zero, new Vector2(0,-88));
-            shield.gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, .85f);
             _customDialogue = shield.gameObject;
+            shield.gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, .85f);
             _previewPanel.gameObject.SetActive(false);
             UpdateCategoryHighlight();
             var box = Panel(shield, "CustomDialogue", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, ShellBase);
@@ -558,16 +559,20 @@ namespace Subtitle.SettingsUI
             void FindInVoice(string key, string query)
             {
                 bool allVoice = query.Length == 0 || Contains(key, query) || Contains(PhraseFilterPanel.GetVoiceDisplayName(key), query);
-                foreach (var group in PhraseSubtitle.GetEditorIndex(language, key).OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase))
+                foreach (var group in PhraseSubtitle.SortedEditorIndex(language, key))
                 {
                     bool allEvent = allVoice || Contains(group.Key, query) || Contains(PhraseFilterPanel.FormatTriggerLabel(group.Key), query);
-                    PhraseFilterPanel.SortNetIdList(group.Value);
                     foreach (string id in group.Value)
                     {
                         var entry = PhraseSubtitle.GetEditorText(language, key, group.Key, id);
-                        string matched = allEvent || Contains(id, query) || Contains(entry.Edited, query) ? null :
-                            entry.Original?.Find(line => Contains(line, query));
-                        if (!allEvent && !Contains(id, query) && !Contains(entry.Edited, query) && matched == null) continue;
+                        string matched = null;
+                        if (!allEvent && !Contains(id, query) && !Contains(entry.Edited, query))
+                        {
+                            if (entry.Original != null)
+                                foreach (var line in entry.Original)
+                                    if (Contains(line, query)) { matched = line; break; }
+                            if (matched == null) continue;
+                        }
                         string mark = entry.Edited == null ? "" : I18n.Text("Player.Edited", "已编辑") + " · ";
                         if (scope == LibraryScope.Mine)
                         {

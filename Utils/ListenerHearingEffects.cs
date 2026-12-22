@@ -7,7 +7,6 @@ using UnityEngine;
 using Audio.Effects;
 #else
 using System.Reflection;
-using HarmonyLib;
 #if GAME_3_11
 using HealthConfiguration = BackendConfigSettingsClass;
 using ZombieInfectionEffect = GInterface329;
@@ -25,17 +24,31 @@ namespace Subtitle.Utils
     internal static class ListenerHearingEffects
     {
 #if !GAME_IL2CPP
+        // Resolve only the declared fields we read, including private base members.
+        // No Harmony startup, instance reads or game callbacks during menu warmup.
+        private static FieldInfo Field(Type type, string name)
+        {
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public |
+                                       BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+            for (; type != null; type = type.BaseType)
+            {
+                var field = type.GetField(name, flags);
+                if (field != null) return field;
+            }
+            return null;
+        }
+
         // All three supported Mono clients store the actual length and end time in these fields.
-        private static readonly FieldInfo TinnitusDuration = AccessTools.Field(typeof(BetterAudio), "float_1");
-        private static readonly FieldInfo TinnitusEndTime = AccessTools.Field(typeof(BetterAudio), "float_2");
+        private static readonly FieldInfo TinnitusDuration = Field(typeof(BetterAudio), "float_1");
+        private static readonly FieldInfo TinnitusEndTime = Field(typeof(BetterAudio), "float_2");
 #if GAME_4_1
-        private static readonly FieldInfo TinnitusPaused = AccessTools.Field(typeof(BetterAudio), "_isInitialized");
+        private static readonly FieldInfo TinnitusPaused = Field(typeof(BetterAudio), "_isInitialized");
         // 4.1 client builds expose this field under different names.
         private static readonly FieldInfo InfectionBuildupTime =
-            AccessTools.Field(typeof(EffectsSettings.ZombieInfectionSettings), "СumulativeTime") ??
-            AccessTools.Field(typeof(EffectsSettings.ZombieInfectionSettings), "float_0");
+            Field(typeof(EffectsSettings.ZombieInfectionSettings), "СumulativeTime") ??
+            Field(typeof(EffectsSettings.ZombieInfectionSettings), "float_0");
 #else
-        private static readonly FieldInfo TinnitusPaused = AccessTools.Field(typeof(BetterAudio), "bool_0");
+        private static readonly FieldInfo TinnitusPaused = Field(typeof(BetterAudio), "bool_0");
 #endif
 #endif
         internal static float ReadLocalTinnitus()
@@ -54,7 +67,23 @@ namespace Subtitle.Utils
             }
         }
 
-        private static float ReadTinnitus(BetterAudio audio)
+        // Warm the actual listener's read-only health query. No health values
+        // or listener references survive the slice. Range is recomputed on Play.
+        internal static bool PrepareListener()
+        {
+            if (Config.Settings.DynamicHearingEffectsEnabled?.Value != true) return false;
+            var audio = Singleton<BetterAudio>.Instance;
+            var listener = audio != null ? audio.ListenerPlayer : null;
+            var health = listener != null && listener.IsYourPlayer ? listener.HealthController : null;
+            if (health == null || !health.IsAlive) return false;
+            var effects = Read(audio, health, null);
+            _ = effects.GetRangeMultiplier(
+                Config.Settings.DynamicHearingTinnitusRangePercent?.Value ?? DynamicHearingRange.DefaultTinnitusRangePercent,
+                Config.Settings.DynamicHearingInfectionEffectPercent?.Value ?? DynamicHearingRange.NormalRangePercent);
+            return true;
+        }
+
+        internal static float ReadTinnitus(BetterAudio audio)
         {
             try
             {
@@ -86,9 +115,12 @@ namespace Subtitle.Utils
         }
 
         // Call for the living local player who owns the current BetterAudio listener.
-        internal static HearingEffectState Read(BetterAudio audio, IHealthController health)
+        internal static HearingEffectState Read(BetterAudio audio, IHealthController health,
+            SubtitlePerformance.VoiceSample detail)
         {
+            detail?.Mark(SubtitlePerformance.VoicePoint.EffectsEntry);
             float tinnitus = ReadTinnitus(audio);
+            detail?.Mark(SubtitlePerformance.VoicePoint.TinnitusRead);
 #if GAME_IL2CPP
             // This client models infection with filter curves and has no hearing-range percentage.
             return new HearingEffectState(tinnitus, 0f, 0f);
@@ -98,6 +130,7 @@ namespace Subtitle.Utils
             try
             {
                 var effect = health.FindActiveEffect<ZombieInfectionEffect>(EBodyPart.Head);
+                detail?.Mark(SubtitlePerformance.VoicePoint.InfectionQuery);
                 if (effect != null)
                 {
                     var settings = Singleton<HealthConfiguration>.Instance?.Health?.Effects?.ZombieInfection;

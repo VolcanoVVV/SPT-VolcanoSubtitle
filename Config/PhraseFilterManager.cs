@@ -510,7 +510,20 @@ namespace Subtitle.Config
             Dictionary<string, List<string>> map = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
             if (string.IsNullOrEmpty(voiceKey)) return map;
 
-            JObject root = GetVoiceRoot(voiceKey);
+            var path = GetVoicePath(voiceKey);
+            var table = SubtitleSystem.PhraseSubtitle.TableForFile(path);
+            if (table != null)
+            {
+                foreach (var entry in table)
+                {
+                    var keys = new List<string>(entry.Value.Keys);
+                    keys.Sort(StringComparer.OrdinalIgnoreCase);
+                    map[entry.Key] = keys;
+                }
+                return map;
+            }
+
+            JObject root = GetVoiceJsonByPath(path);
             if (root == null) return map;
 
             foreach (JProperty prop in root.Properties())
@@ -549,7 +562,13 @@ namespace Subtitle.Config
             if (string.IsNullOrEmpty(voiceKey) || string.IsNullOrEmpty(trigger) || string.IsNullOrEmpty(netId))
                 return string.Empty;
 
-            JObject root = GetVoiceRoot(voiceKey);
+            var path = GetVoicePath(voiceKey);
+            var table = SubtitleSystem.PhraseSubtitle.TableForFile(path);
+            if (table != null)
+                return table.TryGetValue(trigger, out var ids) && ids.TryGetValue(netId, out var lines)
+                    ? string.Join("\n", lines) : string.Empty;
+
+            JObject root = GetVoiceJsonByPath(path);
             if (root == null) return string.Empty;
 
             JToken trigToken = root[trigger];
@@ -623,7 +642,7 @@ namespace Subtitle.Config
             }
         }
 
-        private static JObject GetVoiceRoot(string voiceKey)
+        private static string GetVoicePath(string voiceKey)
         {
             if (string.IsNullOrEmpty(voiceKey)) return null;
 
@@ -638,7 +657,7 @@ namespace Subtitle.Config
                 s_voicePathCache[voiceKey] = path;
             }
 
-            return GetVoiceJsonByPath(path);
+            return path;
         }
 
         // 供外部（设置面板“随机测试”等）按路径复用同一份 JSON 缓存

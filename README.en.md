@@ -12,9 +12,13 @@ Version **2.4.2** starts in English on a fresh installation. Change the language
 
 ## Install and start
 
-1. Close the game and download the package for your SPT build. Versions 3.11, 4.0, and 4.1 have separate Mono packages. The experimental 5.0 BE IL2CPP package includes the managed library at `BepInEx/plugins/Newtonsoft.Json.dll`. You can keep an existing compatible 13.x copy. [Downloads and tested versions](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases)
+1. Close the game and download the package for your SPT build. Versions 3.11, 4.0, and 4.1 have separate Mono packages. For SPT 5.0, use the IL2CPP package for the stable release. Keep `Subtitle.dll` and `Volcano.Subtitle.Json.dll` together in the `subtitle` directory. [Downloads and tested versions](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases)
 2. Merge the package's `BepInEx` folder into the game root. Check for `BepInEx/plugins/subtitle/Subtitle.dll`. Before updating, back up edited lines, presets, filters, `BepInEx/config/com.volcano.subtitle.cfg`, and `BepInEx/plugins/subtitle/user/`.
 3. Start the game and press **F9** and use **Language** at the bottom right. A fresh configuration uses the Tarkov Tactical preset with subtitles, 3D bubbles, and dynamic hearing enabled. You can turn on scrolling comments separately.
+
+When upgrading from 5.0 BE, leave the old package’s `BepInEx/plugins/Newtonsoft.Json.dll` behind. If already installed, confirm it came from the old subtitle package and no other mod needs it before moving it outside the game folder as a backup. Keep the game-generated files in `BepInEx/interop`.
+
+If a settings or debug panel blocks your view, press **Ctrl + Shift + F9** to hide the mod’s panels and release input. This fixed shortcut works with debug tools off. See [UI recovery and diagnostics](docs/DIAGNOSTICS.en.md).
 
 Personal data lives in BepInEx/plugins/subtitle/user/. The dialogue and effects folders store custom lines and effect rules. On first launch, known files are migrated from BepInEx/subtitle/ and then from config. Existing files take priority. Conflicting copies go to user/archive/. The main CFG stays in BepInEx/config/.
 

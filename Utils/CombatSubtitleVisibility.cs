@@ -45,6 +45,8 @@ namespace Subtitle.Utils
         internal void Update(float now, bool active, CombatSubtitleMode stack, CombatSubtitleMode danmaku,
             CombatSubtitleMode world3D, float dimOpacity, float fadeOut, float fadeIn)
         {
+            if (float.IsNaN(dimOpacity)) dimOpacity = 1f;
+            dimOpacity = Math.Max(0f, Math.Min(1f, dimOpacity));
             _stack.Update(now, Target(active, stack, dimOpacity), fadeOut, fadeIn);
             _danmaku.Update(now, Target(active, danmaku, dimOpacity), fadeOut, fadeIn);
             _world3D.Update(now, Target(active, world3D, dimOpacity), fadeOut, fadeIn);
@@ -70,7 +72,7 @@ namespace Subtitle.Utils
             internal void Update(float now, float target, float fadeOut, float fadeIn)
             {
                 // Sample the existing transition before reversing it or changing its target.
-                float progress = _duration <= 0f ? 1f : Math.Min(1f, (now - _start) / _duration);
+                float progress = _duration <= 0f || now < _start ? 1f : Math.Min(1f, (now - _start) / _duration);
                 Opacity = progress >= 1f ? _target : _from + (_target - _from) * progress;
                 if (_target == target) return;
 
@@ -78,7 +80,11 @@ namespace Subtitle.Utils
                 _target = target;
                 _start = now;
                 _duration = target < _from ? fadeOut : fadeIn;
-                if (_duration <= 0f) Opacity = target;
+                if (!(_duration > 0f) || float.IsInfinity(_duration))
+                {
+                    _duration = 0f;
+                    Opacity = target;
+                }
             }
         }
     }

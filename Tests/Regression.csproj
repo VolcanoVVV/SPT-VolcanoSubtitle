@@ -6,10 +6,13 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- 使用 SDK 自带依赖，不需要从 NuGet 下载，也不加载游戏或 Unity。 -->
-    <Reference Include="Newtonsoft.Json" HintPath="$(MSBuildSDKsPath)/../Newtonsoft.Json.dll" />
+    <Reference Condition="'$(SubtitleJsonPath)' == ''" Include="Newtonsoft.Json" HintPath="$(MSBuildSDKsPath)/../Newtonsoft.Json.dll" />
+    <Reference Condition="'$(SubtitleJsonPath)' != ''" Include="Volcano.Subtitle.Json" HintPath="$(SubtitleJsonPath)" />
     <Compile Include="Regression.cs" />
     <Compile Include="../Debug/SubtitlePerformance.cs" />
     <Compile Include="Stubs.cs" />
+    <Compile Include="OverlayStubs.cs" />
+    <Compile Include="../Utils/OverlaySafety.cs" />
     <Compile Include="TextMeshStubs.cs" />
     <Compile Include="../Patch/SubtitleTextWarpPatch.cs" />
     <Compile Include="../Config/TriggerFilter.cs" />
@@ -21,10 +24,14 @@
     <Compile Include="../Utils/VoiceLanguages.cs" />
     <Compile Include="../Utils/SubtitleUserFiles.cs" />
     <Compile Include="../Utils/MerchantOriginals.cs" />
+    <Compile Include="../Utils/VoiceGate.cs" />
+    <Compile Include="../Utils/SpeakerIndex.cs" />
+    <Compile Include="SpeakerStubs.cs" />
     <Compile Include="../Utils/DynamicHearingRange.cs" />
     <Compile Include="../Utils/DistanceOrigin.cs" />
     <Compile Include="../Utils/World3DBubbleRules.cs" />
     <Compile Include="../Utils/SubtitleEffectText.cs" />
+    <Compile Include="../Utils/DebugDialogueEffects.cs" />
     <Compile Include="../Utils/CustomSubtitleEffects.cs" />
     <Compile Include="../Utils/SubtitleEffectRules.cs" />
     <Compile Include="../Utils/PresetFiles.cs" />
@@ -35,6 +42,10 @@
     <Compile Include="../Patch/LabRadioPatch.cs" />
     <Compile Include="../SubtitleUI/PhraseSubtitle.cs" />
     <Compile Include="../SubtitleUI/SubtitleFontFiles.cs" />
+    <Compile Include="../SubtitleUI/SubtitleChannelFonts.cs" />
+    <Compile Include="../SubtitleUI/SubtitleFontWarmup.cs" />
+    <Compile Include="FontStubs.cs" />
+    <Compile Include="../SubtitleUI/SubtitleMetrics.cs" />
     <Compile Include="../SubtitleUI/CharacterDialogue.cs" />
     <Compile Include="../SubtitleUI/CustomDialogueStore.cs" />
     <Compile Include="../IL2CPP/NativeNarrationText.cs" />

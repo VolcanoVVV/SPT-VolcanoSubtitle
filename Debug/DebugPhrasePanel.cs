@@ -77,18 +77,23 @@ namespace Subtitle.DebugTools
                 return;
             }
 
-            s_Instance = this;
-            BuildUI();
-            _panelBg.SetActive(false);
+            try
+            {
+                BuildUI();
+                OverlaySafety.Voice.Bind(_canvas, _panelBg, _debugPanelGroup);
+                s_Instance = this;
+            }
+            catch (Exception error)
+            {
+                if (_canvas != null) _canvas.gameObject.SetActive(false);
+                OverlaySafety.Failure("debug build", error);
+            }
         }
 
         void OnDestroy()
         {
-            if (s_Instance == this)
-            {
-                if (_panelBg != null && _panelBg.activeSelf) Hide();
-                s_Instance = null;
-            }
+            OverlaySafety.Voice.Detach(_canvas);
+            if (s_Instance == this) s_Instance = null;
         }
 
         public static void RefreshLocalization()
@@ -113,7 +118,17 @@ namespace Subtitle.DebugTools
 
         private void Hide()
         {
-            if (_panelBg != null) _panelBg.SetActive(false);
+            OverlaySafety.Voice.Hide();
+            Suspend();
+        }
+
+        internal static void Suspend()
+        {
+            if (s_Instance != null) s_Instance.ResetObservation();
+        }
+
+        private void ResetObservation()
+        {
             _observingRaid = false;
             _observingAltHeld = false;
             _previousBotHint = null;
@@ -125,6 +140,7 @@ namespace Subtitle.DebugTools
         {
             // Canvas
             var goCanvas = new GameObject("PhraseCanvas");
+            goCanvas.SetActive(false);
             goCanvas.transform.SetParent(this.transform, false);
             _canvas = goCanvas.AddComponent<Canvas>();
             _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -230,7 +246,7 @@ namespace Subtitle.DebugTools
 
         public void Show()
         {
-            if (_panelBg == null || Settings.EnableDebugTools?.Value != true) return;
+            if (s_Instance != this || _panelBg == null || Settings.EnableDebugTools?.Value != true) return;
             SettingsUI.SettingsWindow.CloseIfOpen();
             if (_observingRaid)
             {
@@ -238,9 +254,17 @@ namespace Subtitle.DebugTools
                 return;
             }
 
-            _panelBg.SetActive(true);
-            RefreshLocalizationInstance();
-            RefreshVoiceKeys();
+            try
+            {
+                OverlaySafety.Voice.Show();
+                RefreshLocalizationInstance();
+                RefreshVoiceKeys();
+            }
+            catch (Exception error)
+            {
+                Hide();
+                OverlaySafety.Failure("debug open", error);
+            }
         }
 
         private void RefreshLocalizationInstance()

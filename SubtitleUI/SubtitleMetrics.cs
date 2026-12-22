@@ -10,50 +10,94 @@ namespace SubtitleSystem
     // text, including font aliases and the actual line breaks. Never store TMP objects.
     internal sealed class SubtitleMetrics
     {
-        private const int Capacity = 128;
-        // Keep the most recent layout per line. Validate all layout inputs on a
-        // match without constructing or hashing an eight-field tuple on first use.
+        // Store both measurements made while wrapping a row, with a bounded
+        // FIFO of distinct strings. Never evict every other line on overflow.
         private struct Entry
         {
             internal int Font;
             internal FontStyles Style;
-            internal bool Wrap;
-            internal float Size, Width, LineSpacing, CharacterSpacing;
+            internal bool Wrap, Rich, Fragment;
+            internal float Size, Width, LineSpacing, CharacterSpacing, WordSpacing;
             internal Vector2 Bounds;
+            internal float OtherWidth;
+            internal Vector2 OtherBounds;
 
-            internal bool Matches(TextMeshProUGUI text, int font, float width) =>
-                Font == font && Width == width && Size == text.fontSize && Style == text.fontStyle &&
-                Wrap == text.enableWordWrapping && LineSpacing == text.lineSpacing &&
-                CharacterSpacing == text.characterSpacing;
+            internal bool Matches(TextMeshProUGUI text, int font) =>
+                Font == font && Size == text.fontSize && Style == text.fontStyle &&
+                Wrap == text.enableWordWrapping && Rich == text.richText &&
+                LineSpacing == text.lineSpacing && CharacterSpacing == text.characterSpacing &&
+                WordSpacing == text.wordSpacing;
         }
 
-        private readonly Dictionary<string, Entry> _sizes = new Dictionary<string, Entry>(Capacity, StringComparer.Ordinal);
+        private readonly Dictionary<string, Entry> _sizes;
+        private readonly string[] _keys;
+        private int _next;
 
-        internal void Clear() => _sizes.Clear();
-
-        internal Vector2 Measure(TextMeshProUGUI text, float width)
+        internal SubtitleMetrics(int capacity = 128)
         {
-            using (SubtitlePerformance.Measure(PerfPart.MeasureText))
+            _sizes = new Dictionary<string, Entry>(capacity, StringComparer.Ordinal);
+            _keys = new string[capacity];
+        }
+
+        internal void Clear()
+        {
+            _sizes.Clear();
+            Array.Clear(_keys, 0, _keys.Length);
+            _next = 0;
+        }
+
+        internal Vector2 Measure(TextMeshProUGUI text, float width) => Measure(text, text.text, width, false);
+
+        // TMP's string-only overload has its own sizing semantics. Fragments have
+        // a separate cache and are never substituted for a whole wrapped line.
+        internal Vector2 Fragment(TextMeshProUGUI text, string content) => Measure(text, content, 0f, true);
+
+        private static Vector2 Preferred(TextMeshProUGUI text, string content, float width, bool fragment) =>
+            fragment ? text.GetPreferredValues(content) : text.GetPreferredValues(content, width, float.PositiveInfinity);
+
+        // Exercise TMP's color tag parser and the cache's first insert on a
+        // hidden row. Never evict real lines or count the sample as playback.
+        internal Vector2 PrepareRow(TextMeshProUGUI text)
+        {
+            if (_sizes.Count != 0 || text == null || text.font == null || !text.richText || text.enableAutoSizing)
+                return default;
+            try
             {
-                string content = text.text;
+                return Measure(text, "<color=#FFFFFF>0</color> 1m", 1024f, false, warmup: true);
+            }
+            finally { Clear(); }
+        }
+
+        private Vector2 Measure(TextMeshProUGUI text, string content, float width, bool fragment, bool warmup = false)
+        {
+            using (warmup ? default : SubtitlePerformance.Measure(PerfPart.MeasureText))
+            {
                 var font = text.font;
-                if (font == null || string.IsNullOrEmpty(content) || content.Length > 1024)
-                    return text.GetPreferredValues(content, width, float.PositiveInfinity);
+                if (font == null || string.IsNullOrEmpty(content) || content.Length > 1024 || text.enableAutoSizing)
+                    return Preferred(text, content, width, fragment);
 
                 int fontId = font.GetInstanceID();
                 bool known = _sizes.TryGetValue(content, out var cached);
-                bool hit = known && cached.Matches(text, fontId, width);
-                if (SubtitlePerformance.Enabled) SubtitlePerformance.Measurement(hit);
-                if (hit) return cached.Bounds;
+                bool sameStyle = known && cached.Fragment == fragment && cached.Matches(text, fontId);
+                bool hit = sameStyle && (cached.Width == width || cached.OtherWidth == width);
+                if (!warmup && SubtitlePerformance.Enabled) SubtitlePerformance.Measurement(hit);
+                if (hit) return cached.Width == width ? cached.Bounds : cached.OtherBounds;
 
-                var size = text.GetPreferredValues(content, width, float.PositiveInfinity);
+                var size = Preferred(text, content, width, fragment);
                 if (size.x > 0 && size.y > 0 && !float.IsInfinity(size.x) && !float.IsInfinity(size.y))
                 {
-                    if (!known && _sizes.Count >= Capacity) _sizes.Clear();
+                    if (!known)
+                    {
+                        if (_keys[_next] != null) _sizes.Remove(_keys[_next]);
+                        _keys[_next] = content;
+                        _next = (_next + 1) % _keys.Length;
+                    }
                     _sizes[content] = new Entry {
                         Font = fontId, Width = width, Size = text.fontSize, Style = text.fontStyle,
-                        Wrap = text.enableWordWrapping, LineSpacing = text.lineSpacing,
-                        CharacterSpacing = text.characterSpacing, Bounds = size
+                        Wrap = text.enableWordWrapping, Rich = text.richText, Fragment = fragment,
+                        LineSpacing = text.lineSpacing,
+                        CharacterSpacing = text.characterSpacing, WordSpacing = text.wordSpacing, Bounds = size,
+                        OtherWidth = sameStyle ? cached.Width : float.NaN, OtherBounds = cached.Bounds
                     };
                 }
                 return size;

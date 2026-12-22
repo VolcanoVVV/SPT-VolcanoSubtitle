@@ -46,6 +46,24 @@ namespace Subtitle.SettingsUI
             var recordLabel = record.GetComponentInChildren<Text>(true);
             var reset = ActionButton(1, "Reset");
             var export = ActionButton(2, "Export");
+            var test = DialogueButton(Row("RandomEffects", 38, ShellBase), "TestEffects", "",
+                Vector2.zero, Vector2.one, new Vector2(2, 2), new Vector2(-2, -2));
+            var testLabel = test.GetComponentInChildren<Text>(true);
+            Fit(testLabel, 15);
+            void RefreshTest()
+            {
+                bool available = Settings.SubtitleEffectsEnabled?.Value == true;
+                test.interactable = available;
+                testLabel.text = PerfText(!available ? "TestDisabled" : DebugDialogueEffects.Enabled ? "TestOn" : "TestOff");
+                UiWidgets.SetDialogueRowColor(test, DebugDialogueEffects.Enabled
+                    ? new Color(.45f, .26f, .10f, 1) : ShellPanel);
+            }
+            test.onClick.AddManagedListener(() =>
+            {
+                if (Settings.ShowDeveloperOptions?.Value != true || Settings.SubtitleEffectsEnabled?.Value != true) return;
+                DebugDialogueEffects.SetEnabled(!DebugDialogueEffects.Enabled);
+                RefreshTest();
+            });
             var state = Cell(Row("Session", 31, ShellPanel), 0, 1, "", Gold);
             var header = Row("Columns", 28, ShellHeader);
             var bounds = new[] { 0f, .43f, .62f, .81f, 1f };
@@ -67,6 +85,7 @@ namespace Subtitle.SettingsUI
 
             void Refresh()
             {
+                RefreshTest();
                 bool active = SubtitlePerformance.Enabled;
                 recordLabel.text = PerfText(active ? "Stop" : SubtitlePerformance.HasData ? "Restart" : "Start");
                 UiWidgets.SetDialogueRowColor(record, active ? new Color(.42f,.24f,.15f,1) : new Color(.17f,.32f,.21f,1));
@@ -104,6 +123,7 @@ namespace Subtitle.SettingsUI
                     Directory.CreateDirectory(folder);
                     string name = "performance-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + ".json";
                     var data = SubtitlePerformance.Report(Plugin.PluginVersion, PerfTarget);
+                    data["uiAtExport"] = OverlaySafety.Report();
                     data["settings"] = new JObject {
                         ["subtitle"] = Settings.EnableSubtitle.Value,
                         ["danmaku"] = Settings.EnableDanmaku.Value,
@@ -130,6 +150,7 @@ namespace Subtitle.SettingsUI
             _tickPerformance = () =>
             {
                 if (!state) { _tickPerformance = null; return; }
+                if (test.interactable != (Settings.SubtitleEffectsEnabled?.Value == true)) RefreshTest();
                 if (!SubtitlePerformance.Enabled || Time.unscaledTime < next) return;
                 next = Time.unscaledTime + 1f;
                 Refresh();

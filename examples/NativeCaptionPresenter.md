@@ -1,8 +1,8 @@
-# 5.0 BE 对话窗口 / Native caption presenter
+# 5.0 对话窗口 / Native caption presenter
 
-**中文**　引用 5.0 BE 的 `Subtitle.dll`。以下成员放在已有的窗口组件中。在 Unity 主线程打开窗口时传入文本控件，切换台词时调用 `ShowLine`，关闭时调用 `CloseCaptions`。传入游戏实际提供的原生台词键，缺少原文时只显示主行。
+**中文**　引用 5.0 的 `Subtitle.dll`。以下成员放在已有的窗口组件中。在 Unity 主线程打开窗口时传入文本控件，切换台词时调用 `ShowLine`，关闭时调用 `CloseCaptions`。传入游戏实际提供的原生台词键，缺少原文时只显示主行。
 
-**English**　Reference the 5.0 BE `Subtitle.dll`. Put these members in your window component. On the Unity main thread, pass the text widget when opening the window, call `ShowLine` on each cue, and call `CloseCaptions` when the window closes. Pass the cue keys supplied by the game. The view displays a single line when original text is unavailable.
+**English**　Reference the 5.0 `Subtitle.dll`. Put these members in your window component. On the Unity main thread, pass the text widget when opening the window, call `ShowLine` on each cue, and call `CloseCaptions` when the window closes. Pass the cue keys supplied by the game. The view displays a single line when original text is unavailable.
 
 ```csharp
 // Imports: Subtitle.Api, TMPro

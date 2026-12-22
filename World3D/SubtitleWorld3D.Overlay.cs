@@ -40,6 +40,17 @@ namespace SubtitleSystem
             return _world3dOverlay;
         }
 
+        // Touch only the current view. Do not retain a loading camera, do a
+        // physics query or enable the overlay before there is a real speaker.
+        private bool PrepareOverlayProjection()
+        {
+            if (!_w3dSnap.UseOverlay || _world3dOverlay == null || _world3dOverlayRect == null) return false;
+            var camera = GetGameplayCamera();
+            if (camera == null) return false;
+            _ = new OverlayProjection(camera, _world3dOverlayRect.rect.size, _world3dOverlay.scaleFactor);
+            return true;
+        }
+
         private readonly struct OverlayProjection
         {
             private readonly Matrix4x4 _view;

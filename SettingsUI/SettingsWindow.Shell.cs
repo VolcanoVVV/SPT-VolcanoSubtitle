@@ -448,6 +448,8 @@ namespace Subtitle.SettingsUI
             var preview = UiWidgets.CreateRect(right,"SubtitlePreviewPane",Vector2.zero,Vector2.one,Vector2.zero,new Vector2(0,-50));
             preview.gameObject.AddComponent<RectMask2D>();
             _previewPanel = preview.gameObject.AddComponent<SettingsPreviewPanel>();
+            // The canvas stays inactive while the initial page is built.
+            _previewPanel.EnsureBuilt();
 
             var footer = Panel(_windowRt,"Footer",Vector2.zero,Vector2.right,Vector2.zero,new Vector2(0,59),ShellPanel);
             Panel(footer,"Rule",Vector2.up,Vector2.one,new Vector2(0,-1),Vector2.zero,Rule);

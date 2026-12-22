@@ -67,14 +67,19 @@ namespace Subtitle.Config
             return rows;
         }
 
-        // 内置 Arial 字体只取一次（原来每个文本元素都调用一次 GetBuiltinResource）
+        // Newer Unity builds renamed the built-in UI font to LegacyRuntime.
         private static Font s_defaultFont;
         internal static Font DefaultFont
         {
             get
             {
                 if (s_defaultFont == null)
-                    s_defaultFont = Resources.GetBuiltinResource<Font>("Arial.ttf");
+                {
+                    try { s_defaultFont = Resources.GetBuiltinResource<Font>("Arial.ttf"); }
+                    catch (System.ArgumentException) { /* Built-in font renamed. */ }
+                    if (s_defaultFont == null)
+                        s_defaultFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                }
                 return s_defaultFont;
             }
         }

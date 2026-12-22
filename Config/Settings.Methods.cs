@@ -415,8 +415,8 @@ namespace Subtitle.Config
                 hotkeyAttrs.DispName = chinese ? I18n.Text("F12.SettingsHotkey.Name", "设置界面 打开热键")
                     : "Settings window hotkey";
                 hotkeyAttrs.Description = chinese ? I18n.Text("F12.SettingsHotkey.Desc",
-                    "打开/关闭 图形化设置界面 的热键（默认 F9）。也可点界面右上角“关闭”退出。")
-                    : "Open or close the graphical settings window. The default hotkey is F9.";
+                    "按 F9（默认）打开或关闭设置。若字幕窗口遮挡画面，按 Ctrl + Shift + F9 收起字幕工具窗口并释放输入。")
+                    : "Use F9 by default to toggle settings. If a subtitle panel blocks your view, press Ctrl + Shift + F9 to hide the panels and release input.";
             }
             TryRefreshConfigurationManager();
         }
@@ -1007,7 +1007,7 @@ namespace Subtitle.Config
             string aiType = GetRandomAiTypeForTest(voiceKey);
             var kind = GuessRoleKindFromAiType(aiType);
             string roleName = MapAITypeLabelLocal(aiType);
-            string roleTag = roleName + "：";
+            string roleTag = roleName + I18n.SpeakerSeparator;
 
             bool showRole = showRoleEntry != null ? showRoleEntry.Value : true;
             bool showDist = showDistEntry != null ? showDistEntry.Value : true;
@@ -1223,14 +1223,28 @@ namespace Subtitle.Config
         // ===================== 构建：字体/布局/背景 =====================
         public static SubtitleSystem.FontSpec BuildSubtitleFontSpec()
         {
-            return BuildFontSpec(SubtitleFontBundleName, SubtitleFontFamilyCsv, SubtitleFontSize, 26, SubtitleFontBold, SubtitleFontItalic);
+            return BuildFontSpec(SubtitleFontBundleName, SubtitleFontFamilyCsv, Channel.Subtitle);
+        }
+
+        // Live TMP text usually needs only these three values. Defer parsing
+        // the legacy family list until a fallback font or a preset needs it.
+        private static (int Size, bool Bold, bool Italic) ReadFontStyle(Channel channel)
+        {
+            switch (channel)
+            {
+                case Channel.Danmaku:
+                    return (Math.Max(12, DanmakuFontSize?.Value ?? 24), DanmakuFontBold?.Value == true, DanmakuFontItalic?.Value == true);
+                case Channel.World3D:
+                    return (Math.Max(12, World3DFontSize?.Value ?? 26), World3DFontBold?.Value == true, World3DFontItalic?.Value == true);
+                default:
+                    return (Math.Max(12, SubtitleFontSize?.Value ?? 26), SubtitleFontBold?.Value == true, SubtitleFontItalic?.Value == true);
+            }
         }
 
         // 三个渠道共用的 FontSpec 构建；CSV 统一同时接受 ; 和 , 两种分隔符
         // （原字幕版只按 , 切，弹幕/3D 版按 ;, 切——统一为超集，不影响既有配置）
         private static SubtitleSystem.FontSpec BuildFontSpec(
-            ConfigEntry<string> bundleEntry, ConfigEntry<string> csvEntry, ConfigEntry<int> sizeEntry,
-            int defaultSize, ConfigEntry<bool> boldEntry, ConfigEntry<bool> italicEntry)
+            ConfigEntry<string> bundleEntry, ConfigEntry<string> csvEntry, Channel channel)
         {
             var spec = new SubtitleSystem.FontSpec();
             try
@@ -1250,9 +1264,7 @@ namespace Subtitle.Config
                     }
                 }
                 spec.family = list;
-                spec.size = sizeEntry != null ? Math.Max(12, sizeEntry.Value) : defaultSize;
-                spec.bold = boldEntry != null && boldEntry.Value;
-                spec.italic = italicEntry != null && italicEntry.Value;
+                (spec.size, spec.bold, spec.italic) = ReadFontStyle(channel);
             }
             catch { }
             return spec;
@@ -1284,41 +1296,51 @@ namespace Subtitle.Config
             return s;
         }
 
+        // Share defaults with the preview but keep playback in native Unity types.
+        // The live row never needs a serialized preset, HTML colors or arrays.
+        internal readonly struct RowBackground
+        {
+            internal readonly bool Enabled, Shadow, UseGraphicAlpha;
+            internal readonly string Fit, Sprite;
+            internal readonly Color? Tint;
+            internal readonly Color ShadowColor;
+            internal readonly Vector2 Padding, ShadowDistance;
+
+            internal RowBackground(bool enabled)
+            {
+                Enabled = enabled;
+                Fit = SubtitleBgFit?.Value ?? "text";
+                Sprite = SubtitleBgSprite?.Value ?? "";
+                Tint = SubtitleBgColor?.Value;
+                Padding = new Vector2(SubtitleBgPaddingX?.Value ?? 12f, SubtitleBgPaddingY?.Value ?? 6f);
+                Shadow = SubtitleBgShadowEnabled?.Value == true;
+                ShadowColor = SubtitleBgShadowColor?.Value ?? new Color(0f, 0f, 0f, 128f / 255f);
+                ShadowDistance = new Vector2(SubtitleBgShadowDistX?.Value ?? 2f, SubtitleBgShadowDistY?.Value ?? -2f);
+                UseGraphicAlpha = SubtitleBgShadowUseGraphicAlpha?.Value == true;
+            }
+        }
+
+        internal static RowBackground ReadRowBackground() => new RowBackground(SubtitleBgEnabled?.Value == true);
+
         public static SubtitleSystem.TextStyle.BackgroundSpec BuildSubtitleBackgroundSpec()
         {
-            var b = new SubtitleSystem.TextStyle.BackgroundSpec();
-            try
+            var style = ReadRowBackground();
+            return new SubtitleSystem.TextStyle.BackgroundSpec
             {
-                b.enabled = SubtitleBgEnabled != null && SubtitleBgEnabled.Value;
-                b.fit = SubtitleBgFit != null ? (SubtitleBgFit.Value ?? "text") : "text";
-                b.color = SubtitleBgColor != null ? ColorUtility.ToHtmlStringRGBA(SubtitleBgColor.Value) : null;
-                if (!string.IsNullOrEmpty(b.color)) b.color = "#" + b.color;
-
-                b.padding = new double[] {
-                    SubtitleBgPaddingX != null ? SubtitleBgPaddingX.Value : 12.0,
-                    SubtitleBgPaddingY != null ? SubtitleBgPaddingY.Value : 6.0
-                };
-                b.margin = new double[] {
-                    0.0,
-                    SubtitleBgMarginY != null ? SubtitleBgMarginY.Value : 6.0
-                };
-                b.sprite = SubtitleBgSprite != null ? (SubtitleBgSprite.Value ?? "") : "";
-
-                b.shadow = new SubtitleSystem.ShadowSpec
+                enabled = style.Enabled,
+                fit = style.Fit,
+                color = style.Tint.HasValue ? "#" + ColorUtility.ToHtmlStringRGBA(style.Tint.Value) : null,
+                padding = new double[] { style.Padding.x, style.Padding.y },
+                margin = new double[] { 0.0, SubtitleBgMarginY?.Value ?? 6f },
+                sprite = style.Sprite,
+                shadow = new SubtitleSystem.ShadowSpec
                 {
-                    enabled = SubtitleBgShadowEnabled != null && SubtitleBgShadowEnabled.Value,
-                    color = (SubtitleBgShadowColor != null)
-                        ? ("#" + ColorUtility.ToHtmlStringRGBA(SubtitleBgShadowColor.Value))
-                        : "#00000080",
-                    distance = new double[] {
-                        SubtitleBgShadowDistX != null ? SubtitleBgShadowDistX.Value : 2.0,
-                        SubtitleBgShadowDistY != null ? SubtitleBgShadowDistY.Value : -2.0
-                    },
-                    useGraphicAlpha = SubtitleBgShadowUseGraphicAlpha != null && SubtitleBgShadowUseGraphicAlpha.Value
-                };
-            }
-            catch { }
-            return b;
+                    enabled = style.Shadow,
+                    color = "#" + ColorUtility.ToHtmlStringRGBA(style.ShadowColor),
+                    distance = new double[] { style.ShadowDistance.x, style.ShadowDistance.y },
+                    useGraphicAlpha = style.UseGraphicAlpha
+                }
+            };
         }
 
         public static void ApplySubtitleTextOverrides(TextMeshProUGUI text) => ApplySubtitleTextOverrides(text, null);
@@ -1551,6 +1573,7 @@ namespace Subtitle.Config
 
         private static void ReloadLocalizedResources(string language)
         {
+            SubtitleSystem.SubtitleChannelFonts.ResetGameFontLookup();
             PhraseFilterManager.InvalidateLocaleCaches();
             SubtitleEffectRules.Invalidate();
             InvalidateRoleLabelCache();
@@ -1620,7 +1643,7 @@ namespace Subtitle.Config
 
         public static SubtitleSystem.FontSpec BuildDanmakuFontSpec()
         {
-            return BuildFontSpec(DanmakuFontBundleName, DanmakuFontFamilyCsv, DanmakuFontSize, 24, DanmakuFontBold, DanmakuFontItalic);
+            return BuildFontSpec(DanmakuFontBundleName, DanmakuFontFamilyCsv, Channel.Danmaku);
         }
 
         public static void ApplyDanmakuTextOverrides(TextMeshProUGUI text) => ApplyDanmakuTextOverrides(text, null);
@@ -1635,7 +1658,7 @@ namespace Subtitle.Config
 
         public static SubtitleSystem.FontSpec BuildWorld3DFontSpec()
         {
-            return BuildFontSpec(World3DFontBundleName, World3DFontFamilyCsv, World3DFontSize, 26, World3DFontBold, World3DFontItalic);
+            return BuildFontSpec(World3DFontBundleName, World3DFontFamilyCsv, Channel.World3D);
         }
 
         public static void ApplyWorld3DTextOverrides(UnityEngine.UI.Text text)
@@ -1697,14 +1720,14 @@ namespace Subtitle.Config
             SubtitleSystem.FontSpec spec = null, string chineseFont = null, string westernFont = null, string content = null)
         {
             if (text == null) return false;
-            spec = spec ?? GetLegacyChannelFontSpec(channel);
             SubtitleSystem.SubtitleChannelFonts.Apply(text, channel, chineseFont ?? GetChannelChineseFont(channel),
                 westernFont ?? GetChannelWesternFont(channel), spec, content);
             if (text.font == null) return false;
 
-            text.fontSize = spec.size;
-            text.fontStyle = (spec.bold ? FontStyles.Bold : FontStyles.Normal) |
-                (spec.italic ? FontStyles.Italic : FontStyles.Normal);
+            var (size, bold, italic) = spec == null ? ReadFontStyle(channel) : (spec.size, spec.bold, spec.italic);
+            text.fontSize = size;
+            text.fontStyle = (bold ? FontStyles.Bold : FontStyles.Normal) |
+                (italic ? FontStyles.Italic : FontStyles.Normal);
             text.enableWordWrapping = wrap?.Value == true;
             text.overflowMode = TextOverflowModes.Overflow;
             text.richText = true;
@@ -1811,7 +1834,24 @@ namespace Subtitle.Config
                 var vk = Path.GetFileNameWithoutExtension(file);
                 voiceKey = string.IsNullOrEmpty(vk) ? "_default" : vk;
 
-                // 复用 PhraseFilterManager 的 JSON 缓存，避免每次点击都 ReadAllText + Parse
+                var table = SubtitleSystem.PhraseSubtitle.TableForFile(file);
+                if (table != null)
+                {
+                    if (table.Count == 0) return false;
+                    var group = table.ElementAt(UnityEngine.Random.Range(0, table.Count));
+                    if (group.Value.Count == 0) return false;
+                    phrase = group.Key;
+                    if (!group.Value.TryGetValue("General", out var variants))
+                    {
+                        var entry = group.Value.ElementAt(UnityEngine.Random.Range(0, group.Value.Count));
+                        netId = entry.Key;
+                        variants = entry.Value;
+                    }
+                    text = variants[variants.Count == 1 ? 0 : UnityEngine.Random.Range(0, variants.Count)];
+                    return true;
+                }
+
+                // Legacy formats are supported by the filter's raw JSON reader.
                 var root = PhraseFilterManager.GetVoiceJsonByPath(file);
                 if (root == null) return false;
 
@@ -1973,159 +2013,82 @@ namespace Subtitle.Config
             }
         }
 
-        // —— 颜色查找表：[渠道][角色] -> ConfigEntry（首次使用时构建；键集合与原 switch 完全一致）——
-        private static Dictionary<Channel, Dictionary<RoleKind, ConfigEntry<Color>>> s_RoleColorEntries;
-        private static Dictionary<Channel, Dictionary<RoleKind, ConfigEntry<Color>>> s_TextColorEntries;
-
-        private static Dictionary<Channel, Dictionary<RoleKind, ConfigEntry<Color>>> GetRoleColorEntries()
+        // Select a live entry directly, including on the first caption after startup.
+        private static ConfigEntry<Color> GetColorEntry(RoleKind kind, Channel channel, bool role)
         {
-            if (s_RoleColorEntries == null)
+            switch (channel)
             {
-                s_RoleColorEntries = new Dictionary<Channel, Dictionary<RoleKind, ConfigEntry<Color>>>
-                {
-                    { Channel.Subtitle, new Dictionary<RoleKind, ConfigEntry<Color>>
-                        {
+                case Channel.Subtitle:
+                    switch (kind)
+                    {
+                        case RoleKind.Player: return role ? SubRole_Player : SubText_Player;
+                        case RoleKind.Teammate: return role ? SubRole_Teammate : SubText_Teammate;
+                        case RoleKind.PmcBear: return role ? SubRole_PmcBear : SubText_PmcBear;
+                        case RoleKind.PmcUsec: return role ? SubRole_PmcUsec : SubText_PmcUsec;
+                        case RoleKind.Scav: return role ? SubRole_Scav : SubText_Scav;
+                        case RoleKind.Raider: return role ? SubRole_Raider : SubText_Raider;
+                        case RoleKind.Rogue: return role ? SubRole_Rogue : SubText_Rogue;
+                        case RoleKind.Cultist: return role ? SubRole_Cultist : SubText_Cultist;
+                        case RoleKind.BossFollower: return role ? SubRole_BossFollower : SubText_BossFollower;
+                        case RoleKind.Zombie: return role ? SubRole_Zombie : SubText_Zombie;
+                        case RoleKind.Goons: return role ? SubRole_Goons : SubText_Goons;
+                        case RoleKind.Bosses: return role ? SubRole_Bosses : SubText_Bosses;
 #if GAME_IL2CPP
-                            { RoleKind.Narrator, SubRole_Narrator },
+                        case RoleKind.Narrator: return role ? SubRole_Narrator : SubText_Narrator;
 #endif
-                            { RoleKind.Player, SubRole_Player },
-                            { RoleKind.Teammate, SubRole_Teammate },
-                            { RoleKind.PmcBear, SubRole_PmcBear },
-                            { RoleKind.PmcUsec, SubRole_PmcUsec },
-                            { RoleKind.Scav, SubRole_Scav },
-                            { RoleKind.Raider, SubRole_Raider },
-                            { RoleKind.Rogue, SubRole_Rogue },
-                            { RoleKind.Cultist, SubRole_Cultist },
-                            { RoleKind.BossFollower, SubRole_BossFollower },
-                            { RoleKind.Zombie, SubRole_Zombie },
-                            { RoleKind.Goons, SubRole_Goons },
-                            { RoleKind.Bosses, SubRole_Bosses },
-                        } },
-                    { Channel.Danmaku, new Dictionary<RoleKind, ConfigEntry<Color>>
-                        {
-                            { RoleKind.Player, DmRole_Player },
-                            { RoleKind.Teammate, DmRole_Teammate },
-                            { RoleKind.PmcBear, DmRole_PmcBear },
-                            { RoleKind.PmcUsec, DmRole_PmcUsec },
-                            { RoleKind.Scav, DmRole_Scav },
-                            { RoleKind.Raider, DmRole_Raider },
-                            { RoleKind.Rogue, DmRole_Rogue },
-                            { RoleKind.Cultist, DmRole_Cultist },
-                            { RoleKind.BossFollower, DmRole_BossFollower },
-                            { RoleKind.Zombie, DmRole_Zombie },
-                            { RoleKind.Goons, DmRole_Goons },
-                            { RoleKind.Bosses, DmRole_Bosses },
-                        } },
-                    { Channel.World3D, new Dictionary<RoleKind, ConfigEntry<Color>>
-                        {
-                            { RoleKind.Player, W3dRole_Player },
-                            { RoleKind.Teammate, W3dRole_Teammate },
-                            { RoleKind.PmcBear, W3dRole_PmcBear },
-                            { RoleKind.PmcUsec, W3dRole_PmcUsec },
-                            { RoleKind.Scav, W3dRole_Scav },
-                            { RoleKind.Raider, W3dRole_Raider },
-                            { RoleKind.Rogue, W3dRole_Rogue },
-                            { RoleKind.Cultist, W3dRole_Cultist },
-                            { RoleKind.BossFollower, W3dRole_BossFollower },
-                            { RoleKind.Zombie, W3dRole_Zombie },
-                            { RoleKind.Goons, W3dRole_Goons },
-                            { RoleKind.Bosses, W3dRole_Bosses },
-                        } },
-                };
+                        default: return null;
+                    }
+                case Channel.Danmaku:
+                    switch (kind)
+                    {
+                        case RoleKind.Player: return role ? DmRole_Player : DmText_Player;
+                        case RoleKind.Teammate: return role ? DmRole_Teammate : DmText_Teammate;
+                        case RoleKind.PmcBear: return role ? DmRole_PmcBear : DmText_PmcBear;
+                        case RoleKind.PmcUsec: return role ? DmRole_PmcUsec : DmText_PmcUsec;
+                        case RoleKind.Scav: return role ? DmRole_Scav : DmText_Scav;
+                        case RoleKind.Raider: return role ? DmRole_Raider : DmText_Raider;
+                        case RoleKind.Rogue: return role ? DmRole_Rogue : DmText_Rogue;
+                        case RoleKind.Cultist: return role ? DmRole_Cultist : DmText_Cultist;
+                        case RoleKind.BossFollower: return role ? DmRole_BossFollower : DmText_BossFollower;
+                        case RoleKind.Zombie: return role ? DmRole_Zombie : DmText_Zombie;
+                        case RoleKind.Goons: return role ? DmRole_Goons : DmText_Goons;
+                        case RoleKind.Bosses: return role ? DmRole_Bosses : DmText_Bosses;
+                        default: return null;
+                    }
+                case Channel.World3D:
+                    switch (kind)
+                    {
+                        case RoleKind.Player: return role ? W3dRole_Player : W3dText_Player;
+                        case RoleKind.Teammate: return role ? W3dRole_Teammate : W3dText_Teammate;
+                        case RoleKind.PmcBear: return role ? W3dRole_PmcBear : W3dText_PmcBear;
+                        case RoleKind.PmcUsec: return role ? W3dRole_PmcUsec : W3dText_PmcUsec;
+                        case RoleKind.Scav: return role ? W3dRole_Scav : W3dText_Scav;
+                        case RoleKind.Raider: return role ? W3dRole_Raider : W3dText_Raider;
+                        case RoleKind.Rogue: return role ? W3dRole_Rogue : W3dText_Rogue;
+                        case RoleKind.Cultist: return role ? W3dRole_Cultist : W3dText_Cultist;
+                        case RoleKind.BossFollower: return role ? W3dRole_BossFollower : W3dText_BossFollower;
+                        case RoleKind.Zombie: return role ? W3dRole_Zombie : W3dText_Zombie;
+                        case RoleKind.Goons: return role ? W3dRole_Goons : W3dText_Goons;
+                        case RoleKind.Bosses: return role ? W3dRole_Bosses : W3dText_Bosses;
+                        default: return null;
+                    }
+                default: return null;
             }
-            return s_RoleColorEntries;
         }
 
-        private static Dictionary<Channel, Dictionary<RoleKind, ConfigEntry<Color>>> GetTextColorEntries()
-        {
-            if (s_TextColorEntries == null)
-            {
-                s_TextColorEntries = new Dictionary<Channel, Dictionary<RoleKind, ConfigEntry<Color>>>
-                {
-                    { Channel.Subtitle, new Dictionary<RoleKind, ConfigEntry<Color>>
-                        {
-#if GAME_IL2CPP
-                            { RoleKind.Narrator, SubText_Narrator },
-#endif
-                            { RoleKind.Player, SubText_Player },
-                            { RoleKind.Teammate, SubText_Teammate },
-                            { RoleKind.PmcBear, SubText_PmcBear },
-                            { RoleKind.PmcUsec, SubText_PmcUsec },
-                            { RoleKind.Scav, SubText_Scav },
-                            { RoleKind.Raider, SubText_Raider },
-                            { RoleKind.Rogue, SubText_Rogue },
-                            { RoleKind.Cultist, SubText_Cultist },
-                            { RoleKind.BossFollower, SubText_BossFollower },
-                            { RoleKind.Zombie, SubText_Zombie },
-                            { RoleKind.Goons, SubText_Goons },
-                            { RoleKind.Bosses, SubText_Bosses },
-                        } },
-                    { Channel.Danmaku, new Dictionary<RoleKind, ConfigEntry<Color>>
-                        {
-                            { RoleKind.Player, DmText_Player },
-                            { RoleKind.Teammate, DmText_Teammate },
-                            { RoleKind.PmcBear, DmText_PmcBear },
-                            { RoleKind.PmcUsec, DmText_PmcUsec },
-                            { RoleKind.Scav, DmText_Scav },
-                            { RoleKind.Raider, DmText_Raider },
-                            { RoleKind.Rogue, DmText_Rogue },
-                            { RoleKind.Cultist, DmText_Cultist },
-                            { RoleKind.BossFollower, DmText_BossFollower },
-                            { RoleKind.Zombie, DmText_Zombie },
-                            { RoleKind.Goons, DmText_Goons },
-                            { RoleKind.Bosses, DmText_Bosses },
-                        } },
-                    { Channel.World3D, new Dictionary<RoleKind, ConfigEntry<Color>>
-                        {
-                            { RoleKind.Player, W3dText_Player },
-                            { RoleKind.Teammate, W3dText_Teammate },
-                            { RoleKind.PmcBear, W3dText_PmcBear },
-                            { RoleKind.PmcUsec, W3dText_PmcUsec },
-                            { RoleKind.Scav, W3dText_Scav },
-                            { RoleKind.Raider, W3dText_Raider },
-                            { RoleKind.Rogue, W3dText_Rogue },
-                            { RoleKind.Cultist, W3dText_Cultist },
-                            { RoleKind.BossFollower, W3dText_BossFollower },
-                            { RoleKind.Zombie, W3dText_Zombie },
-                            { RoleKind.Goons, W3dText_Goons },
-                            { RoleKind.Bosses, W3dText_Bosses },
-                        } },
-                };
-            }
-            return s_TextColorEntries;
-        }
-
-        private static Color LookupColor(Dictionary<Channel, Dictionary<RoleKind, ConfigEntry<Color>>> table, RoleKind kind, Channel ch)
-        {
-            Dictionary<RoleKind, ConfigEntry<Color>> byKind;
-            ConfigEntry<Color> entry;
-            if (table != null && table.TryGetValue(ch, out byKind) && byKind != null &&
-                byKind.TryGetValue(kind, out entry) && entry != null)
-                return entry.Value;
-            return Color.white; // 没命中就回退纯白
-        }
-
-        // 角色名前缀颜色
-        public static Color GetRoleColor(RoleKind kind, Channel ch)
+        private static Color LookupColor(RoleKind kind, Channel channel, bool role)
         {
             try
             {
-                return LookupColor(GetRoleColorEntries(), kind, ch);
+                var entry = GetColorEntry(kind, channel, role);
+                return entry != null ? entry.Value : Color.white;
             }
-            catch { }
-            return Color.white; // 没命中就回退纯白
+            catch { return Color.white; }
         }
 
-        // 正文颜色（整行）
-        public static Color GetTextColor(RoleKind kind, Channel ch)
-        {
-            try
-            {
-                return LookupColor(GetTextColorEntries(), kind, ch);
-            }
-            catch { }
-            return Color.white; // 没命中就回退纯白
-        }
+        public static Color GetRoleColor(RoleKind kind, Channel ch) => LookupColor(kind, ch, role: true);
+
+        public static Color GetTextColor(RoleKind kind, Channel ch) => LookupColor(kind, ch, role: false);
 
         // 把“角色名：”包上颜色（供补丁层直接调用）
         internal static string ChooseSpeakerLabel(Channel channel, bool isPmc, bool isScav, string role, string name)

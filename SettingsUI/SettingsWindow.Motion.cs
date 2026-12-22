@@ -65,6 +65,7 @@ namespace Subtitle.SettingsUI
                 if (motion.Owner == null || !motion.Owner.gameObject.activeInHierarchy)
                 {
                     _motions.RemoveAt(i);
+                    if (motion.Owner != null) motion.Draw(1f);
                     continue;
                 }
                 float progress = Mathf.Clamp01((now - motion.Started) / motion.Duration);
@@ -81,16 +82,23 @@ namespace Subtitle.SettingsUI
 
         private void FinishMotions()
         {
-            foreach (var motion in _motions)
-                if (motion.Owner != null && motion.Owner.gameObject.activeInHierarchy)
-                    motion.Draw(1f);
-            _motions.Clear();
+            _finishedMotions.Clear();
             _categoryRebuildAt = 0;
+            while (_motions.Count > 0)
+            {
+                int index = _motions.Count - 1;
+                var motion = _motions[index];
+                _motions.RemoveAt(index);
+                if (motion.Owner == null) continue;
+                try { motion.Draw(1f); }
+                catch (Exception error) { Utils.OverlaySafety.Failure("animation completion", error); }
+            }
         }
 
         internal static void FadePage(RectTransform page)
         {
-            var group = page.GetComponent<CanvasGroup>() ?? page.gameObject.AddComponent<CanvasGroup>();
+            var group = page.GetComponent<CanvasGroup>();
+            if (group == null) group = page.gameObject.AddComponent<CanvasGroup>();
             Animate(group, PageDuration, progress => group.alpha = Mathf.Lerp(.42f, 1f, progress));
         }
 

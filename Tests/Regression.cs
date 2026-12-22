@@ -58,6 +58,7 @@ internal static class Regression
         var target = new TMPro.TextMeshProUGUI();
         SubtitleTextWarpPatch.Attach(target);
         int id = target.GetInstanceID();
+        SubtitleTextWarpPatch.PrepareRegistry();
         foreach (DialogueEffectKind kind in Enum.GetValues(typeof(DialogueEffectKind)))
         {
             var demo = SubtitleEffectPlan.Demo(kind, "台词", "<b>A：</b>");
@@ -77,6 +78,7 @@ internal static class Regression
             {
                 var info = new TMPro.TMP_TextInfo(text);
                 SubtitleTextWarpPatch.Request(id, target, 0, 0, plan, time);
+                SubtitleTextWarpPatch.PrepareRegistry();
                 target.Render(info);
                 return info;
             }
@@ -209,11 +211,54 @@ internal static class Regression
             Check(File.Exists(file) && File.Exists(secondExport) && file != secondExport, "duplicate exports keep both files");
             BepInEx.Paths.PluginPath = Path.Combine(data, "receiver");
             SubtitleEffectRules.Invalidate();
+            Check(SubtitleEffectRules.SharedText("ch", "test", "OnFight", "1") == null,
+                "an empty shared lookup allows normal voice fallback");
+            string oldRoot = PhraseFilterManager.Root;
+            string oldLanguage = I18n.CurrentLanguage;
+            PhraseFilterManager.Root = Path.Combine(data, "locale");
+            Directory.CreateDirectory(Path.Combine(PhraseFilterManager.Root, "ch", "voices"));
+            I18n.Reload("ch");
+            var bank = Path.Combine(PhraseFilterManager.Root, "ch", "voices", "test.jsonc");
+            File.WriteAllText(bank, "{'OnFight':{'2':'stock'}}");
+            PhraseSubtitle.InvalidateCache();
+            PhraseSubtitle.WarmCurrentLocaleAsync().GetAwaiter().GetResult();
+            var glyphs = PhraseSubtitle.FrequentGlyphs;
+            var beforeImport = PhraseSubtitle.SortedEditorIndex("ch", "test");
+            File.WriteAllText(bank, "{'OnFight':{'2':'changed'}}");
             var imported = SubtitleEffectRules.Import(file, Array.Empty<JObject>());
+            Check(glyphs != null && ReferenceEquals(glyphs, PhraseSubtitle.FrequentGlyphs) &&
+                PhraseSubtitle.GetSubtitleForChannel("Subtitle", "test", "OnFight", "2") == "stock" &&
+                PhraseSubtitle.GetEditorText("ch", "test", "OnFight", "2").Original[0] == "stock" &&
+                beforeImport[0].Value.SequenceEqual(new[] { "2" }) &&
+                PhraseSubtitle.SortedEditorIndex("ch", "test")[0].Value.SequenceEqual(new[] { "1", "2" }),
+                "preset import refreshes shared selectors without cooling shipped voices or glyphs");
+            PhraseFilterManager.Root = oldRoot;
+            I18n.Reload(oldLanguage);
+            PhraseSubtitle.InvalidateCache();
             Check(imported.Added == 1 && imported.Skipped == 0 &&
                 PhraseSubtitle.GetEditorText("ch", "test", "OnFight", "1").Edited == "我的台词" &&
                 SubtitleEffectRules.GetLayers("test", "OnFight", "1", "ch")[0].Kind == DialogueEffectKind.Wave,
                 "shared JSON installs the custom line and effect together");
+            string shared = (string)local[0]["text"];
+            Check(SubtitleEffectRules.SharedText("CH", "TEST", "onfight", "1") == shared &&
+                SubtitleEffectRules.SharedText("en", "test", "OnFight", "1") == null &&
+                SubtitleEffectRules.SharedText("ch", "other", "OnFight", "1") == null &&
+                SubtitleEffectRules.SharedText("ch", "test", "Other", "1") == null &&
+                SubtitleEffectRules.SharedText("ch", "test", "OnFight", "General") == null &&
+                SubtitleEffectRules.SharedText("ch", "test", "OnFight", null) == null,
+                "shared selectors preserve case-insensitive identity and distinguish all four fields");
+            SubtitleEffectRules.Invalidate();
+            Check(SubtitleEffectRules.SharedText("ch", "test", "OnFight", "1") == shared,
+                "reloading the shared dialogue index retains imported text");
+
+            long startBytes = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 256; i++)
+            {
+                SubtitleEffectRules.SharedText("CH", "Test", "ONFIGHT", "1");
+                SubtitleEffectRules.SharedText("ch", "test", "OnFight", "General");
+            }
+            Check(GC.GetAllocatedBytesForCurrentThread() == startBytes,
+                "warm shared dialogue hits and misses allocate no lookup keys on the test runtime");
             Check(SubtitleEffectRules.Import(file, Array.Empty<JObject>()) == (0, 1),
                 "loading the same dialogue file twice is idempotent");
             string installed = Path.Combine(SubtitleUserFiles.EffectsDirectory, SubtitleUserFiles.EditorEffectsName);
@@ -227,6 +272,11 @@ internal static class Regression
             catch (InvalidDataException) { rejected = true; }
             Check(rejected && File.ReadAllText(installed) == before, "unsupported shares leave active data untouched");
 
+            SubtitleEffectRules.RemoveSharedText("CH", "Test", "onfight", "1");
+            Check(SubtitleEffectRules.SharedText("ch", "test", "OnFight", "1") == null &&
+                SubtitleEffectRules.GetLayers("test", "OnFight", "1", "ch").Count == 1,
+                "removing a shared line invalidates its lookup and retains the effect rule");
+
             BepInEx.Paths.PluginPath = Path.Combine(data, "other");
             SubtitleEffectRules.Invalidate();
             Check(SubtitleEffectRules.Import(file,
@@ -239,6 +289,1162 @@ internal static class Regression
             BepInEx.Paths.PluginPath = previous;
             SubtitleEffectRules.Invalidate();
         }
+    }
+
+    private static void CheckFontRouting()
+    {
+        var western = TMPro.TMP_Settings.defaultFontAsset = new TMPro.TMP_FontAsset();
+        var text = new TMPro.TextMeshProUGUI();
+        var menu = new SubtitleFontWarmup();
+        SubtitlePerformance.Start();
+        foreach (string language in new[] { "en", "ru" })
+        {
+            I18n.Reload(language);
+            string speaker = language == "en" ? "Scav" : "Дикий";
+            string line = "<color=#fff>" + speaker + I18n.SpeakerSeparator + "</color>Hello, мир! 😀";
+            Check(I18n.SpeakerSeparator == ": ", language + " uses a western speaker separator");
+            int steps = 0;
+            while (menu.Step(speaker) && ++steps < 20) { }
+            Check(steps == 6, language + " warms all three channels");
+            foreach (Settings.Channel channel in Enum.GetValues(typeof(Settings.Channel)))
+            {
+                SubtitleChannelFonts.Apply(text, channel, "east", "west", null, line);
+                Check(text.font == western && text.text == line, language + " keeps western text in " + channel);
+                SubtitleChannelFonts.SetText(text, BilingualSubtitles.Append(line, "Привет!"), channel);
+                Check(text.text.Contains("Привет!") && !text.text.Contains("VOLSUBFONT"),
+                    language + " bilingual Latin and Cyrillic stay on the western font");
+            }
+        }
+        SubtitleChannelFonts.SetText(text, "<link=\"中文\">Latin</link>", Settings.Channel.Subtitle);
+        Check(SubtitleFontLoader.ChineseLookups == 0 && UnityEngine.Resources.Searches == 0 &&
+            western.CjkQueries == 0, "western playback and menu skip CJK probes even with markup");
+        western.atlasPopulationMode = TMPro.AtlasPopulationMode.Dynamic;
+        western.isMultiAtlasTexturesEnabled = true;
+        Settings.BilingualDanmakuMode.Value = BilingualMode.English;
+        for (int i = 0; i < 30 && menu.Step("Дикий"); i++) { }
+        Check(western.Added.Contains("Z") && !western.Added.Contains("Ё"),
+            "Russian menu warms English originals only on the bilingual channel");
+        Settings.BilingualDanmakuMode.Value = BilingualMode.Off;
+        I18n.Reload("en");
+        Settings.BilingualWorld3DMode.Value = BilingualMode.Russian;
+        for (int i = 0; i < 30 && menu.Step("Scav"); i++) { }
+        Check(western.Added.Contains("Ё") && western.Added.Contains("я") && UnityEngine.Resources.Searches == 0,
+            "switching to English warms Russian originals without CJK scans");
+        Settings.BilingualWorld3DMode.Value = BilingualMode.Off;
+        western.atlasPopulationMode = TMPro.AtlasPopulationMode.Static;
+        I18n.Reload("ch");
+        Check(I18n.SpeakerSeparator == "：", "Chinese retains full-width speaker punctuation");
+        foreach (Settings.Channel channel in Enum.GetValues(typeof(Settings.Channel)))
+            for (int i = 0; i < 100; i++) SubtitleChannelFonts.SetText(text, "队员：你好", channel);
+        var report = SubtitlePerformance.Report("test", "4.1");
+        Check(UnityEngine.Resources.Searches == 1 && (int)report["calls"]["FontScan"] == 1 &&
+            (int)report["calls"]["ResolveFont"] >= 300, "cache a missing CJK font across channels and count scans");
+        var east = new TMPro.TMP_FontAsset { HasCjk = true };
+        UnityEngine.Resources.Fonts = new[] { east };
+        SubtitleChannelFonts.ResetGameFontLookup();
+        foreach (var line in new[] { "Hi 中 Привет", "𠀀", "こんにちは", "。", "中文\n<size=82%>Russian</size>" })
+        {
+            SubtitleChannelFonts.Apply(text, Settings.Channel.Subtitle, "east", "west", null, line);
+            Check(text.text.Contains("VOLSUBFONT") && SubtitleChannelFonts.StripFontMarkup(text.text) == line,
+                "mixed glyphs survive markup round trip " + line);
+        }
+        Check(UnityEngine.Resources.Searches == 2, "refresh discovers a new game font only once");
+        SubtitleChannelFonts.ResetGameFontLookup(keepLoaded: true);
+        SubtitleChannelFonts.SetText(text, "中文", Settings.Channel.Subtitle);
+        Check(UnityEngine.Resources.Searches == 2, "new raid reuses a valid menu fallback");
+        SubtitleChannelFonts.ResetGameFontLookup();
+        SubtitleFontLoader.East = east;
+        SubtitleChannelFonts.SetText(text, "中文", Settings.Channel.World3D);
+        Check(text.text.Contains("VOLSUBFONT") && UnityEngine.Resources.Searches == 2,
+            "configured Chinese font takes priority without a scan");
+        SubtitleChannelFonts.SetText(text, "English again", Settings.Channel.World3D);
+        Check(text.text == "English again", "reused text sheds Chinese markup");
+        SubtitlePerformance.Stop();
+        SubtitlePerformance.Reset();
+    }
+
+    private static void CheckChannelFallbacks()
+    {
+        var previous = TMPro.TMP_Settings.defaultFontAsset;
+        var previousFonts = UnityEngine.Resources.Fonts;
+        var west = new TMPro.TMP_FontAsset();
+        var east = new TMPro.TMP_FontAsset { HasCjk = true };
+        var replacement = new TMPro.TMP_FontAsset { HasCjk = true };
+        var noGlyph = new TMPro.TMP_FontAsset();
+        var trace = new List<string>();
+        var legacy = new FontSpec();
+        string selection = "east";
+        try
+        {
+            SubtitleFontLoader.FileResolver = name =>
+            {
+                trace.Add(name);
+                return name == "west" ? west : name == "east" ? east :
+                    name == "replacement" ? replacement : name == "partial" ? noGlyph : null;
+            };
+            SubtitleFontLoader.LegacyResolver = spec =>
+            {
+                trace.Add(spec == legacy ? "legacy" : "channel-legacy");
+                return spec == legacy ? east : null;
+            };
+            Settings.ChineseSelection = channel => { trace.Add(channel.ToString()); return selection; };
+            foreach (Settings.Channel channel in Enum.GetValues(typeof(Settings.Channel)))
+            {
+                var text = new TMPro.TextMeshProUGUI();
+                var label = channel.ToString();
+                TMPro.TMP_Settings.defaultFontAsset = null;
+                selection = "east";
+                trace.Clear();
+                SubtitleChannelFonts.Apply(text, channel, "missing", "missing", legacy, "English");
+                Check(text.font == east && text.text == "English" && trace.SequenceEqual(new[] { "missing", "missing", "legacy" }),
+                    label + " missing western base resolves the explicit legacy font even for Latin");
+                trace.Clear();
+                SubtitleChannelFonts.SetText(text, "<link=\"\u4e2d\">Hello, \u043c\u0438\u0440</link>", channel);
+                Check(text.font == east && trace.Count == 0, label + " text updates skip font settings for western markup");
+
+                TMPro.TMP_Settings.defaultFontAsset = new TMPro.TMP_FontAsset();
+                trace.Clear();
+                const string mixed = "A\u4e2d\u0431\U00020000";
+                SubtitleChannelFonts.Apply(text, channel, "east", "west", legacy, mixed);
+                string first = text.text;
+                Check(text.font == west && first.Contains("VOLSUBFONT") &&
+                    SubtitleChannelFonts.StripFontMarkup(first) == mixed && trace.SequenceEqual(new[] { "west", "east" }),
+                    label + " mixed text binds overrides before the legacy spec");
+                trace.Clear();
+                selection = "replacement";
+                SubtitleChannelFonts.SetText(text, first, channel);
+                Check(text.font == west && text.text != first && SubtitleChannelFonts.StripFontMarkup(text.text) == mixed &&
+                    trace.SequenceEqual(new[] { label, selection }), label + " text-only update reads a changed CJK selection and preserves the base");
+                trace.Clear();
+                SubtitleChannelFonts.Apply(text, channel, "east", "west", legacy);
+                Check(text.text == first, label + " style-only refresh removes old managed markup");
+
+                SubtitleChannelFonts.ResetGameFontLookup();
+                UnityEngine.Resources.Fonts = new[] { replacement };
+                trace.Clear();
+                SubtitleChannelFonts.ResolveFonts(channel, mixed, "partial", "west", legacy, out var baseFont, out var alternate);
+                Check(baseFont == west && alternate == replacement && trace.SequenceEqual(new[] { "west", "partial" }),
+                    label + " configured font without coverage tries game fallback before retaining partial coverage");
+                UnityEngine.Resources.Fonts = Array.Empty<TMPro.TMP_FontAsset>();
+                SubtitleChannelFonts.ResetGameFontLookup();
+                SubtitleChannelFonts.ResolveFonts(channel, mixed, "partial", "west", legacy, out _, out alternate);
+                Check(alternate == noGlyph, label + " retains partial font when the game has no replacement");
+                trace.Clear();
+                selection = "missing";
+                SubtitleChannelFonts.SetText(text, mixed, channel);
+                Check(text.font == west && text.text == mixed && trace.SequenceEqual(new[] { label, "missing", "channel-legacy" }),
+                    label + " unresolved CJK update falls back to the actual bound base");
+            }
+        }
+        finally
+        {
+            SubtitleFontLoader.FileResolver = null;
+            SubtitleFontLoader.LegacyResolver = null;
+            Settings.ChineseSelection = null;
+            TMPro.TMP_Settings.defaultFontAsset = previous;
+            UnityEngine.Resources.Fonts = previousFonts;
+            SubtitleChannelFonts.ResetGameFontLookup();
+        }
+    }
+
+    private static void CheckLifecycleMarkers()
+    {
+        JObject Report() => SubtitlePerformance.Report("test", "4.1");
+        void Read(PerfPart part)
+        {
+            using (SubtitlePerformance.Measure(part)) System.Threading.Thread.SpinWait(500);
+        }
+
+        SubtitlePerformance.MarkBoundary(SubtitlePerformance.Boundary.ViewCreated);
+        SubtitlePerformance.Start();
+        var worker = new System.Threading.Thread(() =>
+        {
+            SubtitlePerformance.MarkBoundary(SubtitlePerformance.Boundary.ViewCreated);
+            Read(PerfPart.Hearing);
+        });
+        worker.Start();
+        worker.Join();
+        Read(PerfPart.Voice);
+        var pending = Report();
+        var initial = (JArray)pending["lifecycle"]["segments"];
+        Check(initial.Count == 1 && (string)initial[0]["boundary"] == "CaptureStarted" &&
+            (int?)initial[0]["firstObservedFrame"]["Voice"] == null &&
+            (int?)initial[0]["firstObservedFrame"]["Hearing"] == null,
+            "capture does not infer an existing view, publish an incomplete frame or accept worker markers");
+        Check(Guid.Parse((string)pending["buildMvid"]) == typeof(SubtitlePerformance).Module.ModuleVersionId &&
+            (int)pending["schema"] == 5 && (int)PerfPart.Count == 31,
+            "report identifies the loaded module without changing schema or timing mask");
+
+        SubtitlePerformance.Tick();
+        Read(PerfPart.Voice);
+        SubtitlePerformance.MarkBoundary(SubtitlePerformance.Boundary.ViewCreated);
+        SubtitlePerformance.MarkBoundary(SubtitlePerformance.Boundary.BattlePlaybackBound);
+        using (SubtitlePerformance.Measure(PerfPart.Voice))
+        {
+            Read(PerfPart.Hearing);
+            SubtitlePerformance.AcceptVoice();
+        }
+        SubtitlePerformance.Tick();
+        Read(PerfPart.BubbleUpdate);
+        Read(PerfPart.ListenerStatus);
+        SubtitlePerformance.Tick();
+        Read(PerfPart.ListenerStatus);
+        SubtitlePerformance.MarkBoundary(SubtitlePerformance.Boundary.ViewReleased);
+        SubtitlePerformance.MarkBoundary(SubtitlePerformance.Boundary.ViewCreated);
+        Read(PerfPart.Voice);
+        SubtitlePerformance.Tick();
+        for (int i = 0; i < SubtitlePerformance.Window; i++) SubtitlePerformance.Tick();
+        SubtitlePerformance.Stop();
+        SubtitlePerformance.MarkBoundary(SubtitlePerformance.Boundary.ViewReleased);
+        var report = JObject.Parse(Report().ToString());
+        var entries = (JArray)report["lifecycle"]["segments"];
+        var bound = entries[2]["firstObservedFrame"];
+        Check(entries.Count == 5 && (int)entries[0]["firstObservedFrame"]["Voice"] == 1 &&
+            (int)entries[1]["afterFrame"] == 1 && (int)entries[2]["afterFrame"] == 1 &&
+            (int?)entries[1]["firstObservedFrame"]["Voice"] == null &&
+            (int)bound["Voice"] == 2 && (int)bound["Hearing"] == 2 &&
+            (int)bound["ListenerStatus"] == 3 && (int)bound["BubbleUpdate"] == 3,
+            "same-frame transitions retain separate first observations beyond the rolling window");
+        Check((string)entries[3]["boundary"] == "ViewReleased" &&
+            (int)entries[4]["firstObservedFrame"]["Voice"] == 4 &&
+            (int)report["voiceEvents"] == 4 && (int)report["calls"]["AcceptedVoice"] == 1 &&
+            (int)report["calls"]["ListenerStatus"] == 2,
+            "recreation restarts first observations and preserves voice acceptance and channel counters");
+
+        SubtitlePerformance.Start();
+        for (int i = 0; i < 40; i++) SubtitlePerformance.MarkBoundary(SubtitlePerformance.Boundary.ViewCreated);
+        Read(PerfPart.Hearing);
+        SubtitlePerformance.Tick();
+        var full = Report();
+        var kept = (JArray)full["lifecycle"]["segments"];
+        Check(kept.Count == 32 && (int)full["lifecycle"]["omittedSegments"] == 9 &&
+            kept.All(item => (int?)item["firstObservedFrame"]["Hearing"] == null) &&
+            (int)full["calls"]["Hearing"] == 1,
+            "overflow is bounded and later calls never leak into an earlier view");
+        SubtitlePerformance.Reset();
+        Read(PerfPart.ListenerStatus);
+        SubtitlePerformance.Stop();
+        var reset = Report()["lifecycle"];
+        Check(((JArray)reset["segments"]).Count == 1 && (int)reset["omittedSegments"] == 0 &&
+            (string)reset["segments"][0]["boundary"] == "CaptureReset" &&
+            (int)reset["segments"][0]["firstObservedFrame"]["ListenerStatus"] == 1,
+            "active reset clears old markers and final flush publishes the new first sample");
+        SubtitlePerformance.Reset();
+    }
+
+    private static void CheckVoiceDetails()
+    {
+        JArray Samples(int segment = 0) =>
+            (JArray)SubtitlePerformance.Report("test", "4.1")["lifecycle"]["segments"][segment]["voiceSamplesMs"];
+        bool EqualParts(JToken row, string detail, string parent)
+        {
+            var samples = ((JObject)row[detail]).Properties().Where(p=>p.Value.Type!=JTokenType.Null)
+                .Select(x=>(double)x.Value).ToArray();
+            return samples.All(x=>x>=0) && Math.Abs(samples.Sum()-(double)row["parts"][parent])<1e-7;
+        }
+        bool Event(bool direct, bool hearing, int inside, bool accept, bool effects = false)
+        {
+            using (var outer = SubtitlePerformance.Measure(PerfPart.Voice))
+            {
+                var t = outer.TraceVoice(direct);
+                var d = t?.Detail;
+                t?.Mark(SubtitlePerformance.VoicePoint.BeforeEmit);
+                if (!direct)
+                {
+                    d?.Mark(SubtitlePerformance.VoicePoint.ClipArguments);
+                    d?.Mark(SubtitlePerformance.VoicePoint.PlayerArguments);
+                }
+                t?.Mark(SubtitlePerformance.VoicePoint.EmitEntry);
+                t?.Mark(SubtitlePerformance.VoicePoint.Eligibility);
+                if (hearing)
+                {
+                    using (SubtitlePerformance.Measure(PerfPart.Hearing))
+                    {
+                        d?.Mark(SubtitlePerformance.VoicePoint.HearingCall);
+                        d?.Mark(SubtitlePerformance.VoicePoint.HearingEntry);
+                        d?.Mark(SubtitlePerformance.VoicePoint.Health);
+                        d?.Mark(SubtitlePerformance.VoicePoint.AudioListener);
+                        d?.Mark(SubtitlePerformance.VoicePoint.Headset);
+                        if (effects)
+                        {
+                            d?.Mark(SubtitlePerformance.VoicePoint.EffectsCall);
+                            d?.Mark(SubtitlePerformance.VoicePoint.EffectsEntry);
+                            d?.Mark(SubtitlePerformance.VoicePoint.TinnitusRead);
+                            d?.Mark(SubtitlePerformance.VoicePoint.InfectionQuery);
+                            d?.Mark(SubtitlePerformance.VoicePoint.EffectsReturn);
+                            d?.Mark(SubtitlePerformance.VoicePoint.Multiplier);
+                        }
+                        d?.Mark(SubtitlePerformance.VoicePoint.RangeInputs);
+                        d?.Mark(SubtitlePerformance.VoicePoint.RangeMath);
+                    }
+                    t?.Mark(SubtitlePerformance.VoicePoint.Hearing);
+                }
+                t?.Range(inside>=0,true,true,true,(inside&1)!=0,(inside&2)!=0,(inside&4)!=0);
+                t?.Candidates(accept,false,false);
+                if(accept)
+                {
+                    t?.AcceptedChannel(1);
+                    t?.Outcome(SubtitlePerformance.VoiceResult.Accepted);
+                    SubtitlePerformance.AcceptVoice();
+                }
+                else t?.Rejected(false);
+                return d!=null;
+            }
+        }
+        SubtitlePerformance.Stop();
+        SubtitlePerformance.Reset();
+        Check(!Event(false,true,0,false,true), "disabled capture has no child timer");
+        long before=GC.GetAllocatedBytesForCurrentThread();
+        for(int i=0;i<2048;i++) Event(false,true,0,false,true);
+        Check(GC.GetAllocatedBytesForCurrentThread()==before, "detail path allocates nothing with capture off");
+        SubtitlePerformance.Start();
+        Event(false,true,0,false,true);
+        Event(true,true,7,true);
+        Event(false,true,1,false);
+        Check(!Event(false,true,0,false), "detail stops after three hearing samples and range witnesses");
+        Check(Samples().Count==0,"details wait for completed frame");
+        SubtitlePerformance.Tick();
+        var rows=Samples();
+        Check(rows.Count==4 && (int)rows[0]["hearingInSegment"]==1 && (int)rows[1]["emitInSegment"]==2 &&
+            (int)rows[3]["hearingInSegment"]==4, "ordinals survive same-frame callbacks and the timer cutoff");
+        Check((string)rows[0]["rangeClass"]=="AllOutside" && (string)rows[1]["rangeClass"]=="AllInside" &&
+            (string)rows[2]["rangeClass"]=="Mixed", "channel ranges describe all, some and no channels in range");
+        Check(EqualParts(rows[0],"emitEntryMs","EmitEntry") && EqualParts(rows[0],"hearingMs","Hearing") &&
+            EqualParts(rows[1],"emitEntryMs","EmitEntry") && EqualParts(rows[1],"hearingMs","Hearing"),
+            "nested timers sum to each existing parent without changing frame totals");
+        Check(rows[0]["hearingMs"]["InfectionQuery"].Type!=JTokenType.Null &&
+            rows[1]["hearingMs"]["TinnitusRead"].Type==JTokenType.Null &&
+            rows[1]["emitEntryMs"]["ClipArguments"].Type==JTokenType.Null &&
+            rows[1]["emitEntryMs"]["PlayerArguments"].Type==JTokenType.Null,
+            "direct route and disabled effects do not claim skipped work");
+        Check(rows[3]["hearingMs"].Type==JTokenType.Null && rows[3]["emitEntryMs"].Type==JTokenType.Null,
+            "unmeasured children are null after cutoff");
+        SubtitlePerformance.MarkBoundary(SubtitlePerformance.Boundary.BattlePlaybackBound);
+        Event(false,false,-1,false);
+        Event(true,true,0,false,true);
+        SubtitlePerformance.Tick();
+        var next=Samples(1);
+        Check((int)next[0]["emitInSegment"]==1 && (string)next[0]["rangeClass"]=="Unknown" &&
+            next[0]["hearingInSegment"].Type==JTokenType.Null && next[0]["hearingMs"].Type==JTokenType.Null &&
+            (int)next[1]["hearingInSegment"]==1, "first actual hearing can follow a skipped call after rebinding");
+        SubtitlePerformance.Reset();
+        bool first16=true;
+        for(int i=0;i<16;i++)first16 &= Event(false,true,0,false,true);
+        Check(first16 && !Event(false,true,7,true,true),"16-emit hard cap even without accepted playback");
+        SubtitlePerformance.Stop();
+        var late=Samples().Last;
+        Check((int)late["emitInSegment"]==17 && (int)late["accepted"]==1 &&
+            late["hearingMs"].Type==JTokenType.Null && late["emitEntryMs"].Type==JTokenType.Null,
+            "discarded events count and a reused slot cannot publish stale timing");
+        SubtitlePerformance.Reset();
+    }
+
+
+    private static void CheckVoiceSamples()
+    {
+        JObject Report() => SubtitlePerformance.Report("test", "4.1");
+        JToken Segment(int i) => Report()["lifecycle"]["segments"][i];
+        JArray Samples(int i) => (JArray)Segment(i)["voiceSamplesMs"];
+        void Probe(bool accept, bool direct = false, bool attempted = false)
+        {
+            using (var voice = SubtitlePerformance.Measure(PerfPart.Voice))
+            {
+                var s = voice.TraceVoice(direct);
+                s?.Mark(SubtitlePerformance.VoicePoint.Gate);
+                using (SubtitlePerformance.Measure(PerfPart.Hearing))
+                    System.Threading.Thread.SpinWait(10);
+                s?.Mark(SubtitlePerformance.VoicePoint.Hearing);
+                bool pass = attempted || accept;
+                s?.Range(true, true, true, true, pass, false, false);
+                s?.Candidates(pass, false, false);
+                if (accept)
+                {
+                    s?.AcceptedChannel(1);
+                    s?.Outcome(SubtitlePerformance.VoiceResult.Accepted);
+                    SubtitlePerformance.AcceptVoice();
+                }
+                else s?.Rejected(pass);
+                s?.Mark(SubtitlePerformance.VoicePoint.Dispatch);
+            }
+        }
+        SubtitlePerformance.Stop();
+        SubtitlePerformance.Reset();
+        using (var disabled = SubtitlePerformance.Measure(PerfPart.Voice))
+            Check(disabled.TraceVoice(false) == null, "inactive callback capture returns null");
+        long startBytes = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 4096; i++)
+            using (var off = SubtitlePerformance.Measure(PerfPart.Voice))
+                off.TraceVoice(true)?.Mark(SubtitlePerformance.VoicePoint.Gate);
+        Check(GC.GetAllocatedBytesForCurrentThread() == startBytes, "disabled callback tracing allocates zero bytes");
+        SubtitlePerformance.Start();
+        bool worker = false;
+        var thread = new System.Threading.Thread(() => {
+            using (var v = SubtitlePerformance.Measure(PerfPart.Voice)) worker = v.TraceVoice(true) != null;
+        });
+        thread.Start(); thread.Join();
+        using (var nonvoice = SubtitlePerformance.Measure(PerfPart.Stack))
+            Check(!worker && nonvoice.TraceVoice(false) == null, "thread and part guards isolate callback samples");
+        using (var v = SubtitlePerformance.Measure(PerfPart.Voice))
+        {
+            var s = v.TraceVoice(false);
+            Check(s != null && v.TraceVoice(true) == null, "one callback owns one trace");
+            using (var inner = SubtitlePerformance.Measure(PerfPart.Voice))
+                Check(inner.TraceVoice(false) == null, "nested callback cannot steal outer sample");
+            s.Outcome(SubtitlePerformance.VoiceResult.NoResult);
+        }
+        Probe(false);
+        Probe(false, true, true);
+        Probe(true);
+        Check(Samples(0).Count == 0, "unflushed voice samples remain private");
+        SubtitlePerformance.Tick();
+        var rows = Samples(0);
+        Check(rows.All(r => (int)r["frameVoiceEvents"] == 4 &&
+            (double)r["frameTotal"] == (double)Report()["slowestFramesMs"][0]["Total"]),
+            "voices share the exact flushed frame total and event count");
+        Check(rows.Count == 4 && (bool)rows[0]["nestedVoice"] && rows[0]["inRange"].Type == JTokenType.Null &&
+            rows[0]["parts"]["Hearing"].Type == JTokenType.Null && (string)rows[0]["result"] == "NoResult",
+            "missing result and skipped phases are explicit");
+        Check((string)rows[1]["result"] == "OutOfRange" && (int)rows[1]["enabled"] == 7 &&
+            (int)rows[1]["inRange"] == 0 && (int)rows[1]["pending"] == 0 &&
+            (string)rows[2]["route"] == "PlayDirect" && (string)rows[2]["result"] == "NotAccepted" &&
+            (int)rows[2]["pending"] == 1 && (int)rows[2]["accepted"] == 0,
+            "distance rejection and pending without acceptance are distinct");
+        Check((int)rows[3]["voiceOrdinal"] == 4 && (int)rows[3]["frame"] == 1 &&
+            (int)rows[3]["accepted"] == 1 && (string)rows[3]["result"] == "Accepted" &&
+            (int)Report()["calls"]["Voice"] == 4 && (int)Report()["calls"]["AcceptedVoice"] == 1,
+            "same frame and aggregate voice counts retain existing meaning");
+        foreach (JToken r in rows)
+        {
+            var durations = ((JObject)r["parts"]).Properties().Where(x=>x.Value.Type != JTokenType.Null)
+                .Select(x=>(double)x.Value).ToArray();
+            Check(durations.All(x=>x>=0) && Math.Abs(durations.Sum()-(double)r["span"])<1e-7,
+                "nonoverlapping parts cover one complete voice span");
+        }
+        Check(Math.Abs(rows.Sum(r=>(double)r["span"]) - SubtitlePerformance.Stats(PerfPart.Voice).Mean*4)<1e-7,
+            "per-event spans match the existing inclusive timer without summing child timers");
+        SubtitlePerformance.MarkBoundary(SubtitlePerformance.Boundary.BattlePlaybackBound);
+        for(int i=0;i<8;i++) Probe(false);
+        Probe(true,true);
+        Probe(false,false,true);
+        SubtitlePerformance.Tick();
+        var next = Samples(1);
+        Check(next.Count==5 && (int)next[3]["accepted"]==1 && (string)next[4]["result"]=="NotAccepted" &&
+            (int)Segment(1)["voiceDiscarded"]==5, "first three rejections leave room for acceptance and a failed attempt");
+        using (var v = SubtitlePerformance.Measure(PerfPart.Voice))
+        {
+            v.TraceVoice(false);
+            SubtitlePerformance.MarkBoundary(SubtitlePerformance.Boundary.ViewReleased);
+        }
+        SubtitlePerformance.Tick();
+        Check(Samples(2).Count==0 && Samples(1).Count==5 && (int)Segment(1)["voiceDiscarded"]==6,
+            "boundary-crossing callback is not attributed to either view");
+        using (var v = SubtitlePerformance.Measure(PerfPart.Voice))
+        {
+            var x=v.TraceVoice(false);
+            x.Range(false,true,true,false,true,true,false);
+            x.Candidates(false,false,false);
+            x.Rejected(false);
+        }
+        SubtitlePerformance.Tick();
+        Check((string)Samples(2)[0]["result"]=="NoEligibleChannel" && !(bool)Samples(2)[0]["distanceKnown"],
+            "unknown distance does not imply out of range");
+        SubtitlePerformance.Reset();
+        Probe(true);
+        SubtitlePerformance.Tick();
+        for (int i = 0; i < 2; i++)
+        {
+            using (var v = SubtitlePerformance.Measure(PerfPart.Voice))
+            {
+                var sample = v.TraceVoice(false);
+                sample.Range(true, true, true, true, true, true, true);
+                sample.Candidates(true, true, true);
+                sample.AcceptedChannel(1);
+                sample.AcceptedChannel(2);
+                sample.AcceptedChannel(4);
+                sample.Outcome(SubtitlePerformance.VoiceResult.Accepted);
+                SubtitlePerformance.AcceptVoice();
+            }
+        }
+        using (SubtitlePerformance.Measure(PerfPart.Bubble))
+            System.Threading.Thread.SpinWait(10000);
+        SubtitlePerformance.MarkBoundary(SubtitlePerformance.Boundary.ViewReleased);
+        SubtitlePerformance.Stop();
+        var tri = Samples(0);
+        var frame = Report()["slowestFramesMs"].Single(f => (int)f["frame"] == 2);
+        Check(tri.Count == 2 && (int)tri[0]["accepted"] == 1 && (int)tri[1]["accepted"] == 7 &&
+            (int)tri[1]["voiceOrdinal"] == 2 && (int)tri[1]["frameVoiceEvents"] == 2 &&
+            (double)tri[1]["frameTotal"] == (double)frame["Total"] &&
+            (double)tri[1]["frameTotal"] > (double)tri[1]["span"] && Samples(1).Count == 0,
+            "first triple acceptance survives partial acceptance and captures later UI work at final flush");
+        SubtitlePerformance.Start();
+        for(int i=0;i<130;i++) Probe(false);
+        SubtitlePerformance.Tick();
+        Check(Samples(0).Count==3 && (int)Segment(0)["voiceDiscarded"]==125 &&
+            (int)Segment(0)["voiceNotSampled"]==2 && (int)Report()["calls"]["Voice"]==130,
+            "inspection budget is bounded and never truncates legacy counters");
+        for(int i=0;i<32;i++) SubtitlePerformance.MarkBoundary(SubtitlePerformance.Boundary.BattlePlaybackBound);
+        Probe(true);
+        SubtitlePerformance.Tick();
+        Check(Samples(31).Count==0 && (int)Report()["lifecycle"]["omittedSegments"]==1,
+            "omitted segments do not leak into the last retained segment");
+        SubtitlePerformance.Reset();
+        Probe(true);
+        SubtitlePerformance.Stop();
+        Check(Samples(0).Count==1 && (int)Samples(0)[0]["voiceOrdinal"]==1, "reset and final flush preserve the first callback");
+        SubtitlePerformance.Reset();
+    }
+
+    private static void CheckFirstDispatches()
+    {
+        JObject Report() => SubtitlePerformance.Report("test", "4.1");
+        JArray Samples(int index) => (JArray)Report()["lifecycle"]["segments"][index]["firstDispatchesMs"];
+        bool Attempt(bool sub, bool dm, bool bubble, bool complete = true)
+        {
+            using (var dispatch = SubtitlePerformance.Measure(PerfPart.VoiceDispatch))
+            {
+                var sample = dispatch.FirstAttempt(sub, dm, bubble);
+                if (sample == null) return false;
+                if (sub)
+                {
+                    sample.MenuMethods = "ready";
+                    sample.PoolStep = 4;
+                    sample.PoolSteps = 21;
+                    sample.PreparedLayers = 0;
+                    sample.GatePrepared = true;
+                    sample.HearingPrepared = false;
+                    sample.TestKind = DialogueEffectKind.Shake;
+                    sample.ListenerProbes = 5;
+                    sample.OverlayPrepared = true;
+                    sample.EffectLayerPrepared = false;
+                    sample.Rows = 1;
+                    sample.DanmakuItems = 0;
+                    sample.Bubbles = 2;
+                }
+                sample.Start = 10;
+                sample.Colors = 11;
+                sample.Roles = 13;
+                sample.Prepared = 16;
+                sample.AfterSubtitle = 20;
+                sample.AfterDanmaku = 25;
+                sample.End = 31;
+                sample.Complete = complete;
+                return true;
+            }
+        }
+
+        SubtitlePerformance.Stop();
+        SubtitlePerformance.Reset();
+        Check(!Attempt(true, true, true), "disabled recorder does not start a dispatch trace");
+        SubtitlePerformance.Start();
+        bool workerSampled = true;
+        var worker = new System.Threading.Thread(() => workerSampled = Attempt(true, true, true));
+        worker.Start();
+        worker.Join();
+        Check(!workerSampled && !Attempt(false, false, false), "worker and filtered events do not reserve a first attempt");
+        using (var scope = SubtitlePerformance.Measure(PerfPart.Voice))
+        {
+            Check(!scope.NeedsDispatch && scope.FirstAttempt(true, true, true) == null,
+                "only the dispatch scope can sample a channel");
+            using (SubtitlePerformance.Measure(PerfPart.VoiceDispatch))
+                Check(!Attempt(true, true, true), "reentrant dispatch cannot steal the first sample");
+            Check(Attempt(true, false, false) && !Attempt(true, false, false) &&
+                Attempt(true, true, false) && Attempt(false, false, true) && !Attempt(true, true, true),
+                "only a newly attempted channel creates a record, with three slots maximum");
+            SubtitlePerformance.AcceptVoice();
+        }
+        Check(Samples(0).Count == 0, "no partial frame is published");
+        SubtitlePerformance.Tick();
+        var samples = Samples(0);
+        var prep = samples[0]["preparation"];
+        Check((string)prep["menuMethods"] == "ready" && (int)prep["idleStep"] == 4 && (int)prep["idleSteps"] == 21 &&
+            (int)prep["rows"] == 1 && (int)prep["danmaku"] == 0 && (int)prep["bubbles"] == 2,
+            "first attempt exports partial preparation and independent pre-acquisition counts");
+        Check((int)prep["listenerProbes"] == 5 && (bool)prep["overlayPrepared"] && !(bool)prep["effectLayerPrepared"],
+            "preparation reports only completed probes and keeps disabled stages separate");
+        Check((bool)prep["gatePrepared"] && !(bool)prep["hearingPrepared"] &&
+            (int)prep["effectLayerChannels"] == 0 && (string)samples[0]["randomEffect"] == "Shake" &&
+            samples[2]["randomEffect"].Type == JTokenType.Null, "voice gate, effect coverage and hearing probes remain independent");
+        Check(samples[2]["preparation"].Type == JTokenType.Null, "missing manager has no inferred warmup");
+        Check(samples.Count == 3 && (int)samples[0]["frame"] == 1 &&
+            (int)samples[0]["dispatchOrdinal"] == 3 && (int)samples[1]["dispatchOrdinal"] == 5 &&
+            (int)samples[2]["dispatchOrdinal"] == 6 && (int)Report()["calls"]["VoiceDispatch"] == 7 &&
+            (int)Report()["calls"]["AcceptedVoice"] == 1, "same-frame attempts keep event order and outer counts");
+        double tick = 1000d / System.Diagnostics.Stopwatch.Frequency;
+        bool Equal(JToken x, int units) => Math.Abs((double)x - units * tick) < tick / 1000;
+        Check(Equal(samples[0]["colors"], 1) && Equal(samples[0]["roles"], 2) &&
+            Equal(samples[0]["assembly"], 3) && Equal(samples[0]["subtitle"], 4) &&
+            samples[0]["danmaku"].Type == JTokenType.Null && samples[0]["bubble"].Type == JTokenType.Null &&
+            Equal(samples[0]["skippedChecks"], 11) && Equal(samples[0]["span"], 21) &&
+            Equal(samples[1]["danmaku"], 5) && Equal(samples[2]["bubble"], 6),
+            "checkpoints partition one dispatch in milliseconds and preserve skipped channels as null");
+        SubtitlePerformance.MarkBoundary(SubtitlePerformance.Boundary.BattlePlaybackBound);
+        Check(Attempt(true, true, true), "new binding restarts all first attempts");
+        SubtitlePerformance.MarkBoundary(SubtitlePerformance.Boundary.ViewReleased);
+        Attempt(true, true, true, false);
+        for (int i = 0; i <= SubtitlePerformance.Window; i++) SubtitlePerformance.Tick();
+        Check(Samples(1).Count == 1 && (int)Samples(1)[0]["frame"] == 2 &&
+            Equal(Samples(1)[0]["skippedChecks"], 0) && Samples(2).Count == 0,
+            "completed traces survive the rolling window while interrupted traces remain unpublished");
+        for (int i = 0; i < 30; i++) SubtitlePerformance.MarkBoundary(SubtitlePerformance.Boundary.ViewCreated);
+        Check(!Attempt(true, true, true) && Samples(31).Count == 0,
+            "overflow cannot contaminate the last retained dispatch");
+        SubtitlePerformance.Reset();
+        Attempt(false, true, false);
+        SubtitlePerformance.Stop();
+        Check(Samples(0).Count == 1 && (int)Samples(0)[0]["dispatchOrdinal"] == 1 &&
+            (int)Samples(0)[0]["frame"] == 1, "reset and partial final flush restart dispatch numbering");
+        SubtitlePerformance.Reset();
+    }
+
+    private static void CheckChannelTimings()
+    {
+        Check((int)PerfPart.Count <= sizeof(int) * 8 && (int)PerfPart.FontScan == 26,
+            "timing parts fit the session mask and preserve existing indices");
+
+        void MeasureUpdates()
+        {
+            using (SubtitlePerformance.Measure(PerfPart.Stack))
+            using (SubtitlePerformance.Measure(PerfPart.StackUpdate))
+            using (SubtitlePerformance.Measure(PerfPart.ListenerStatus))
+            using (SubtitlePerformance.Measure(PerfPart.ListenerStatus))
+                System.Threading.Thread.SpinWait(10000);
+            using (SubtitlePerformance.Measure(PerfPart.Bubble))
+            using (SubtitlePerformance.Measure(PerfPart.BubbleUpdate))
+                System.Threading.Thread.SpinWait(10000);
+        }
+
+        SubtitlePerformance.Start();
+        SubtitlePerformance.Tick();
+        using (SubtitlePerformance.Measure(PerfPart.Voice))
+        using (SubtitlePerformance.Measure(PerfPart.VoiceDispatch))
+        using (SubtitlePerformance.Measure(PerfPart.VoiceDispatch))
+        using (SubtitlePerformance.Measure(PerfPart.Bubble))
+        {
+            SubtitlePerformance.AcceptVoice();
+            System.Threading.Thread.SpinWait(10000);
+        }
+        SubtitlePerformance.Tick();
+        MeasureUpdates();
+        SubtitlePerformance.Tick();
+        SubtitlePerformance.Stop();
+
+        var report = SubtitlePerformance.Report("test", "4.1");
+        var calls = report["calls"];
+        var rolling = report["rolling"];
+        var peaks = (JArray)report["slowestFramesMs"];
+        var voice = peaks.Single(frame => (int)frame["frame"] == 2);
+        var update = peaks.Single(frame => (int)frame["frame"] == 3);
+        Check((int)report["schema"] == 5 && (int)calls["Voice"] == 1 &&
+            (int)calls["AcceptedVoice"] == 1 && (int)calls["Stack"] == 1 && (int)calls["Bubble"] == 2 &&
+            (string)rolling["Voice"]["unit"] == "ms/event" && (int)rolling["Voice"]["n"] == 1,
+            "schema 5 retains parent channel counts and event units");
+        Check((double)voice["Total"] == (double)voice["Voice"] &&
+            (double)voice["Voice"] >= (double)voice["VoiceDispatch"] &&
+            (double)voice["VoiceDispatch"] >= (double)voice["Bubble"] &&
+            (double)voice["Bubble"] > 0 && (double)voice["BubbleUpdate"] == 0,
+            "dispatch includes creation without counting an update or duplicating voice time");
+        Check((int)update["voiceEvents"] == 0 && (double)update["VoiceDispatch"] == 0 &&
+            (double)update["Stack"] >= (double)update["StackUpdate"] &&
+            (double)update["StackUpdate"] >= (double)update["ListenerStatus"] &&
+            (double)update["Bubble"] >= (double)update["BubbleUpdate"] &&
+            Math.Abs((double)update["Total"] - (double)update["Stack"] - (double)update["Bubble"]) < 1e-8,
+            "late updates nest listener and bubble work without inflating the parent total");
+        foreach (string name in new[] { "VoiceDispatch", "StackUpdate", "ListenerStatus", "BubbleUpdate" })
+        {
+            Check((int)calls[name] == 1 && (int)rolling[name]["n"] == 3 &&
+                (string)rolling[name]["unit"] == "ms/frame" && (double)rolling[name]["max"] > 0 &&
+                report["longestUpdateIntervalsMs"].Any(frame => (double)frame[name] > 0),
+                name + " is deduplicated and exported in frame and interval statistics");
+        }
+
+        using (SubtitlePerformance.Measure(PerfPart.VoiceDispatch)) MeasureUpdates();
+        SubtitlePerformance.Tick();
+        var afterStop = SubtitlePerformance.Report("test", "4.1");
+        report.Remove("utc");
+        afterStop.Remove("utc");
+        Check(JToken.DeepEquals(report, afterStop),
+            "disabled channel diagnostics leave the stopped session untouched");
+        SubtitlePerformance.Reset();
+    }
+
+    private static void CheckSharedEventLookup(string temp)
+    {
+        string previous = PhraseFilterManager.Root;
+        string previousLanguage = I18n.CurrentLanguage;
+        var previousFilter = PhraseFilterManager.Filter;
+        try
+        {
+            PhraseFilterManager.Root = Path.Combine(temp, "event-lookup");
+            string dir = Path.Combine(PhraseFilterManager.Root, "ch");
+            Directory.CreateDirectory(Path.Combine(dir, "voices"));
+            I18n.Reload("ch");
+            var source = new JObject();
+            var fallback = new JObject();
+            for (int present = 0; present < 4; present++)
+            {
+                var entries = new JObject();
+                if ((present & 1) != 0) entries["10"] = "exact";
+                if ((present & 2) != 0) entries["General"] = "general";
+                source["T" + present] = entries;
+                fallback["T" + present] = new JObject { ["10"] = "default", ["General"] = "shared" };
+            }
+            File.WriteAllText(Path.Combine(dir, "voices", "row.jsonc"), source.ToString());
+            File.WriteAllText(Path.Combine(dir, "Default_Voice.jsonc"), fallback.ToString());
+            PhraseSubtitle.InvalidateCache();
+            var texts = new[] { "exact", "general", "default", "shared", null };
+            int flags = 0;
+            PhraseFilterManager.Filter = (channel, voice) =>
+            {
+                int shift = (channel == "Subtitle" ? 0 : channel == "Danmaku" ? 4 : 8) +
+                    (voice == "Default_Voice" ? 2 : 0);
+                return ((flags & 1 << shift) != 0, (flags & 2 << shift) != 0);
+            };
+            for (int present = 0; present < 4; present++)
+            for (flags = 0; flags < 4096; flags++)
+            {
+                int Choice(int mask)
+                {
+                    mask &= 15;
+                    if ((mask & 3) == 0) return 4;
+                    if ((mask & present & 1) != 0) return 0;
+                    if ((mask & present & 2) != 0) return 1;
+                    return (mask & 4) != 0 ? 2 : (mask & 8) != 0 ? 3 : 4;
+                }
+                int a = Choice(flags), b = Choice(flags >> 4), c = Choice(flags >> 8);
+                int best = Math.Min(a, Math.Min(b, c));
+                var actual = PhraseSubtitle.GetEventSubtitles("row", "T" + present, "10", true, true, true);
+                if (actual.Subtitle != (a == best ? texts[a] : null) || actual.Danmaku != (b == best ? texts[b] : null) ||
+                    actual.World3D != (c == best ? texts[c] : null))
+                    throw new Exception("Unexpected shared event choice at " + present + "/" + flags);
+            }
+            Check(true, "16384 combinations of voice presence, channel filters, fallback eligibility and source priority");
+        }
+        finally
+        {
+            PhraseFilterManager.Filter = previousFilter;
+            PhraseFilterManager.Root = previous;
+            I18n.Reload(previousLanguage);
+            PhraseSubtitle.InvalidateCache();
+        }
+    }
+
+    private static void CheckRandomEffectTest()
+    {
+        bool previous = Settings.SubtitleEffectsEnabled.Value;
+        try
+        {
+            const string body = "Go 现在😀";
+            const string prefix = "<b>你</b> ";
+            Check(!DebugDialogueEffects.Enabled && DebugDialogueEffects.Direct(null, body) == null,
+                "effects test defaults off for ordinary dialogue");
+            Settings.SubtitleEffectsEnabled.Value = true;
+            SubtitlePerformance.Start();
+            DebugDialogueEffects.SetEnabled(true);
+            DebugDialogueEffects.SetEnabled(true);
+            var seen = new HashSet<DialogueEffectKind>();
+            for (int i = 0; i < 120; i++)
+            {
+                var plan = DebugDialogueEffects.Apply(null, body);
+                var withName = plan.WithPrefix(prefix);
+                var kind = plan.TestKind;
+                Check(kind > 0 && seen.Add(kind) && plan.Glyphs.Length == 5 && plan.PrefixLength == 0 &&
+                    withName.PrefixLength == 1 && withName.TestKind == kind &&
+                    ReferenceEquals(withName, DebugDialogueEffects.Direct(withName, prefix + body)) &&
+                    plan.Has(0, kind) && plan.Has(4, kind), "one shared effect per utterance, no repeats within a bag");
+                if (i % 6 == 5)
+                {
+                    Check(seen.Count == 6 && seen.Contains(DialogueEffectKind.Shake) &&
+                        seen.Contains(DialogueEffectKind.Blur), "six effects include both masked layers");
+                    seen.Clear();
+                }
+                for (int channel = 0; channel < 3; channel++) SubtitlePerformance.TestAccepted(channel, kind);
+            }
+            var structured = BilingualSubtitles.Append(prefix + body, "original", prefix);
+            var direct = DebugDialogueEffects.Direct(null, structured);
+            Check(direct.PrefixLength == 1 && direct.Glyphs.Length == 5, "direct bilingual test targets only the primary body");
+            Check(DebugDialogueEffects.Direct(null, "   ") == null, "blank text cannot create an effect");
+            var source = SubtitleEffectPlan.Demo(DialogueEffectKind.Shake, body, prefix);
+            var extra = DebugDialogueEffects.Apply(source, body);
+            Check(source.TestKind == 0 && !source.HasVertexEffects && extra.TestKind >= DialogueEffectKind.Wave &&
+                extra.HasVertexEffects && extra.Has(0, DialogueEffectKind.Shake) &&
+                extra.Has(0, extra.TestKind) && extra.PrefixLength == source.PrefixLength &&
+                ReferenceEquals(extra.Shake, source.Shake) && !ReferenceEquals(extra.Glyphs, source.Glyphs),
+                "test overlay preserves authored shake without mutating its plan");
+            var starts = SubtitleEffectText.VisibleGlyphs(body);
+            for (var kind = DialogueEffectKind.Wave; kind <= DialogueEffectKind.Breathe; kind++)
+                Check(source.Add(body, starts, new DialogueEffect(kind, "Go")), "authored partial motion");
+            var saturated = DebugDialogueEffects.Apply(source, body);
+            source.Animate(4, .25f, out var x0, out var y0, out var s0, out var a0);
+            saturated.Animate(4, .25f, out var x, out var y, out var scale, out var alpha);
+            Check(saturated.TestKind >= DialogueEffectKind.Wave && source.TestKind == 0 &&
+                ReferenceEquals(source.Layers[(int)saturated.TestKind], saturated.Layers[(int)saturated.TestKind]) &&
+                x0 == 0 && y0 == 0 && s0 == 1 && a0 == 1 && (x != x0 || y != y0 || scale != s0 || alpha != a0),
+                "saturated motion plan still receives a full independent test animation");
+            Settings.SubtitleEffectsEnabled.Value = false;
+            Check(DebugDialogueEffects.Apply(null, body) == null && DebugDialogueEffects.Apply(source, body) == source,
+                "test does not override global dialogue effects switch");
+            SubtitlePerformance.Tick();
+            SubtitlePerformance.Stop();
+            DebugDialogueEffects.SetEnabled(false);
+            SubtitlePerformance.TestAccepted(0, DialogueEffectKind.Shake);
+            var report = SubtitlePerformance.Report("test", "4.1")["randomEffectTest"];
+            Check(!(bool)report["enabledAtStart"] && (bool)report["enabledAtEnd"] && (int)report["changes"] == 1 &&
+                JToken.DeepEquals(report["subtitle"], report["bubble"]) && JToken.DeepEquals(report["danmaku"], report["bubble"]) &&
+                (int)report["subtitle"]["Shake"] == 20, "stopped report retains test state and per-channel counts");
+            SubtitlePerformance.Start();
+            SubtitlePerformance.Tick();
+            SubtitlePerformance.Stop();
+            var fresh = SubtitlePerformance.Report("test", "4.1")["randomEffectTest"];
+            Check(!(bool)fresh["enabledAtStart"] && !fresh["subtitle"].HasValues && (int)fresh["changes"] == 0,
+                "fresh capture clears test counters");
+        }
+        finally
+        {
+            DebugDialogueEffects.SetEnabled(false);
+            Settings.SubtitleEffectsEnabled.Value = previous;
+            SubtitlePerformance.Stop();
+            SubtitlePerformance.Reset();
+        }
+    }
+
+    private static void CheckMeasurements()
+    {
+        var t = new TMPro.TextMeshProUGUI { font = new TMPro.TMP_FontAsset(), text = "caption" };
+        var cache = new SubtitleMetrics(3);
+        cache.Measure(t, 9);
+        cache.Measure(t, 3);
+        Check(cache.Measure(t, 9).x == 7 && cache.Measure(t, 3).x == 3 && t.Measurements == 2,
+            "both wrapping widths survive repeated layout passes");
+        t.fontSize++;
+        cache.Measure(t, 9);
+        cache.Measure(t, 3);
+        t.wordSpacing = 4;
+        cache.Measure(t, 9);
+        t.richText = true;
+        cache.Measure(t, 9);
+        Check(t.Measurements == 6, "style changes invalidate both widths");
+        t.enableAutoSizing = true;
+        cache.Measure(t, 9);
+        cache.Measure(t, 9);
+        Check(t.Measurements == 8, "auto-sized text is never reused");
+        t.enableAutoSizing = false;
+        cache.Clear();
+        foreach (string key in new[] { "A", "B", "C", "D", "C", "B" }) cache.Fragment(t, key);
+        Check(t.Measurements == 12, "bounded FIFO evicts only the oldest distinct fragment");
+        cache.Fragment(t, "A");
+        cache.Clear();
+        cache.Fragment(t, "A");
+        Check(t.Measurements == 14, "evicted and cleared fragments are remeasured");
+        string longText = new string('x', 1025);
+        cache.Fragment(t, longText);
+        cache.Fragment(t, longText);
+        Check(t.Measurements == 16, "large custom text cannot fill the small fragment cache");
+
+        var fresh = new SubtitleMetrics(1);
+        var row = new TMPro.TextMeshProUGUI { font = t.font, text = string.Empty };
+        fresh.PrepareRow(null);
+        fresh.PrepareRow(row);
+        row.richText = true;
+        row.enableAutoSizing = true;
+        fresh.PrepareRow(row);
+        Check(row.Measurements == 0, "skip absent, plain and auto-sized row preparation");
+        row.enableAutoSizing = false;
+        SubtitlePerformance.Start();
+        fresh.PrepareRow(row);
+        SubtitlePerformance.Tick();
+        SubtitlePerformance.Stop();
+        var report = SubtitlePerformance.Report("test", "4.1");
+        Check(row.Measurements == 1 && row.text == string.Empty &&
+            (int)report["measureHits"] == 0 && (int)report["measureMisses"] == 0 &&
+            (int)report["calls"]["MeasureText"] == 0, "hidden measurement does not write visible text or playback statistics");
+        row.text = "<color=#FFFFFF>0</color> 1m";
+        fresh.Measure(row, 1024);
+        Check(row.Measurements == 2, "sample does not occupy the live measurement cache");
+        row.text = "caption";
+        fresh.Measure(row, 320);
+        fresh.PrepareRow(row);
+        fresh.Measure(row, 320);
+        Check(row.Measurements == 3 && row.text == "caption", "preparation leaves existing caption measurements intact");
+    }
+
+    private static void CheckRuleIndex(string temp)
+    {
+        string prior = BepInEx.Paths.PluginPath;
+        BepInEx.Paths.PluginPath = Path.Combine(temp, "rule-index");
+        try
+        {
+            Directory.CreateDirectory(SubtitleUserFiles.EffectsDirectory);
+            string path = Path.Combine(SubtitleUserFiles.EffectsDirectory, SubtitleUserFiles.EffectsName);
+            File.WriteAllText(path, @"[
+                {'effect':'Wave','amount':1,'voiceKey':'boss'},
+                {'effect':'Wave','amount':3,'trigger':'OnFight','voiceKey':'boss'},
+                {'effect':'Wave','amount':7,'role':'override','voiceKey':'boss'},
+                {'effect':'Wave','amount':5,'trigger':'OnOther','voiceKey':'boss'}
+            ]");
+            SubtitleEffectRules.Invalidate();
+            SubtitleEffectRules.WarmSharedLines();
+            SubtitleEffectRules.WarmRules();
+            SubtitleEffectPlan Match(string trigger, string role = null) =>
+                SubtitleEffectRules.Build(null, "test", role, "BOSS", trigger);
+            int Amount(string trigger, string role = null) => Match(trigger, role).Layers[(int)DialogueEffectKind.Wave].Amount;
+            Check(Amount(null) == 1 && Amount("ONfight") == 3 && Amount("OnFight", "override") == 7 &&
+                Amount("onother", "override") == 5, "exact and wildcard effects retain original file order");
+            Check(SubtitleEffectRules.Build(null, "test", voice: "other", trigger: "OnFight") == null &&
+                SubtitleEffectRules.Build(null, "test", role: "bossTagilla", voice: "other") != null,
+                "unmatched rules skip layout while built-in effects remain available");
+            File.WriteAllText(path, "[]");
+            SubtitleEffectRules.Invalidate();
+            Check(Match("OnFight") == null, "effect reload discards cached selectors");
+        }
+        finally
+        {
+            BepInEx.Paths.PluginPath = prior;
+            SubtitleEffectRules.Invalidate();
+        }
+    }
+
+    private sealed class ReplicaSpeaker { public void Play() { } }
+    private sealed class ReplicaPlayer : EFT.IPlayer
+    {
+        public int Calls;
+        public string Irrelevant { get { Calls++; return "unused"; } }
+        public ReplicaSpeaker Audio { get; set; }
+    }
+
+    private static void CheckVoiceRouting()
+    {
+        bool valid = true;
+        for (int mask = 0; mask < 8192; mask++)
+        {
+            bool Flag(int bit) => (mask & (1 << bit)) != 0;
+            int channels = mask & 7, audible = (mask >> 3) & 7, fixedChannels = mask >> 10;
+            if (Flag(6) || (!Flag(9) && !Flag(7))) audible &= 3;
+            bool resolve = !Flag(8) && VoiceGate.CanResolve(Flag(0), Flag(1), Flag(2), Flag(3),
+                Flag(4), Flag(5), Flag(6), Flag(9), Flag(7));
+            valid &= resolve == (!Flag(8) && (channels & audible) != 0);
+            valid &= VoiceGate.NeedsHearing(Flag(0), Flag(1), Flag(2), Flag(10), Flag(11), Flag(12)) ==
+                ((channels & ~fixedChannels) != 0);
+        }
+        Check(valid, "8192 channel, range, duplicate, diagnostic, anchor and hearing combinations");
+        bool allowed = true;
+        string reason = null;
+        VoiceGate.CheckCooldown(true, 1, 1f, ref allowed, ref reason);
+        Check(allowed && reason == null, "infected cooldown opens exactly at threshold");
+        VoiceGate.CheckCooldown(true, 1, .99f, ref allowed, ref reason);
+        Check(!allowed && reason == "FILTER: infected cooldown", "infected cooldown rejects before threshold");
+        VoiceGate.CheckCooldown(true, 0, 2f, ref allowed, ref reason);
+        Check(!allowed, "cooldown never revives a channel rejected by an earlier gate");
+        var oldWorld = new EFT.GameWorld();
+        var newWorld = new EFT.GameWorld();
+        var speaker = new object();
+        var player = new EFT.Player();
+        SpeakerIndex.BeginWorld(oldWorld);
+        var replica = new ReplicaPlayer();
+        SpeakerIndex.IndexPlayer(replica);
+        replica.Audio = new ReplicaSpeaker();
+        SpeakerIndex.IndexPlayer(replica);
+        Check(replica.Calls == 0 && SpeakerIndex.TryGetBySpeaker(replica.Audio) == replica,
+            "replicated speaker fallback ignores unrelated property getters and repairs late assignment");
+        SpeakerIndex.IndexPlayer(player);
+        player.Speaker = speaker;
+        SpeakerIndex.IndexPlayer(player);
+        Check(SpeakerIndex.TryGetBySpeaker(speaker) == player, "late speaker binding");
+        var next = new EFT.Player { Speaker = speaker };
+        SpeakerIndex.IndexPlayer(next);
+        SpeakerIndex.RemovePlayer(player);
+        Check(SpeakerIndex.TryGetBySpeaker(speaker) == next, "stale owner cannot remove a reused speaker");
+        next.Speaker = null;
+        SpeakerIndex.IndexPlayer(next);
+        Check(SpeakerIndex.TryGetBySpeaker(speaker) == null, "unbound player drops stale mapping");
+        SpeakerIndex.IndexPlayer(player);
+        Check(!SpeakerIndex.BeginWorld(oldWorld) && SpeakerIndex.TryGetBySpeaker(speaker) == player &&
+            SpeakerIndex.BeginWorld(newWorld) && SpeakerIndex.TryGetBySpeaker(speaker) == null,
+            "same raid keeps index and next raid clears it");
+        SpeakerIndex.IndexPlayer(player);
+        Check(!SpeakerIndex.EndWorld(oldWorld) && SpeakerIndex.TryGetBySpeaker(speaker) == player &&
+            SpeakerIndex.EndWorld(newWorld) && SpeakerIndex.TryGetBySpeaker(speaker) == null,
+            "late world teardown cannot clear new player bindings");
+        SpeakerIndex.BeginWorld(oldWorld);
+        SpeakerIndex.IndexPlayer(player);
+        Check(!SpeakerIndex.EndIfDetached(null) && !SpeakerIndex.EndIfDetached(oldWorld) &&
+            SpeakerIndex.TryGetBySpeaker(speaker) == player, "world registration may precede singleton and HUD");
+        Check(SpeakerIndex.EndIfDetached(null) && !SpeakerIndex.HasWorld && !SpeakerIndex.EndWorld(null) &&
+            SpeakerIndex.TryGetBySpeaker(speaker) == null, "hideout teardown releases bindings without a HUD event");
+    }
+
+    private static void CheckOverlaySafety()
+    {
+        var panels = new[] { OverlaySafety.SettingsPanel, OverlaySafety.Filter,
+            OverlaySafety.Voice, OverlaySafety.Diagnostics };
+        var canvases = panels.Select(_ => new UnityEngine.Canvas()).ToArray();
+        var roots = canvases.Select(canvas => new UnityEngine.GameObject { Parent = canvas.gameObject }).ToArray();
+        var groups = panels.Select(_ => new UnityEngine.CanvasGroup()).ToArray();
+        bool Hidden() => roots.All(x => !x.activeInHierarchy) && canvases.All(x => !x.isActiveAndEnabled);
+        for (int i = 0; i < panels.Length; i++) panels[i].Bind(canvases[i], roots[i], groups[i]);
+        Check(Hidden(), "all private hosts start inactive");
+        Check(OverlaySafety.Opacity(float.NaN) == 1 && OverlaySafety.Opacity(-1) == .2f &&
+            OverlaySafety.Opacity(float.PositiveInfinity) == 1, "invalid configuration cannot leave an invisible modal");
+        foreach (var panel in panels) panel.Show();
+        UnityEngine.Input.Keys = new[] { UnityEngine.KeyCode.F9, UnityEngine.KeyCode.LeftControl };
+        Check(!OverlaySafety.Poll() && roots.All(x => x.activeInHierarchy),
+            "ordinary shortcuts never invoke emergency recovery");
+        SubtitleInterfaceCursor.BlocksGameplay = SubtitleInterfaceCursor.IsActive = true;
+        bool hiddenBeforeCleanup = false;
+        PhraseFilterPanel.Cleanup = () =>
+        {
+            hiddenBeforeCleanup = Hidden() && !SubtitleInterfaceCursor.IsActive && !SubtitleInterfaceCursor.BlocksGameplay;
+            throw new InvalidOperationException("injected cleanup failure");
+        };
+        UnityEngine.Input.Keys = new[] { UnityEngine.KeyCode.F9, UnityEngine.KeyCode.RightControl, UnityEngine.KeyCode.LeftShift };
+        Check(OverlaySafety.Poll() && hiddenBeforeCleanup && Subtitle.DebugTools.DebugPhrasePanel.Suspensions == 1 &&
+            SubtitleManager.Instance.Restores == 1, "emergency shortcut releases input and hides every panel before fallible cleanup");
+        PhraseFilterPanel.Cleanup = null;
+        UnityEngine.Input.Keys = Array.Empty<UnityEngine.KeyCode>();
+        var state = OverlaySafety.Report();
+        Check((bool)state["lastRecovery"]["inputBlocked"] && !(bool)state["inputBlocked"] &&
+            state["lastRecovery"]["panels"].All(x => (bool)x["visibleRoot"]) &&
+            state["panels"].All(x => !(bool)x["visibleRoot"]), "recovery keeps the pre-failure UI state separate from the export");
+        for (int i = 0; i < 100; i++) { panels[0].Show(); panels[0].Hide(); }
+        state = OverlaySafety.Report();
+        Check(state["recent"].Count() == 64 && (string)state["lastRecovery"]["reason"] == "shortcut",
+            "bounded overlay history cannot erase the last recovery snapshot");
+        panels[0].Show();
+        roots[0].Image.color = new UnityEngine.Color { a = 1f };
+        UnityEngine.Time.unscaledTime += .6f;
+        Check(OverlaySafety.Poll() && Hidden(), "unexpected opaque full-screen image closes the overlay");
+        panels[0].Show();
+        Check(roots[0].Image.color.a == .4f, "reopening restores the original image alpha");
+        groups[0].alpha = 0f;
+        UnityEngine.Time.unscaledTime += .6f;
+        Check(OverlaySafety.Poll() && Hidden(), "an invisible click-blocking window is released");
+        groups[0].alpha = 1f;
+        panels[0].Show();
+        SettingsWindow.HasVisibleContent = false;
+        UnityEngine.Time.unscaledTime += .6f;
+        Check(OverlaySafety.Poll() && Hidden(), "background without active content is closed");
+        SettingsWindow.HasVisibleContent = true;
+        foreach (var panel in panels) panel.Show();
+        roots[0].Image.FailRead = true;
+        canvases[1].gameObject.FailDisable = true;
+        OverlaySafety.Recover("test");
+        Check(roots.All(x => !x.activeInHierarchy) && !canvases[0].isActiveAndEnabled &&
+            !canvases[2].isActiveAndEnabled && !canvases[3].isActiveAndEnabled,
+            "diagnostic failures and one failed host still allow the root and other windows to close");
+        roots[0].Image.FailRead = false;
+        canvases[1].gameObject.FailDisable = false;
+        UnityEngine.Time.unscaledTime += .6f;
+        Check(OverlaySafety.Poll() && Hidden(), "watchdog retries a previously failed host");
+        panels[2].Show();
+        OverlaySafety.LeaveWorld();
+        Check(Hidden(), "world teardown releases detached debug panels");
+        var newer = new UnityEngine.Canvas();
+        var replacement = new UnityEngine.GameObject { Parent = newer.gameObject };
+        panels[0].Bind(newer, replacement);
+        panels[0].Show();
+        panels[0].Detach(canvases[0]);
+        Check(replacement.activeInHierarchy, "late teardown of an old owner cannot close the new window");
+        panels[0].Detach(newer);
+        for (int i = 1; i < panels.Length; i++) panels[i].Detach(canvases[i]);
+    }
+
+    private static void CheckPlaybackHistory()
+    {
+        long second = System.Diagnostics.Stopwatch.Frequency;
+        var session = new SubtitlePerformance.Session();
+        var history = session.Playback;
+        long now = 0;
+        void Add(int delay)
+        {
+            now += second * delay;
+            history.Accept(session.Frames + 1, ++session.Events, 7, now, second / 1000);
+        }
+        Add(0);
+        Add(5);
+        var pending = history.Export();
+        Check((int)pending["pending"] == 2 && !pending["recent"].HasValues && !pending["restarts"].HasValues,
+            "no unfinished restart frame is published");
+        session.Current[(int)PerfPart.Total] = second;
+        session.Flush();
+        Add(10);
+        Add(15);
+        Add(30);
+        Add(60);
+        session.Flush();
+        var report = history.Export();
+        Check((int)report["after10s"] == 4 && (int)report["after5s"] == 5 &&
+            (double)report["peakCallbackAfter10sMs"] > 0 &&
+            report["recent"][0]["gapMs"].Type == JTokenType.Null &&
+            report["restarts"].Select(x => (int)x["gapMs"]).SequenceEqual(new[] { 5000, 10000, 15000, 30000, 60000 }),
+            "5/10/15/30/60 second gaps and an unknown first interval");
+        Check((int)report["restarts"][0]["frameVoiceEvents"] == 2 &&
+            (int)report["restarts"][0]["frameMs"]["Total"] == 1000 &&
+            (int)report["restarts"][1]["frameVoiceEvents"] == 4 &&
+            (int)report["restarts"][1]["frameMs"]["Total"] == 0,
+            "same-frame callbacks share the flushed frame and never retain stale timers");
+        for (int i = 0; i < 256; i++) Add(0);
+        session.Flush();
+        report = history.Export();
+        Check(report["recent"].Count() == 128 && (int)report["omitted"] == 134 &&
+            (int)report["recent"][0]["event"] == 135 && report["restarts"].Count() == 5 &&
+            (int)report["restarts"][0]["frameMs"]["Total"] == 1000,
+            "a burst cannot evict the restart evidence");
+        for (int i = 0; i < 50; i++)
+        {
+            session.BeginSegment(SubtitlePerformance.Boundary.BattlePlaybackBound);
+            Add(60);
+            session.Flush();
+        }
+        report = history.Export();
+        Check(report["recent"].Last["gapMs"].Type == JTokenType.Null &&
+            (int)report["recent"].Last["segment"] == 51 && (int)report["after10s"] == 4,
+            "view changes reset gaps even beyond the segment trace limit");
+        for (int i = 0; i < 64; i++) Add(15);
+        session.Flush();
+        report = history.Export();
+        Check(report["restarts"].Count() == 32 && (int)report["after10s"] == 68 &&
+            (int)report["restarts"][0]["event"] == 345 && (int)report["restarts"].Last["event"] == 376,
+            "bounded restart history in chronological order under same-frame overflow");
+        var resources = session.Resources;
+        Check(resources.Due(0), "first view can sample resources immediately");
+        resources.Record(0, 0, 4, 3, 2, 1, 0, 1);
+        Check(!resources.Due(30 * second - 1) && resources.Due(30 * second),
+            "resource sampling never runs more often than every 30 seconds");
+        for (int i = 1; i < 200; i++) resources.Record(i, 30 * i * second, 4, 3, 2, 1, 0, 1);
+        var points = resources.Export();
+        Check(points.Count == 128 && (int)points.First["frame"] == 72 &&
+            (int)points.Last["elapsedMs"] == 5970000 && (int)points.Last["bubblePool"] == 2,
+            "resource history keeps the last 64 minutes without unbounded growth");
+
+        SubtitlePerformance.Start();
+        for (int i = 0; i < 300; i++)
+        {
+            using (var scope = SubtitlePerformance.Measure(PerfPart.Voice))
+            {
+                scope.TraceVoice(false);
+                if (i == 0 || i == 299) SubtitlePerformance.AcceptVoice(i == 0 ? 1 : 7);
+            }
+            SubtitlePerformance.Tick();
+        }
+        SubtitlePerformance.Stop();
+        report = (JObject)SubtitlePerformance.Report("test", "4.1")["playback"];
+        Check(report["recent"].Count() == 2 && (int)report["recent"].Last["event"] == 300 &&
+            (int)report["recent"].Last["accepted"] == 7 && (int)report["recent"][0]["accepted"] == 1,
+            "rejections and exhausted first-voice probes never reset or suppress accepted samples");
+        SubtitlePerformance.Start();
+        Check(!SubtitlePerformance.Report("test", "4.1")["playback"]["recent"].HasValues,
+            "restarting capture clears previous gaps");
+        using (SubtitlePerformance.Measure(PerfPart.Voice))
+        {
+            SubtitlePerformance.MarkBoundary(SubtitlePerformance.Boundary.ViewReleased);
+            SubtitlePerformance.AcceptVoice(1);
+        }
+        using (SubtitlePerformance.Measure(PerfPart.Voice)) SubtitlePerformance.AcceptVoice(7);
+        SubtitlePerformance.Stop();
+        var crossed = SubtitlePerformance.Report("test", "4.1");
+        Check((int)crossed["calls"]["AcceptedVoice"] == 2 && crossed["playback"]["recent"].Count() == 1 &&
+            crossed["playback"]["recent"][0]["gapMs"].Type == JTokenType.Null,
+            "a voice crossing a view boundary cannot seed a false idle interval");
+        SubtitlePerformance.Reset();
     }
 
     private static void CheckPerformanceCapture()
@@ -272,10 +1478,10 @@ internal static class Regression
             (int)counters["measureHits"] == 1 && (int)counters["measureMisses"] == 1 &&
             (int)counters["bypassedVoiceEvents"] == 1 && (int)counters["calls"]["Stack"] == 1,
             "report records pool, measurement, voice bypass and nested span counters");
-        Check((int)counters["schema"] == 4 && (int)counters["calls"]["GlyphBatch"] == 1 &&
+        Check((int)counters["schema"] == 5 && (int)counters["calls"]["GlyphBatch"] == 1 &&
             (int)counters["calls"]["PrepareGlyphs"] == 1 && (int)counters["calls"]["Hearing"] == 0 &&
             (int)counters["calls"]["ResolveText"] == 0 && (int)counters["calls"]["VoiceHistory"] == 0 &&
-            (int)counters["calls"]["EffectPlan"] == 0, "schema 4 reports font and voice stages separately");
+            (int)counters["calls"]["EffectPlan"] == 0, "schema 5 reports font and voice stages separately");
         Check((int)counters["calls"]["AcceptedVoice"] == 1 &&
             (double)counters["rolling"]["AcceptedVoice"]["max"] == (double)counters["rolling"]["Voice"]["max"],
             "more than one channel accepting a line only counts one voice callback");
@@ -331,10 +1537,23 @@ internal static class Regression
         I18n.Reload("ch");
         try
         {
+            CheckVoiceRouting();
             CheckPerformanceCapture();
+            CheckPlaybackHistory();
+            CheckOverlaySafety();
+            CheckChannelTimings();
+            CheckLifecycleMarkers();
+            CheckFirstDispatches();
+            CheckVoiceSamples();
+            CheckVoiceDetails();
+            CheckMeasurements();
+            CheckRandomEffectTest();
+            CheckRuleIndex(temp);
+            CheckFontRouting();
+            CheckChannelFallbacks();
             CheckSharedLineRules();
-        CheckPreviewGeometry();
-        CheckEffectMesh();
+            CheckPreviewGeometry();
+            CheckEffectMesh();
             string fontPlugins = Path.Combine(temp, "font-plugins");
             string subtitleFonts = Path.Combine(fontPlugins, "subtitle", "Fonts");
             string replacerFonts = Path.Combine(fontPlugins, "FontReplace", "Font");
@@ -369,6 +1588,13 @@ internal static class Regression
                 fallbackMarquee.Progress(2.25f) == .5f && fallbackMarquee.Progress(4.25f) == 1f &&
                 !new SubtitleMarqueeTiming(float.PositiveInfinity, 0f, 4f).UsesVoiceDuration,
                 "untimed marquee keeps its fade delay and manual scroll speed");
+            var invalid = new CombatSubtitleVisibility();
+            invalid.Update(15f, true, CombatSubtitleMode.Dim, CombatSubtitleMode.Hide, CombatSubtitleMode.Off,
+                float.NaN, float.PositiveInfinity, float.NaN);
+            Check(invalid.StackOpacity == 1f && invalid.DanmakuOpacity == 0f, "malformed opacity cannot propagate NaN");
+            invalid.Update(16f, false, CombatSubtitleMode.Dim, CombatSubtitleMode.Hide, CombatSubtitleMode.Off,
+                0f, 0f, float.NaN);
+            Check(invalid.DanmakuOpacity == 1f, "malformed fade duration cannot lock a hidden channel");
             var combat = new CombatSubtitleVisibility();
             const CombatSubtitleMode hide = CombatSubtitleMode.Hide;
             const CombatSubtitleMode dim = CombatSubtitleMode.Dim;
@@ -509,7 +1735,13 @@ internal static class Regression
             Check(BilingualSubtitles.VoiceOriginal("Bear_1", "OnFight", "1", Settings.Channel.Danmaku) == "Русский ******" &&
                 BilingualSubtitles.VoiceOriginal("Bear_1", "OnFight", "1", Settings.Channel.World3D) == null,
                 "each channel uses its own bilingual mode and streamer filtering");
+            var originalLookup = new BilingualSubtitles.OriginalLookup();
+            Check(originalLookup.Read("Bear_1", "OnFight", "1", Settings.Channel.Subtitle) == "Русский ******" &&
+                originalLookup.Read("Bear_1", "OnFight", "1", Settings.Channel.World3D) == null,
+                "per-event original cache honors other channels' language modes");
             PhraseFilterManager.Filter = (channel, _) => (channel != "Danmaku", true);
+            Check(originalLookup.Read("Bear_1", "OnFight", "1", Settings.Channel.Danmaku) == null,
+                "cached original never bypasses a denied recording");
             Check(BilingualSubtitles.VoiceOriginal("Bear_1", "OnFight", "1", Settings.Channel.Danmaku) == null &&
                 BilingualSubtitles.VoiceOriginal("Bear_1", "OnFight", "1") == "Русский ******",
                 "the original line obeys its own channel filter");
@@ -698,6 +1930,17 @@ internal static class Regression
                 "contusion distortion bends different parts of a line and allows zero amplitude");
 
             string dialogue = "过来 過來 过来";
+            foreach (var rich in new[] { null, "", " \r\n\t", "A<color=#922233> B</color>",
+                "Scav: ", "e\u0301 文", "Ты: ", "a\u200d👩‍💻", "<b>😀</b> <unknown>", "a<b>\u0301</b>" })
+                Check(SubtitleEffectText.VisibleGlyphCount(rich) ==
+                    SubtitleEffectText.VisibleGlyphs(SubtitleEffectText.VisibleText(rich)).Count,
+                    "prefix mask count matches the glyph indexer: " + rich);
+            var uniform = new SubtitleEffectPlan(0, new[] { DialogueEffectKind.Shake, DialogueEffectKind.Shake });
+            string ShakeLayer(string value) => SubtitleEffectText.Paint(value, uniform, DialogueEffectKind.Shake, true, false, 0);
+            Check(ShakeLayer("A…") == "A…" && ShakeLayer("…").Contains("00000000"),
+                "truncating ellipsis excluded while a literal terminal ellipsis retains its effect");
+            Check(ShakeLayer("e\u0301中") == "e\u0301中" && ShakeLayer("😀\r\nA") == "😀\r\nA",
+                "fast ASCII paint preserves Unicode clusters at a boundary");
             var glyphStarts = SubtitleEffectText.VisibleGlyphs(dialogue);
             var glyphEffects = new DialogueEffectKind[glyphStarts.Count];
             Check(SubtitleEffectText.Apply(glyphEffects, dialogue, glyphStarts,
@@ -767,8 +2010,23 @@ internal static class Regression
                 "unlabeled narration and recognized speakers can appear in the same frame");
 
             Directory.CreateDirectory(Path.Combine(temp, "ch"));
-            File.WriteAllText(Path.Combine(temp, "ch", "StreamerWords.jsonc"), "[\"blockedword\",\"italic-font\"]");
+            var wordPath = Path.Combine(temp, "ch", "StreamerWords.jsonc");
             StreamerFilter.InvalidateCache();
+            Settings.StreamerModeEnabled.Value = true;
+            Check(!StreamerFilter.WarmExisting() && !File.Exists(wordPath), "menu never creates a missing word list");
+            File.WriteAllText(wordPath, "[\"blockedword\",\"italic-font\"]");
+            Settings.StreamerModeEnabled.Value = false;
+            Check(!StreamerFilter.WarmExisting(), "disabled streamer mode skips menu preparation");
+            Settings.StreamerModeEnabled.Value = true;
+            Check(StreamerFilter.WarmExisting() && !StreamerFilter.WarmExisting(), "prepare existing streamer words exactly once");
+            File.WriteAllText(wordPath, "[]");
+            Check(StreamerFilter.Apply("BLOCKEDWORD") == "***********", "menu-prepared masking uses the existing cache");
+            StreamerFilter.InvalidateCache();
+            Check(StreamerFilter.WarmExisting() && StreamerFilter.Apply("blockedword") == "blockedword",
+                "explicitly empty word list and cache invalidation survive preparation");
+            File.WriteAllText(wordPath, "[\"blockedword\",\"italic-font\"]");
+            StreamerFilter.InvalidateCache();
+            StreamerFilter.WarmExisting();
             const string sourceCaption = "<b>商人：</b><font=\"italic-font\"><i>blockedword</i></font>";
             Settings.StreamerModeEnabled.Value = true;
             Check(NativeNarrationText.Format(sourceCaption, true, "FFC040FF", "FFFFFFFF") ==
@@ -904,6 +2162,24 @@ internal static class Regression
             Check(PhraseSubtitle.GetEventSubtitles("WARM", "OnFight", "1", true, true, true) ==
                 ("before", "before", "before") && PhraseFilterManager.VoiceResolutions == resolutions,
                 "preloaded voices serve all channels without resolving files on playback");
+            var original = PhraseSubtitle.GetEditorText("CH", "WARM", "OnFight", "1").Original;
+            var sourceTable = PhraseSubtitle.TableForFile(Path.Combine(voicesDir, "warm.jsonc"));
+            Check(original[0] == "before" && ReferenceEquals(original, sourceTable["OnFight"]["1"]),
+                "filter and editor reuse primary bank after background warmup");
+            var sortedIndex = PhraseSubtitle.SortedEditorIndex("ch", "warm");
+            Check(ReferenceEquals(sortedIndex, PhraseSubtitle.SortedEditorIndex("CH", "WARM")),
+                "repeated F9 search reuses sorted groups");
+            var editableCopy = PhraseSubtitle.GetEditorIndex("ch", "warm");
+            editableCopy.Clear();
+            Check(sortedIndex.Length == 1 && sortedIndex[0].Value[0] == "1",
+                "mutable editor copies cannot corrupt the shared index");
+            Check(PhraseSubtitle.SaveEditorText("ch", "warm", "OnFight", "10", "ten") &&
+                PhraseSubtitle.SaveEditorText("ch", "warm", "OnFight", "2", "two") &&
+                PhraseSubtitle.SortedEditorIndex("ch", "warm")[0].Value.SequenceEqual(new[] { "1", "2", "10" }) &&
+                PhraseSubtitle.SaveEditorText("ch", "warm", "OnFight", "2", null) &&
+                PhraseSubtitle.SortedEditorIndex("ch", "warm")[0].Value.SequenceEqual(new[] { "1", "10" }) &&
+                PhraseSubtitle.SaveEditorText("ch", "warm", "OnFight", "10", null),
+                "adding and restoring individual overrides refreshes numeric sort order");
             File.WriteAllText(Path.Combine(voicesDir, "invalid.jsonc"), "{'OnFight':{'1':['fixed']}}");
             Check(PhraseSubtitle.GetSubtitleForChannel("Subtitle", "invalid", "OnFight", "1") == "fixed",
                 "failed prefetch leaves on-demand loading intact");
@@ -917,6 +2193,24 @@ internal static class Regression
             File.WriteAllText(Path.Combine(voicesDir, "missing.jsonc"),
                 "{\"OnFight\":{\"1\":[\"原文\"],\"General\":[\"后撤！\",\"散开！\",\"找掩护！\"]}}");
             PhraseSubtitle.InvalidateCache();
+            var legacyVoice = Path.Combine(voicesDir, "legacy-array.json");
+            File.WriteAllText(legacyVoice, "{'OnFight':['first','second']}");
+            Check(PhraseSubtitle.TableForFile(legacyVoice) == null, "legacy array filters keep raw JSON fallback");
+            string emptyRecording = Path.Combine(voicesDir, "empty-id.jsonc");
+            File.WriteAllText(emptyRecording, "{'OnFight':{'42':[], '43':['Text']}}");
+            Check(PhraseSubtitle.TableForFile(emptyRecording) == null &&
+                PhraseSubtitle.TableForFile(Path.Combine(voicesDir, "Default_Voice.jsonc")) == null &&
+                PhraseSubtitle.TableForFile(Path.Combine(temp, "other", "ch", "voices", "missing.jsonc")) == null,
+                "empty filters keep IDs and unrelated paths cannot replace the current bank");
+            Check(PhraseSubtitle.SortedEditorIndex("ch", "late-bank").Length == 0, "missing editor bank is empty");
+            File.WriteAllText(Path.Combine(voicesDir, "late-bank.jsonc"), "{'OnFight':{'42':['late']}}");
+            Check(PhraseSubtitle.GetSubtitleForChannel("Subtitle", "late-bank", "OnFight", "42") == "late" &&
+                PhraseSubtitle.SortedEditorIndex("ch", "late-bank").Single().Value.Single() == "42",
+                "editor miss cannot mask a bank later loaded by playback");
+            var editorFirst = PhraseSubtitle.GetEditorText("ch", "missing", "OnFight", "1").Original;
+            int editorFirstReads = PhraseFilterManager.VoiceResolutions;
+            Check(PhraseSubtitle.GetSubtitleForChannel("Subtitle", "missing", "OnFight", "1") == editorFirst[0] &&
+                editorFirstReads == PhraseFilterManager.VoiceResolutions, "editor first read populates the live language library");
             UnityEngine.Random.Calls = 0;
             var eventLines = PhraseSubtitle.GetEventSubtitles("missing", "OnFight", "2", true, true, true);
             Check(eventLines.Subtitle == "后撤！" && eventLines.Subtitle == eventLines.Danmaku &&
@@ -1184,6 +2478,17 @@ internal static class Regression
                     manager.Danmaku.Count == ((mask & 12) == 12 ? 1 : 0), "broadcast switches " + mask);
             }
             Check(manager.Subtitles[0] == message, "broadcast JSON escapes decoded");
+            bool oldEffects = Settings.SubtitleEffectsEnabled.Value;
+            Settings.SubtitleEffectsEnabled.Value = true;
+            DebugDialogueEffects.SetEnabled(true);
+            Broadcast("announcer_single");
+            Check(manager.SubtitlePlan?.TestKind > 0 && manager.DanmakuPlan != null &&
+                ReferenceEquals(manager.SubtitlePlan.Glyphs, manager.DanmakuPlan.Glyphs),
+                "broadcast shares one random effect between subtitle and danmaku");
+            DebugDialogueEffects.SetEnabled(false);
+            Settings.SubtitleEffectsEnabled.Value = oldEffects;
+            Broadcast("announcer_single");
+            Check(manager.SubtitlePlan == null && manager.DanmakuPlan == null, "broadcast test ends on the next playback");
             manager.Subtitles.Clear();
             manager.Danmaku.Clear();
             manager.isActiveAndEnabled = false;
@@ -1352,6 +2657,7 @@ internal static class Regression
             Check(I18n.Format("broken", "Fallback {0}", "ok") == "Fallback ok", "malformed translation format falls back safely");
             CheckPresetSharing(temp);
             CheckCustomEffects(temp);
+            CheckSharedEventLookup(temp);
             Console.WriteLine("All " + checks + " regression checks passed; UI keys and format placeholders verified.");
         }
         finally { Directory.Delete(temp, true); }

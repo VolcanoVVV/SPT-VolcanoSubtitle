@@ -54,6 +54,7 @@ namespace Subtitle.Patch
         internal static void RefreshSubtitleEventSystem(bool claimed)
         {
             var ui = UIEventSystem.Instance;
+            if (ui == null) return;
 #if GAME_IL2CPP
             // 5.0 tracks temporary owners as flags. Notes and Console own the first two bits.
             const UIEventSystem.EInputEnabler subtitleUi = (UIEventSystem.EInputEnabler)(1 << 2);

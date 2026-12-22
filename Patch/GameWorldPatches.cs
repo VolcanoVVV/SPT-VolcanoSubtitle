@@ -19,9 +19,10 @@ namespace Subtitle.Patch
         }
 
         [PatchPostfix]
-        public static void PatchPostfix(IPlayer iPlayer)
+        public static void PatchPostfix(GameWorld __instance, IPlayer iPlayer)
         {
-            Subtitle.Utils.SpeakerIndex.IndexPlayer(iPlayer);
+            if (SpeakerIndex.BeginWorld(__instance)) Plugin.ClearRaidBindings();
+            SpeakerIndex.IndexPlayer(iPlayer);
         }
 
     }
@@ -35,18 +36,15 @@ namespace Subtitle.Patch
         }
 
         [PatchPostfix]
-        public static void PatchPostfix(IPlayer iPlayer)
+        public static void PatchPostfix(GameWorld __instance, IPlayer iPlayer)
         {
-            if (iPlayer == null) return;
-
+            // A delayed callback from the old world cannot remove a new binding.
+            if (iPlayer == null || !SpeakerIndex.IsWorld(__instance)) return;
             SpeakerIndex.RemovePlayer(iPlayer);
             if (iPlayer.IsYourPlayer)
             {
-                // 本地玩家离场 = 对局结束，清掉友军判定的 GroupId 缓存
-                Subtitle.Utils.FriendlyUtils.InvalidateMainPlayerCache();
-#if GAME_IL2CPP
-                SpeakerIndex.Clear();
-#endif
+                SpeakerIndex.EndWorld(__instance);
+                Plugin.ClearRaidBindings();
                 Plugin.Instance?.DestroySubtitle();
                 Logger.LogDebug("Player unregistered. Subtitle system cleaned up.");
             }

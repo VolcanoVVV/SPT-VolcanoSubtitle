@@ -14,7 +14,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Use the same signed managed assembly for compilation and packaging. -->
+    <!-- Only the build needs Cecil. The game owns the simple name Newtonsoft.Json. -->
+    <PackageReference Include="Mono.Cecil" Version="0.11.6" GeneratePathProperty="true" PrivateAssets="all" ExcludeAssets="all" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" GeneratePathProperty="true" PrivateAssets="all" ExcludeAssets="all" />
     <EmbeddedResource Include="..\Icon\Rendered\*.png">
       <LogicalName>Volcano.Subtitle.Icon.%(Filename)%(Extension)</LogicalName>
@@ -25,7 +26,7 @@
     <EmbeddedResource Include="..\presets\styles\built-in\塔科夫战术.jsonc" LogicalName="Volcano.Subtitle.DefaultTextPreset.jsonc" />
     <Compile Include="..\Plugin.cs;..\Config\*.cs;..\Debug\*.cs;..\Patch\*.cs;..\SettingsUI\*.cs;..\SubtitleUI\*.cs;..\Utils\*.cs;..\World3D\*.cs" />
     <Reference Include="$(BepInExPath)\core\0Harmony.dll;$(BepInExPath)\core\BepInEx.Core.dll;$(BepInExPath)\core\BepInEx.Unity.IL2CPP.dll;$(BepInExPath)\core\Il2CppInterop.Runtime.dll;$(BepInExPath)\core\Il2CppInterop.Common.dll" Private="false" />
-    <Reference Include="$(ManagedJsonPath);$(BepInExPath)\plugins\sptushonka\SPTushonka.Reflection.dll" Private="false" />
+    <Reference Include="$(BepInExPath)\plugins\sptushonka\SPTushonka.Reflection.dll" Private="false" />
     <Reference Include="$(BepInExPath)\interop\Assembly-CSharp.dll;$(BepInExPath)\interop\BitPacking.dll;$(BepInExPath)\interop\PlayerEnums.dll;$(BepInExPath)\interop\RenderStack.dll;$(BepInExPath)\interop\Il2Cppmscorlib.dll;$(BepInExPath)\interop\Il2CppSystem.dll;$(BepInExPath)\interop\Il2CppSystem.Core.dll;$(BepInExPath)\interop\Comfort.dll;$(BepInExPath)\interop\Comfort.Unity.dll;$(BepInExPath)\interop\CoreServices.dll;$(BepInExPath)\interop\DOTween.dll;$(BepInExPath)\interop\DissonanceVoip.dll;$(BepInExPath)\interop\Diz.Binding.dll;$(BepInExPath)\interop\Sirenix.Serialization.dll;$(BepInExPath)\interop\Unity.TextMeshPro.dll;$(BepInExPath)\interop\UnityEngine*.dll" Private="false" />
     <PackageResource Include="..\locales\**\*">
       <RelativePath>locales\%(RecursiveDir)%(Filename)%(Extension)</RelativePath>
@@ -40,7 +41,8 @@
   </ItemGroup>
 
   <Target Name="CheckSptReferences" BeforeTargets="ResolveAssemblyReferences">
-    <Error Condition="!Exists('$(BepInExPath)\interop\Assembly-CSharp.dll') Or !Exists('$(BepInExPath)\core\BepInEx.Unity.IL2CPP.dll')" Text="Set SptGamePath to a SPT 5.0 BE installation with generated BepInEx interop assemblies." />
+    <Error Condition="!Exists('$(BepInExPath)\core\BepInEx.Unity.IL2CPP.dll') Or !Exists('$(BepInExPath)\plugins\sptushonka\SPTushonka.Reflection.dll')" Text="Set SptGamePath to an SPT 5.0 installation containing BepInEx IL2CPP and SPTushonka.Reflection." />
+    <Error Condition="!Exists('$(BepInExPath)\interop\Assembly-CSharp.dll')" Text="Missing $(BepInExPath)\interop\Assembly-CSharp.dll. Run the game through the SPT launcher once to generate matching interop assemblies." />
     <Error Condition="!Exists('$(ManagedJsonPath)')" Text="Restore NuGet packages or set ManagedJsonPath to a managed Newtonsoft.Json 13.x assembly." />
     <GetAssemblyIdentity AssemblyFiles="$(ManagedJsonPath)">
       <Output TaskParameter="Assemblies" ItemName="_JsonIdentity" />
@@ -49,9 +51,46 @@
            Text="ManagedJsonPath must point to the signed managed Newtonsoft.Json 13.x library. The game interop DLL is incompatible." />
   </Target>
 
+  <!-- BepInXDX resolves plugins before interop. A shared Newtonsoft.Json breaks
+       EFT's own JsonConverter subclasses, even if Subtitle never calls them. -->
+  <UsingTask TaskName="BuildSubtitleJson" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Source ParameterType="System.String" Required="true" />
+      <Destination ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Reference Include="$(PkgMono_Cecil)\lib\netstandard2.0\Mono.Cecil.dll" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        using (var library = Mono.Cecil.AssemblyDefinition.ReadAssembly(Source))
+        {
+            library.Name.Name = System.IO.Path.GetFileNameWithoutExtension(Destination);
+            library.MainModule.Name = System.IO.Path.GetFileName(Destination);
+            // This private build has a new identity. Never modify the NuGet input.
+            library.Name.PublicKey = new byte[0];
+            library.MainModule.Attributes &= ~Mono.Cecil.ModuleAttributes.StrongNameSigned;
+            library.Write(Destination, new Mono.Cecil.WriterParameters { DeterministicMvid = true });
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="ResolveSubtitleJson" BeforeTargets="ResolveAssemblyReferences" DependsOnTargets="CheckSptReferences">
+    <PropertyGroup>
+      <_SubtitleJson>$(IntermediateOutputPath)Volcano.Subtitle.Json.dll</_SubtitleJson>
+    </PropertyGroup>
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <BuildSubtitleJson Source="$(ManagedJsonPath)" Destination="$(_SubtitleJson)" />
+    <ItemGroup>
+      <Reference Include="$(_SubtitleJson)" Private="true" />
+      <FileWrites Include="$(_SubtitleJson)" />
+    </ItemGroup>
+  </Target>
+
   <Target Name="Package" DependsOnTargets="Build">
+    <Error Condition="Exists('$(PackagePath)\..\Newtonsoft.Json.dll') Or Exists('$(PackagePath)\Newtonsoft.Json.dll')"
+           Text="A shared Newtonsoft.Json.dll conflicts with SPT 5.0 interop. Use a fresh PackageRoot for this build." />
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(PackagePath)" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="$(ManagedJsonPath)" DestinationFiles="$(PackagePath)\..\Newtonsoft.Json.dll" />
+    <Copy SourceFiles="$(_SubtitleJson)" DestinationFolder="$(PackagePath)" />
     <Copy SourceFiles="$(PkgNewtonsoft_Json)\LICENSE.md" DestinationFiles="$(PackagePath)\Newtonsoft.Json.LICENSE.txt" />
     <Copy SourceFiles="..\LICENSE.txt" DestinationFolder="$(PackagePath)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(PackageDoc)" DestinationFolder="$(PackageRoot)" SkipUnchangedFiles="true" Condition="'$(PackageRoot)' != ''" />

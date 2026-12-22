@@ -2,9 +2,21 @@
 
 [简体中文](DIAGNOSTICS.md) · **English**
 
+## UI recovery
+
+Press **Ctrl + Shift + F9** if a panel darkens the screen, input remains blocked after a window disappears, or subtitles stay dim. This shortcut works even if you change the settings hotkey or turn off developer mode. It hides this mod’s settings, batch filter, voice browser and diagnostics panels, releases input and restores the playback layers. Combat and HUD visibility rules still apply. The shortcut leaves the game and other mods’ overlays alone.
+
+Note which panel was open and whether the shortcut helped. If the editor is intact, reopen settings to resume unsaved dialogue or batch edits. Recovery exits the temporary panoramic preview and does not write drafts to disk.
+
+You can start a short capture after recovery and export it during the same game session. `uiAtExport` shows the current panels, playback layers, input status and latest 64 UI events. `lastRecovery` separately retains the state immediately before the latest recovery. Compare `requested` with `canvas` and `visibleRoot` to check whether a panel was supposed to be visible. `groupAlpha` and `imageAlpha` describe the panel group and its background image. The log contains no screenshots and resets on restart.
+
 ## Performance diagnostics
 
 Enable **Developer mode** in **F9 → System → Interface & controls**. Go to **Testing / Debug → Performance diagnostics**, select **Start capture**, then close F9 and reproduce the problem. Return to the panel, stop recording and select **Export JSON**. Reports are saved under `BepInEx/plugins/subtitle/user/diagnostics/`. No other debug switch or logging option is required. Capture starts off on every launch. Disabling developer mode stops it. Starting a new capture clears the previous in-memory results and keeps exported files.
+
+**Random effects** starts off. Enable dialogue effects in General, then switch on the test on the performance panel. It works without F8 or an active capture. Each new voice shares one draw across subtitles, danmaku and bubbles. Every six draws for plain lines cover shake, blur, wave, jitter, pulse and breathe in random order. Lines with authored effects keep them and gain one additional vertex animation. Distance, role and channel filters still apply. Dialogue files and presets stay unchanged.
+
+Click again, disable developer mode or dialogue effects, or restart the game to turn the test off. Already accepted lines finish with their assigned effects. For cold comparisons, restart before each run, set the switch and start capture before entering a raid, then export each run separately. Find the first `accepted = 7` event in the `BattlePlaybackBound` segment and read its `frameTotal`. This is the same value as `Total`, retained even outside the peak lists. It includes other work in the frame. Check `frameVoiceEvents` for concurrent voices. The first three-channel acceptance is kept separately if the first accepted event used fewer channels.
 
 - The table shows the mean, 95th percentile and peak in milliseconds over the last 600 frames. Voice processing uses the most recent 600 events.
 - The measured total covers instrumented main-thread code. Voice, channel and effect timings overlap. Avoid adding them together. The game update interval also includes waits and other mods. GPU work and deferred Unity rendering or layout outside the probes are excluded from the subtitle total.
@@ -14,12 +26,26 @@ Enable **Developer mode** in **F9 → System → Interface & controls**. Go to *
 
 ### Investigating spikes when a line appears
 
-Schema 4 adds detail to the JSON report. Compare measurements for the same frame number. Nested timings overlap.
+Schema 5 adds font resolution and scan timings. Compare measurements for the same frame number. Nested timings overlap.
+
+For periodic stutters, start a capture in a raid and repeat the same line at 15-second intervals. Check `calls.FontScan`. With a western font available, English or Russian text alone should normally produce zero scans. A missing Chinese font can trigger a scan on the first line that needs it. Changing languages, refreshing fonts or starting another raid allows a new search. Use the font selector’s refresh button after adding a font.
 
 | Field | Meaning |
 | --- | --- |
+| `ResolveFont` | Channel font selection and fallback lookup, including any scans |
+| `FontScan` | Searching loaded TMP assets for a Chinese fallback or indexing game fonts by name. See `calls.FontScan` for the scan count |
+| `buildMvid` | Module identifier of the loaded DLL. Compare captures by build even when the displayed version is unchanged |
+| `lifecycle.segments[].voiceSamplesMs` | In each segment the first 128 outer voice callbacks are eligible. Up to ten examples show where an event stopped. A missing part means the checkpoint was never reached |
+| `lifecycle.segments[].firstDispatchesMs` | First attempt per channel in each segment. A single event can attempt multiple channels. Acceptance includes queueing and does not confirm a rendered frame. Deferred rendering and movement are outside this span |
+| `firstDispatchesMs[].preparation` | Before this attempt, `menuMethods` reports the Mono preparation pass for enabled channels (`pending`, `ready`, `skipped` or `n/a` on IL2CPP). `idleStep`/`idleSteps` tracks the view’s idle sequence including skipped steps. `rows`, `danmaku` and `bubbles` are pool sizes before acquisition. A missing manager gives `null`. Pool size alone cannot confirm reuse |
+| `randomEffectTest` | `enabledAtStart`, `enabledAtEnd` and `changes` record the switch and changes during capture. Values freeze on stop. `subtitle`, `danmaku` and `bubble` count acceptances by test effect, including queueing. Occlusion, capacity and fallback fonts can affect what is drawn |
+| `firstDispatchesMs[].randomEffect` | Selected test effect for this dispatch. A `null` value indicates no test layer, even if the line has authored effects |
+| `preparation.gatePrepared`, `preparation.hearingPrepared` | Whether duplicate checks and role lookups were prepared and whether the local hearing query ran. The latter requires a ready listener and relevant settings. Playback reads current hearing again |
+| `preparation.effectLayerChannels` | Add 1 for subtitle, 2 for danmaku and 4 for bubble. A value of 7 indicates all three base layers were prepared in this view. The idle sequence has 21 steps including skipped work and the last two spare objects |
+| `preparation.listenerProbes` | Local status queries completed in this view before dispatch. Add 1 for tremor, 2 for stun and 4 for contusion and tinnitus. A value of 7 means all three queries ran. Zero can indicate disabled effects, an unavailable player or pending work. This field records no medical state |
+| `preparation.overlayPrepared`, `preparation.effectLayerPrepared` | Whether the view read camera projection parameters and prepared the first base effect layer. World-space bubbles skip the overlay step. Disabled effects skip layer preparation |
 | `AcceptedVoice` | Full callback time for the last 600 events accepted by at least one channel. Each callback counts once. Queued scrolling captions count as accepted. These events are included in `Voice` |
-| `MenuDialogue` | Reading role mappings, existing filters, local edits and shared dialogue across menu frames. Excludes reads before capture |
+| `MenuDialogue` | Role mappings, filters, edits, shared lines, character packs, effect rules and existing streamer word lists prepared across menu frames. Mono clients also prepare playback methods in small batches here. Work before capture is excluded |
 | `MenuGlyphs` | Font preparation outside raids and the hideout, including batch atlas updates |
 | `menuGlyphsAddedAtStart`, `menuGlyphsAddedDuringCapture` | Glyphs added by menu preparation since launch before capture and during capture, respectively. Counts new entries across fonts |
 | `Speaker` | Speaker, voice, role and name lookup |
@@ -28,12 +54,18 @@ Schema 4 adds detail to the JSON report. Compare measurements for the same frame
 | `PrepareGlyphs`, `GlyphBatch` | Missing glyph checks including time spent in batch atlas updates. Single or unresolved glyphs may still load during measurement or rendering |
 | `Hearing`, `ResolveText` | Dynamic hearing calculation and dialogue selection |
 | `EffectPlan`, `VoiceHistory` | Matching dialogue effects and recording debug events |
-| `Warmup` | Preparing rows, bubbles and distance digits on separate idle frames without measuring sample dialogue |
+| `Warmup` | Preparing initial objects, fonts, the base effect layer, listener queries, overlay projection and row layout on separate idle frames, followed by spare objects. Measuring rich text on a hidden row counts only toward warmup and leaves playback measurement and cache statistics unchanged. Slow frames and active playback defer preparation |
 | `pool`, `calls` | Session object creation, reuse and timing counts. Warmup before capture is excluded |
-| `measureHits`, `measureMisses` | Eligible text measurement cache hits and misses |
+| `measureHits`, `measureMisses` | Hits and misses for cacheable text sizes, including bilingual prefixes and the danmaku height sample. Auto-sized text and lines longer than 1,024 characters bypass this cache |
 | `bypassedVoiceEvents` | Voice callbacks skipped while all channels were off |
 
 With all channels off, automatic speaker resolution and background event recording stop unless the live voice log, event inspector or Bot audition needs the event. Performance recording can run independently. If the runtime counter misses a known allocation, `allocatedBytes` is `null` and the UI shows a dash.
+
+### Playback after a pause and long sessions
+
+- `playback.recent` keeps the latest 128 outer callbacks accepted by at least one channel. `gapMs` measures time between accepted callback starts in one segment. The first value after starting or rebinding a view is null. Rejections do not reset this timer. Queues, occlusion and opacity can affect when a line actually becomes visible.
+- `playback.restarts` separately keeps the latest 32 callbacks after gaps of at least five seconds. `after5s` and `after10s` count qualifying callbacks during the whole capture. Keep recording through the pause. Compare `callbackMs` with `frameMs.Total` and `frameMs.FontScan`. Events in one frame share its totals. Omitted timing fields are zero.
+- `resources` samples pool counts, active subtitle rows, queued comments, bubble speaker groups, managed heap size and generation-zero collection count about every 30 seconds while a battle view exists. It retains 128 samples. Heap and GC values cover the managed runtime, including the game and other mods. Compare values after collection under similar loads before attributing growth to subtitles.
 
 ## Event report
 

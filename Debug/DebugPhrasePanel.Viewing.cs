@@ -20,7 +20,8 @@ namespace Subtitle.DebugTools
         private Rect _botWindowBounds = Rect.MinMaxRect(.015f, .10f, .475f, .90f);
         private Rect _previewWindowBounds = Rect.MinMaxRect(.10f, .10f, .90f, .90f);
 
-        private bool IsDebugVisible => _panelBg != null && _panelBg.activeInHierarchy;
+        internal bool IsReady => s_Instance == this && _canvas != null && _panelBg != null;
+        internal bool IsDebugVisible => _panelBg != null && _panelBg.activeInHierarchy;
 
         internal static void CloseForSettings()
         {

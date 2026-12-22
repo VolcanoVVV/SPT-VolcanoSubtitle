@@ -12,9 +12,13 @@
 
 ## 安装与第一次使用
 
-1. 退出游戏，从发布页下载与 SPT 对应的包。3.11、4.0、4.1 使用各自的 Mono 包。5.0 BE 的实验版 IL2CPP 包已附带托管版 `BepInEx/plugins/Newtonsoft.Json.dll`。若已有兼容的 13.x 版本，可保留原文件。[下载与版本说明](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases)
+1. 退出游戏，从发布页下载与 SPT 对应的包。3.11、4.0、4.1 使用各自的 Mono 包。5.0 正式版请选用对应的 IL2CPP 包，保留 `subtitle` 目录内的 `Subtitle.dll` 和 `Volcano.Subtitle.Json.dll`。[下载与版本说明](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases)
 2. 将包内的 `BepInEx` 合并到游戏根目录，确认存在 `BepInEx/plugins/subtitle/Subtitle.dll`。更新前备份自定义台词、预设、过滤规则、`BepInEx/config/com.volcano.subtitle.cfg` 和 `BepInEx/plugins/subtitle/user/`。
 3. 启动游戏按 **F9**，在右下角 **Language** 旁直接点击语言名。新配置默认使用「塔科夫战术」，开启普通字幕、3D 气泡和动态听力，弹幕可在 F9 单独开启。
+
+从 5.0 BE 升级时，请勿把旧包的 `BepInEx/plugins/Newtonsoft.Json.dll` 带入正式版。若已安装，确认它来自旧字幕包且没有其他模组依赖后，备份到游戏目录外并移出插件目录。保留游戏生成的 `BepInEx/interop` 文件。
+
+如果字幕设置或调试窗口遮挡画面，按 **Ctrl + Shift + F9** 可收起本模组的窗口并释放输入。这个组合键固定生效，无需开启调试。详见[界面恢复与诊断](docs/DIAGNOSTICS.md)。
 
 个人数据存放在 BepInEx/plugins/subtitle/user/，其中 dialogue 保存自定义台词，effects 保存手写和编辑器特效规则。首次启动会先迁移 BepInEx/subtitle/ 中的旧数据，再迁移 config 中的旧版字幕 JSON。目标文件已存在时，旧副本归入 user/archive/，不会覆盖当前文件。主配置仍在 BepInEx/config/。
 

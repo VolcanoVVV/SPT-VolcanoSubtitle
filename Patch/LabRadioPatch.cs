@@ -161,7 +161,7 @@ namespace Subtitle
 
             // 1) roletag：RoleType.jsonc → 键 "LabAnnouncer"，找不到就回退到“系统广播”
             string roleName = Subtitle.Config.Settings.GetRoleLabel(BROADCAST_ROLE_KEY, "系统广播");
-            string roleTag = roleName + "：";
+            string roleTag = roleName + Subtitle.Utils.I18n.SpeakerSeparator;
 
             // 2) 四种颜色（带回退：若新项未设，继续使用你现有的全局色）
             // 字幕用色
@@ -196,6 +196,8 @@ namespace Subtitle
             {
                 // 4) 分发
                 var manager = SubtitleSystem.SubtitleManager.Instance;
+                // A broadcast is one playback even if its channel labels differ.
+                var test = Utils.DebugDialogueEffects.Enabled ? Utils.DebugDialogueEffects.Apply(null, text) : null;
                 bool subAccepted = false;
                 if (EnableSub && manager != null && manager.isActiveAndEnabled)
                 {
@@ -204,15 +206,15 @@ namespace Subtitle
                     {
                         if (EnableSub && manager != null && manager.isActiveAndEnabled)
                             subAccepted = manager.TryAddSubtitle(subText, subBodyColor, Math.Max(0.5f, durationSec),
-                                Config.Settings.RoleKind.Unknown, voiceDurationSec: voiceDurationSec);
+                                Config.Settings.RoleKind.Unknown, test?.WithPrefix(roleColoredSub), voiceDurationSec: voiceDurationSec);
                     });
 #else
                     subAccepted = manager.TryAddSubtitle(subText, subBodyColor, Math.Max(0.5f, durationSec),
-                        Config.Settings.RoleKind.Unknown, voiceDurationSec: voiceDurationSec);
+                        Config.Settings.RoleKind.Unknown, test?.WithPrefix(roleColoredSub), voiceDurationSec: voiceDurationSec);
 #endif
                 }
                 bool dmQueued = EnableDm && manager != null && manager.isActiveAndEnabled &&
-                    manager.TryAddDanmaku(dmText, dmBodyColor);
+                    manager.TryAddDanmaku(dmText, dmBodyColor, test?.WithPrefix(roleColoredDm));
 
                 if (DebugOn && Subtitle.Utils.LogThrottle.Allow("broadcast.output", 0.5))
                     Log.LogInfo("[LabBroadcast] dispatch subtitleAccepted=" + subAccepted + " danmakuQueued=" + dmQueued +

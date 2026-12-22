@@ -19,8 +19,11 @@ namespace Subtitle.Config
     internal partial class Settings
     {
         internal const string AiRoleVisibilityKeyPrefix = "AI 角色显示 ";
-        private static readonly Dictionary<(Channel, RoleKind), ConfigEntry<bool>> s_AiRoleVisibility =
-            new Dictionary<(Channel, RoleKind), ConfigEntry<bool>>();
+        // Channel and role are dense enums. Store the entries, never a snapshot
+        // of their values, so changing visibility still takes effect immediately.
+        private const int RoleSlots = (int)RoleKind.Bosses + 1;
+        private static readonly ConfigEntry<bool>[] s_AiRoleVisibility =
+            new ConfigEntry<bool>[((int)Channel.World3D + 1) * RoleSlots];
         private static readonly RoleKind[] s_AiDisplayRoles =
         {
             RoleKind.Scav, RoleKind.BossFollower, RoleKind.Bosses, RoleKind.Goons,
@@ -28,7 +31,8 @@ namespace Subtitle.Config
         };
 
         internal static bool IsAiRoleVisible(Channel channel, RoleKind role) =>
-            !s_AiRoleVisibility.TryGetValue((channel, role), out var entry) || entry.Value;
+            (uint)channel > (uint)Channel.World3D || (uint)role >= RoleSlots ||
+            s_AiRoleVisibility[(int)channel * RoleSlots + (int)role]?.Value != false;
 
         public enum TextAnchorOption
         {
@@ -471,7 +475,7 @@ namespace Subtitle.Config
             // 防御：统一注册表在下方 Bind 时顺带填充，先清空以防重复初始化时累积
             s_SnapshotWriters.Clear();
             s_SnapshotReaders.Clear();
-            s_AiRoleVisibility.Clear();
+            Array.Clear(s_AiRoleVisibility, 0, s_AiRoleVisibility.Length);
 
             // —— 运行期刷新动作：作为 Reg 的 refresh 参数传入（原 HookChanged 区块的五个分组） —— //
             Action refreshSubtitleLayout = TryApplySubtitleLayoutRuntime;
@@ -519,8 +523,9 @@ namespace Subtitle.Config
             void RegisterAiRoleVisibility(string section, Channel channel)
             {
                 foreach (var role in s_AiDisplayRoles)
-                    s_AiRoleVisibility.Add((channel, role), Reg(section, AiRoleVisibilityKeyPrefix + role, true,
-                        new ConfigDescription("在此频道显示该类 AI 的台词。", null, new ConfigurationManagerAttributes())));
+                    s_AiRoleVisibility[(int)channel * RoleSlots + (int)role] =
+                        Reg(section, AiRoleVisibilityKeyPrefix + role, true,
+                            new ConfigDescription("在此频道显示该类 AI 的台词。", null, new ConfigurationManagerAttributes()));
             }
 
             // —— 1) General —— //
@@ -805,7 +810,7 @@ namespace Subtitle.Config
                 "设置界面 打开热键",
                 new KeyboardShortcut(KeyCode.F9),
                 new ConfigDescription(
-                    "打开/关闭 图形化设置界面 的热键（默认 F9）。也可点界面右上角“关闭”退出。",
+                    "按 F9（默认）打开或关闭设置。若字幕窗口遮挡画面，按 Ctrl + Shift + F9 收起字幕工具窗口并释放输入。",
                     null,
                     new ConfigurationManagerAttributes { }));
 

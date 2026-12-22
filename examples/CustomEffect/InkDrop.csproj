@@ -19,7 +19,7 @@
     <GamePath Condition="'$(GamePath)' == ''">V:\EFToffline\EFToffline - 5.0debug</GamePath>
     <SubtitleBuild Condition="'$(SubtitleBuild)' == ''">../../IL2CPP/bin/Debug/net10.0/Subtitle.dll</SubtitleBuild>
     <GameManaged>$(GamePath)/BepInEx/interop</GameManaged>
-    <JsonLibrary>$(GamePath)/BepInEx/plugins/Newtonsoft.Json.dll</JsonLibrary>
+    <JsonLibrary>$(GamePath)/BepInEx/plugins/subtitle/Volcano.Subtitle.Json.dll</JsonLibrary>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="$(SubtitleBuild);$(JsonLibrary);$(GameManaged)/UnityEngine.CoreModule.dll;$(GameManaged)/UnityEngine.UI.dll" Private="false" />

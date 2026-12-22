@@ -165,8 +165,11 @@ namespace Subtitle.SettingsUI
 
         // ---------- 生命周期 ----------
 
-        private void Awake()
+        private void Awake() => EnsureBuilt();
+
+        internal void EnsureBuilt()
         {
+            if (_pane != null) return;
             _pane = (RectTransform)transform;
             _scene = UiWidgets.CreateRect(_pane, "Scene", Vector2.zero, Vector2.one, new Vector2(0,88), Vector2.zero);
             _scene.gameObject.AddComponent<RectMask2D>();
@@ -851,7 +854,7 @@ namespace Subtitle.SettingsUI
                 string role = Settings.GetRoleLabel(aiType, fallbackLabel);
                 string tag = Settings.ChooseSpeakerLabel(ch, kind == Settings.RoleKind.PmcBear || kind == Settings.RoleKind.PmcUsec,
                     kind == Settings.RoleKind.Scav, role, nameForShow);
-                prefix = Settings.WrapRoleTag(tag + "：", kind, ch);
+                prefix = Settings.WrapRoleTag(tag + I18n.SpeakerSeparator, kind, ch);
                 result = prefix + result;
             }
 

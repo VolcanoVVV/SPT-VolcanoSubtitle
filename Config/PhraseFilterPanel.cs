@@ -133,11 +133,26 @@ namespace Subtitle.Config
             {
                 var go = new GameObject("PhraseFilterPanel");
                 DontDestroyOnLoad(go);
-                s_instance = go.AddComponent<PhraseFilterPanel>();
+                var panel = go.AddComponent<PhraseFilterPanel>();
+                if (panel == null || !panel._ready)
+                {
+                    go.SetActive(false);
+                    Destroy(go);
+                    throw new InvalidOperationException("Could not create the phrase filter panel.");
+                }
+                s_instance = panel;
             }
             s_instance._currentVoiceKey = voiceKey;
             s_instance._returnToDialogue = onReturn;
-            if (!IsOpen) s_instance.Show(eventName);
+            if (IsOpen) return;
+            try { s_instance.Show(eventName); }
+            catch (Exception error)
+            {
+                s_instance._returnToDialogue = null;
+                OverlaySafety.Filter.Hide("open failed");
+                OverlaySafety.Failure("filter open", error);
+                throw;
+            }
         }
 
         internal static void CloseForDialogue()
@@ -169,14 +184,41 @@ namespace Subtitle.Config
             if (s_instance != null) s_instance.RefreshLocalizationInstance();
         }
 
+        private bool _ready;
+
         private void Awake()
         {
-            BuildUI();
-            Hide();
+            try
+            {
+                BuildUI();
+                OverlaySafety.Filter.Bind(_canvas, _panelBg, _panelCanvasGroup);
+                _ready = true;
+            }
+            catch (Exception error)
+            {
+                if (_canvas != null) _canvas.gameObject.SetActive(false);
+                OverlaySafety.Failure("filter build", error);
+            }
+        }
+
+        internal static void Suspend()
+        {
+            if (s_instance == null) return;
+            s_instance.HideTooltip();
+            s_instance.StopAutoRefresh();
+        }
+
+        internal static void Resume()
+        {
+            if (s_instance == null || s_instance._returnToDialogue == null) return;
+            s_instance.ApplyOpacityInstance();
+            OverlaySafety.Filter.Show();
+            s_instance.StartAutoRefresh();
         }
 
         private void OnDestroy()
         {
+            OverlaySafety.Filter.Detach(_canvas);
             if (s_instance == this) s_instance = null;
             StopAutoRefresh();
         }
@@ -184,7 +226,8 @@ namespace Subtitle.Config
         private void Show(string eventName)
         {
             if (_panelBg == null) return;
-            _panelBg.SetActive(true);
+            ApplyOpacityInstance();
+            OverlaySafety.Filter.Show();
             _filterAt = -1;
             _eventSearch.SetTextWithoutNotify(eventName ?? "");
             if (!string.IsNullOrEmpty(eventName) && !string.IsNullOrEmpty(_currentVoiceKey))
@@ -213,10 +256,9 @@ namespace Subtitle.Config
 
         private void Hide()
         {
+            OverlaySafety.Filter.Hide();
+            Suspend();
             SaveCurrentScrollPositions(PhraseFilterManager.CurrentChannel, _currentVoiceKey);
-            if (_panelBg != null) _panelBg.SetActive(false);
-            StopAutoRefresh();
-            HideTooltip();
         }
 
         private void StartAutoRefresh()
@@ -257,6 +299,7 @@ namespace Subtitle.Config
         private void BuildUI()
         {
             var goCanvas = new GameObject("PhraseFilterCanvas");
+            goCanvas.SetActive(false);
             goCanvas.transform.SetParent(transform, false);
             _canvas = goCanvas.AddComponent<Canvas>();
             _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -439,7 +482,7 @@ namespace Subtitle.Config
         private void ApplyOpacityInstance()
         {
             if (_panelCanvasGroup == null || Settings.SettingsWindowOpacity == null) return;
-            _panelCanvasGroup.alpha = Mathf.Clamp(Settings.SettingsWindowOpacity.Value, 0.2f, 1.0f);
+            _panelCanvasGroup.alpha = OverlaySafety.Opacity(Settings.SettingsWindowOpacity.Value);
         }
 
         private void ApplyScaleInstance()
@@ -911,7 +954,7 @@ namespace Subtitle.Config
                 var ids = new List<string>(kv.Value ?? new List<string>());
                 ids.RemoveAll(s => string.Equals(s, "General", StringComparison.OrdinalIgnoreCase));
                 ids.Insert(0, "General");
-                SortNetIdList(ids);
+                SubtitleSystem.PhraseSubtitle.SortNetIdList(ids);
 
                 bool IsLineEnabled(string id) => tf.Allows(id, tf.DefaultAllow ?? vf.DefaultAllow ?? preset.DefaultAllow);
 
@@ -1276,35 +1319,6 @@ namespace Subtitle.Config
             if (string.Equals(id, "General", StringComparison.OrdinalIgnoreCase))
                 return I18n.Text("PhraseFilter.DefaultLine", "默认台词");
             return "NetId: " + id;
-        }
-
-        internal static void SortNetIdList(List<string> ids)
-        {
-            if (ids == null || ids.Count <= 1) return;
-            bool hasGeneral = ids.Any(s => string.Equals(s, "General", StringComparison.OrdinalIgnoreCase));
-            var rest = new List<string>();
-            for (int i = 0; i < ids.Count; i++)
-            {
-                string id = ids[i];
-                if (string.Equals(id, "General", StringComparison.OrdinalIgnoreCase)) continue;
-                rest.Add(id);
-            }
-            rest.Sort(CompareNetId);
-
-            ids.Clear();
-            if (hasGeneral) ids.Add("General");
-            ids.AddRange(rest);
-        }
-
-        private static int CompareNetId(string a, string b)
-        {
-            if (string.Equals(a, b, StringComparison.OrdinalIgnoreCase)) return 0;
-            int ai, bi;
-            bool aNum = int.TryParse(a, out ai);
-            bool bNum = int.TryParse(b, out bi);
-            if (aNum && bNum) return ai.CompareTo(bi);
-            if (aNum != bNum) return aNum ? -1 : 1;
-            return string.Compare(a, b, StringComparison.OrdinalIgnoreCase);
         }
 
         private static readonly Dictionary<string, string> s_voiceNameMap =

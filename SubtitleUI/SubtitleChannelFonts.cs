@@ -15,24 +15,76 @@ namespace SubtitleSystem
         private static readonly Dictionary<int, (TMP_FontAsset Font, string Tag)> Aliases =
             new Dictionary<int, (TMP_FontAsset, string)>();
         private static uint s_NextAlias;
+        private static readonly SubtitleMetrics Fragments = new SubtitleMetrics(32);
 
-        internal static void ResolveFonts(string chineseFile, string westernFile, FontSpec legacySpec,
+        internal static Vector2 MeasureFragment(TextMeshProUGUI text, string content) =>
+            Fragments.Fragment(text, content);
+
+        private static TMP_FontAsset _gameCjk;
+        private static bool _gameCjkMissing;
+
+        // A miss is shared across channels. Only changes to the available fonts
+        // warrant a new search, regardless of time since the previous caption.
+        internal static void ResetGameFontLookup(bool keepLoaded = false)
+        {
+            Fragments.Clear();
+            _gameCjkMissing = false;
+            if (!keepLoaded) _gameCjk = null;
+        }
+
+        private static TMP_FontAsset FindChineseGameFont()
+        {
+            if (_gameCjk != null) return _gameCjk;
+            var font = TMP_Settings.defaultFontAsset;
+            // TMP may attach a fallback to the default font after scene loading.
+            if (font != null && font.HasCharacter('中', true, false))
+                return _gameCjk = font;
+            if (_gameCjkMissing) return null;
+            using (SubtitlePerformance.Measure(PerfPart.FontScan))
+            {
+                foreach (var candidate in Resources.FindObjectsOfTypeAll<TMP_FontAsset>())
+                    if (candidate != null && candidate.material != null && candidate.HasCharacter(0x4e2d))
+                        return _gameCjk = candidate;
+                _gameCjkMissing = true;
+                return null;
+            }
+        }
+
+        // A style bind (including menu preparation) must find a base even for Latin
+        // text when no western font exists. A text-only update keeps its bound base
+        // and reads the current channel selection only for visible CJK characters.
+        private static TMP_FontAsset ResolveChinese(Settings.Channel channel, string source,
+            TextMeshProUGUI styledText = null, TMP_FontAsset western = null,
+            string file = null, FontSpec legacySpec = null)
+        {
+            bool keepBase = !ReferenceEquals(styledText, null);
+            if ((keepBase || western != null) && !ContainsCjk(source)) return null;
+            if (keepBase) file = Settings.GetChannelChineseFont(channel);
+
+            var font = SubtitleFontLoader.ResolveChannelFontFile(file) ??
+                SubtitleFontLoader.ResolveTMPFont(legacySpec ?? Settings.GetLegacyChannelFontSpec(channel));
+            if (font != null && font.HasCharacter('中', true, true)) return font;
+            return FindChineseGameFont() ?? font ?? (keepBase ? styledText.font : western);
+        }
+
+        internal static void ResolveFonts(Settings.Channel channel, string source,
+            string chineseFile, string westernFile, FontSpec legacySpec,
             out TMP_FontAsset western, out TMP_FontAsset chinese)
         {
-            western = SubtitleFontLoader.ResolveChannelFontFile(westernFile) ?? TMP_Settings.defaultFontAsset;
-            chinese = SubtitleFontLoader.ResolveChannelFontFile(chineseFile) ??
-                SubtitleFontLoader.ResolveTMPFont(legacySpec);
-            if (chinese == null || !chinese.HasCharacter('中', true, true))
-                chinese = SubtitleFontLoader.FindChineseGameFont() ?? chinese;
-            if (western == null)
-                western = chinese;
+            using (SubtitlePerformance.Measure(PerfPart.ResolveFont))
+            {
+                western = SubtitleFontLoader.ResolveChannelFontFile(westernFile) ?? TMP_Settings.defaultFontAsset;
+                chinese = ResolveChinese(channel, source, western: western, file: chineseFile, legacySpec: legacySpec);
+                if (western == null) western = chinese;
+            }
         }
 
         internal static void Apply(TextMeshProUGUI text, Settings.Channel channel,
             string chineseFile, string westernFile, FontSpec legacySpec, string content = null)
         {
             if (!text) return;
-            ResolveFonts(chineseFile, westernFile, legacySpec, out var western, out var chinese);
+            string source = StripFontMarkup(content ?? text.text);
+            ResolveFonts(channel, source, chineseFile, westernFile, legacySpec, out var western, out var chinese);
             if (western != null && text.font != western)
             {
                 text.font = western;
@@ -40,31 +92,33 @@ namespace SubtitleSystem
                 _ = text.fontMaterial;
             }
 
-            string source = StripFontMarkup(content ?? text.text);
-            string tag = GetFontTag(chinese, western);
-            if (content != null) PrepareGlyphs(source, text.font, tag == null ? text.font : chinese);
-            text.text = MixText(source, tag);
+            text.text = ComposeText(text, source, western, chinese, prepare: content != null);
         }
 
         internal static void SetText(TextMeshProUGUI text, string content, Settings.Channel channel,
             float maxWidth = float.PositiveInfinity)
         {
-            var chinese = Settings.GetChannelChineseFont(channel);
-            var font = SubtitleFontLoader.ResolveChannelFontFile(chinese) ??
-                SubtitleFontLoader.ResolveTMPFont(Settings.GetLegacyChannelFontSpec(channel));
-            if (font == null || !font.HasCharacter('中', true, true))
-                font = SubtitleFontLoader.FindChineseGameFont() ?? font;
             string source = StripFontMarkup(content);
-            string tag = GetFontTag(font, text.font);
-            PrepareGlyphs(source, text.font, tag == null ? text.font : font);
-            text.text = AlignBilingual(text, MixText(source, tag), maxWidth);
+            TMP_FontAsset chinese;
+            using (SubtitlePerformance.Measure(PerfPart.ResolveFont))
+                chinese = ResolveChinese(channel, source, styledText: text);
+            string mixed = ComposeText(text, source, text.font, chinese, prepare: true);
+            text.text = AlignBilingual(text, mixed, maxWidth);
+        }
+
+        private static string ComposeText(TextMeshProUGUI text, string source,
+            TMP_FontAsset western, TMP_FontAsset chinese, bool prepare)
+        {
+            string tag = GetFontTag(chinese, western);
+            if (prepare) PrepareGlyphs(source, text.font, chinese);
+            return MixText(source, tag);
         }
 
         internal static string AlignBilingual(TextMeshProUGUI text, string content, float maxWidth)
         {
             if (!BilingualSubtitles.HasSecondary(content) || text.font == null)
                 return content;
-            return BilingualSubtitles.AlignForTmp(content, prefix => text.GetPreferredValues(prefix).x,
+            return BilingualSubtitles.AlignForTmp(content, prefix => MeasureFragment(text, prefix).x,
                 Mathf.Max(0f, maxWidth - text.fontSize * 2f));
         }
 
@@ -147,7 +201,7 @@ namespace SubtitleSystem
                 try
                 {
                     var latinTarget = DynamicFont(western);
-                    var cjkTarget = DynamicFont(cjk);
+                    var cjkTarget = cjk == null ? latinTarget : DynamicFont(cjk);
                     // A static Latin subset may delegate CJK to a dynamic fallback.
                     // Only follow a direct fallback already known to contain 中.
                     if (cjkTarget == null && cjk != null && !cjk.HasCharacter('中', false, false))
@@ -232,6 +286,24 @@ namespace SubtitleSystem
                         if (!font.HasCharacter(chars[i], false, false)) added--;
                 SubtitlePerformance.NoteMenuGlyphs(added);
             }
+        }
+
+        // Use the same script boundaries as MixText, including supplementary Han.
+        // Markup attributes (e.g. a font name) are not displayed characters.
+        private static bool ContainsCjk(string source)
+        {
+            for (int i = 0; i < source.Length; i++)
+            {
+                char ch = source[i];
+                if (ch == '<')
+                {
+                    int end = source.IndexOf('>', i + 1);
+                    if (end >= 0) { i = end; continue; }
+                }
+                if (ch < 0x2e80) continue;
+                if (IsCjk(char.IsSurrogatePair(source, i) ? char.ConvertToUtf32(source, i) : ch)) return true;
+            }
+            return false;
         }
 
         private static string MixText(string content, string fontTag)

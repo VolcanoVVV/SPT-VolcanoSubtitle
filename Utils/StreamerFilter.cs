@@ -25,9 +25,13 @@ namespace Subtitle.Utils
     {
         private const string WordsFileName = "StreamerWords.jsonc";
         private const string GrawlixReplacement = "@#$^#";
-        private static readonly Regex RichTextTags = new Regex(
-            @"(</?(?:b|i|u|s|color|font|size|alpha|mark|sub|sup|voffset|link|nobr|sprite|br)(?=[\s=>])[^<>\r\n]*>|<#[0-9a-f]{3,8}>)",
-            RegexOptions.IgnoreCase);
+        // Plain playback does not need the rich-text regular expression.
+        private static class Tags
+        {
+            internal static readonly Regex Pattern = new Regex(
+                @"(</?(?:b|i|u|s|color|font|size|alpha|mark|sub|sup|voffset|link|nobr|sprite|br)(?=[\s=>])[^<>\r\n]*>|<#[0-9a-f]{3,8}>)",
+                RegexOptions.IgnoreCase);
+        }
 
         // 内置默认词表：文件缺失/损坏/目录不存在时的兜底
         private static readonly string[] s_defaultWords =
@@ -52,10 +56,25 @@ namespace Subtitle.Utils
             s_otherLanguages.Clear();
         }
 
+        // Run on the same menu thread as dialogue preparation. Missing files
+        // retain their normal first-use behavior. Never create one from this path.
+        internal static bool WarmExisting()
+        {
+            if (s_loaded || Config.Settings.StreamerModeEnabled?.Value != true) return false;
+            string path = Config.PhraseFilterManager.ResolveLocaleFile(WordsFileName);
+            if (!File.Exists(path)) return false;
+            var words = TryParseWordsFile(path);
+            if (words == null) return false;
+            s_regex = CreateRegex(words);
+            s_loaded = true;
+            _ = Apply("0");
+            return true;
+        }
+
         // 对一行字幕文本打码；未启用/文本为空/无词表时原样返回
         public static string Apply(string text) => Apply(text, false);
         internal static string Apply(string text, string language) => Apply(text, false, language);
-        internal static string StripRichText(string text) => string.IsNullOrEmpty(text) ? text : RichTextTags.Replace(text, "");
+        internal static string StripRichText(string text) => string.IsNullOrEmpty(text) ? text : Tags.Pattern.Replace(text, "");
 
         internal static string ApplyToRichText(string text) => Apply(text, true);
 
@@ -100,7 +119,7 @@ namespace Subtitle.Utils
             string Mask(string value) => regex.Replace(value, m => MaskToken(m.Value, style));
             if (!richText || text.IndexOf('<') < 0) return Mask(text);
 
-            var parts = RichTextTags.Split(text);
+            var parts = Tags.Pattern.Split(text);
             if (parts.Length == 1) return Mask(text);
             var plain = new StringBuilder(text.Length);
             for (int i = 0; i < parts.Length; i += 2) plain.Append(parts[i]);
@@ -111,7 +130,7 @@ namespace Subtitle.Utils
             for (int i = 0; i < parts.Length; i += 2) parts[i] = Mask(parts[i]);
             string styled = string.Concat(parts);
             // A word split by formatting still has to be masked in full.
-            return RichTextTags.Replace(styled, "") == masked ? styled : masked;
+            return Tags.Pattern.Replace(styled, "") == masked ? styled : masked;
         }
 
         private static string MaskToken(string matched, StreamerMaskStyle style)

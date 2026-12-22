@@ -94,22 +94,59 @@ namespace Subtitle.SettingsUI
 
         public bool IsVisible
         {
-            get { return _windowRoot != null && _windowRoot.activeSelf; }
+            get { return _windowRoot != null && _windowRoot.activeInHierarchy; }
         }
 
-        /// <summary>常驻创建（默认隐藏）。在 Plugin.Awake 中调用；热键轮询在 Plugin.Update。</summary>
+        /// <summary>首次打开时构建，此后复用完好的窗口。</summary>
         public static void EnsureCreated()
         {
-            if (s_instance != null) return;
+            if (s_instance != null)
+            {
+                if (s_instance._windowRoot != null && s_instance._canvas != null && s_instance._windowRt != null)
+                    return;
+                // A scene repair or foreign UI rebuild may have removed a child.
+                OverlaySafety.Recover("settings tree lost");
+                PhraseFilterPanel.CloseForDialogue();
+                var stale = s_instance.gameObject;
+                ReleaseIcons();
+                s_instance = null;
+                stale.SetActive(false);
+                Destroy(stale);
+            }
             var go = new GameObject("SubtitleSettingsWindow");
             DontDestroyOnLoad(go);
-            s_instance = go.AddComponent<SettingsWindow>();
+            var window = go.AddComponent<SettingsWindow>();
+            if (window != null && window._ready) s_instance = window;
+            else { go.SetActive(false); Destroy(go); }
         }
 
         public static void ToggleVisible()
         {
             EnsureCreated();
-            s_instance.Toggle();
+            if (s_instance != null) s_instance.Toggle();
+        }
+
+        private bool _ready;
+
+        internal static bool HasVisibleContent => s_instance != null && s_instance.isActiveAndEnabled &&
+            ((s_instance._windowRt != null && s_instance._windowRt.gameObject.activeInHierarchy) ||
+             (s_instance._hudRoot != null && s_instance._hudRoot.gameObject.activeInHierarchy));
+
+        internal static Newtonsoft.Json.Linq.JObject EditorState() => new Newtonsoft.Json.Linq.JObject {
+            ["panoramic"] = s_instance != null && s_instance._hudRoot != null,
+            ["dialogue"] = s_instance != null && s_instance._customDialogue != null,
+            ["filterPending"] = PhraseFilterPanel.HasPendingChanges
+        };
+
+        // Recovery suspends a draft, without committing or discarding it.
+        internal static void Suspend()
+        {
+            var window = s_instance;
+            if (window == null) return;
+            OverlaySafety.Attempt("panoramic", window.CloseHud);
+            OverlaySafety.Attempt("animations", window.FinishMotions);
+            OverlaySafety.Attempt("tooltip", window.HideFloatingHintInstance);
+            window._resetAllArmedAt = window._resetCatArmedAt = -999f;
         }
 
         private void Awake()
@@ -120,29 +157,39 @@ namespace Subtitle.SettingsUI
                 BuildCategories();
                 BuildUI();
                 if (_categories.Count > 0) SelectCategory(0);
-                Hide();
+                OverlaySafety.SettingsPanel.Bind(_canvas, _windowRoot, _windowCanvasGroup);
+                _ready = true;
                 Subtitle.Plugin.Log?.LogInfo($"[SettingsUI] Settings window created with {_categories.Count} categories.");
             }
             catch (Exception e)
             {
-                Subtitle.Plugin.Log?.LogError("[SettingsUI] Could not create settings window: " + e);
+                if (_canvas != null) _canvas.gameObject.SetActive(false);
+                OverlaySafety.Failure("settings build", e);
             }
         }
 
         private void OnDestroy()
         {
-            if (s_instance == this) PhraseFilterPanel.CloseForDialogue();
-            if (s_instance == this)
-            {
-                ReleaseIcons();
-                s_instance = null;
-            }
-
+            OverlaySafety.SettingsPanel.Detach(_canvas);
+            if (s_instance != this) return;
+            s_instance = null;
+            OverlaySafety.Attempt("filter detach", PhraseFilterPanel.CloseForDialogue);
+            ReleaseIcons();
         }
 
         private void Update()
         {
             if (!IsVisible) return;
+            try { UpdateVisible(); }
+            catch (Exception error)
+            {
+                OverlaySafety.Recover("settings update failed");
+                OverlaySafety.Failure("settings update", error);
+            }
+        }
+
+        private void UpdateVisible()
+        {
             if (_hudRoot != null)
             {
                 if (HudBack.IsDown()) CloseHud();
@@ -175,6 +222,16 @@ namespace Subtitle.SettingsUI
 
         private void Toggle()
         {
+            try { ToggleCore(); }
+            catch (Exception error)
+            {
+                OverlaySafety.Recover("settings toggle failed");
+                OverlaySafety.Failure("settings toggle", error);
+            }
+        }
+
+        private void ToggleCore()
+        {
             if (_windowRoot == null)
             {
                 Subtitle.Plugin.Log?.LogWarning("[SettingsUI] Cannot toggle the settings window before it is created.");
@@ -194,30 +251,41 @@ namespace Subtitle.SettingsUI
 
         internal static void CloseIfOpen()
         {
-            if (s_instance != null && s_instance.IsVisible)
-                s_instance.Hide();
+            if (s_instance == null || !s_instance.IsVisible) return;
+            if (s_instance._customDialogue == null) { s_instance.Hide(); return; }
+            OverlaySafety.SettingsPanel.Hide("switch to voice");
+            OverlaySafety.Filter.Hide("switch to voice");
+            PhraseFilterPanel.Suspend();
+            Suspend();
         }
 
         private void Show()
         {
             DebugTools.DebugPhrasePanel.CloseForSettings();
-            _windowRoot.SetActive(true);
+            if (_hudRoot == null)
+            {
+                _windowRoot.GetComponent<Image>().enabled = true;
+                _windowRt.gameObject.SetActive(true);
+            }
+            OverlaySafety.SettingsPanel.Show();
             ApplyScaleInstance();
             // 打开时重新应用一次不透明度（窗口关闭期间若从 F12 改过值也能立即生效）
             ApplyOpacityInstance();
+            if (_customDialogue != null)
+            {
+                PhraseFilterPanel.Resume();
+                return;
+            }
             // 每次打开都重建一次设置栏，让控件读到的 entry.Value 是最新的
             RefreshCurrentCategory();
         }
 
         private void Hide()
         {
-            CloseHud();
-            _resetAllArmedAt = _resetCatArmedAt = -999f;
+            OverlaySafety.SettingsPanel.Hide();
+            Suspend();
+            OverlaySafety.Attempt("dialogue close", CloseCustomDialogue);
             if (_resetAllLabel != null) _resetAllLabel.text = ResetAllText;
-            FinishMotions();
-            CloseCustomDialogue();
-            if (_windowRoot != null) _windowRoot.SetActive(false);
-            HideFloatingHintInstance(); // 防御：窗口关闭时浮动说明框一并收起，避免残留
         }
 
         // ---------- 分类 ----------
@@ -394,7 +462,8 @@ namespace Subtitle.SettingsUI
         {
             if (_windowCanvasGroup == null || Settings.SettingsWindowOpacity == null) return;
             // 再钳一次（防御 cfg 手改越界值）；blocksRaycasts 不动 —— 只是视觉透明
-            _windowCanvasGroup.alpha = Mathf.Clamp(Settings.SettingsWindowOpacity.Value, 0.2f, 1.0f);
+            _windowCanvasGroup.alpha = OverlaySafety.Opacity(Settings.SettingsWindowOpacity.Value);
+            if (IsVisible) OverlaySafety.SettingsPanel.Record("opacity");
         }
 
         private void ApplyScaleInstance()
@@ -539,6 +608,7 @@ namespace Subtitle.SettingsUI
         {
             // 独立 Canvas：ScreenSpaceOverlay；台词控制面板使用 5003，可从本窗口上层打开。
             var goCanvas = new GameObject("SettingsWindowCanvas");
+            goCanvas.SetActive(false);
             goCanvas.transform.SetParent(transform, false);
             _canvas = goCanvas.AddComponent<Canvas>();
             _canvas.renderMode = RenderMode.ScreenSpaceOverlay;

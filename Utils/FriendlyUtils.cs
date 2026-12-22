@@ -1,6 +1,5 @@
 using Comfort.Common;
 using EFT;
-using HarmonyLib;
 
 namespace Subtitle.Utils
 {
@@ -25,36 +24,12 @@ namespace Subtitle.Utils
             }
             catch { }
 
-            // 反射兜底：player.GroupId / profile.info.GroupId
+            // Retain the Profile fallback without rebuilding Traverse paths
+            // for every solo player whose live group is empty.
             try
             {
-                var v = Traverse.Create(p).Property("GroupId")?.GetValue();
-                if (v != null)
-                {
-                    var s = v.ToString();
-                    if (!string.IsNullOrEmpty(s)) return s;
-                }
-            }
-            catch { }
-
-            try
-            {
-                var prof = p.Profile;
-                if (prof != null)
-                {
-                    var info = Traverse.Create(prof).Property("Info")?.GetValue()
-                             ?? Traverse.Create(prof).Field("Info")?.GetValue();
-                    if (info != null)
-                    {
-                        var gid = Traverse.Create(info).Property("GroupId")?.GetValue()
-                                ?? Traverse.Create(info).Field("GroupId")?.GetValue();
-                        if (gid != null)
-                        {
-                            var s = gid.ToString();
-                            if (!string.IsNullOrEmpty(s)) return s;
-                        }
-                    }
-                }
+                var group = p.Profile?.Info?.GroupId;
+                if (!string.IsNullOrEmpty(group)) return group;
             }
             catch { }
 
@@ -88,12 +63,7 @@ namespace Subtitle.Utils
                 }
 
                 var mg = s_CachedMainGroupId;
-                var og = GetGroupIdSafe(player);
-
-                return !string.IsNullOrEmpty(mg)
-                    && !string.IsNullOrEmpty(og)
-                    && mg == og
-                    && !player.IsYourPlayer;
+                return !string.IsNullOrEmpty(mg) && mg == GetGroupIdSafe(player) && !player.IsYourPlayer;
             }
             catch { return false; }
         }

@@ -64,7 +64,7 @@ namespace SubtitleSystem
         // === 新增：发送队列与节流 ===
         private struct DanmakuItem { public string Text; public Color Color; public SubtitleEffectPlan Effects; }
         private const int MaxQueuedDanmaku = 32;
-        private readonly Queue<DanmakuItem> _danmakuQueue = new Queue<DanmakuItem>();
+        private readonly Queue<DanmakuItem> _danmakuQueue = new Queue<DanmakuItem>(4);
         private bool _spawnLoopRunning;
         private float _spawnDelaySec = 0.2f; // 默认 0.2s（可被设置覆盖）
         private WaitForSecondsRealtime _spawnDelayWait = new WaitForSecondsRealtime(0.2f);
@@ -207,8 +207,10 @@ namespace SubtitleSystem
             // 弹幕优先跟上当前语音，积压时丢弃最旧的一条。
             if (_danmakuQueue.Count >= MaxQueuedDanmaku)
                 _danmakuQueue.Dequeue();
+            if (DebugDialogueEffects.Enabled) effects = DebugDialogueEffects.Direct(effects, text);
             _danmakuQueue.Enqueue(new DanmakuItem { Text = text, Color = color, Effects = effects });
             if (!_spawnLoopRunning) this.StartCoroutine(CoSpawnLoop());
+            if (effects?.TestKind > 0) SubtitlePerformance.TestAccepted(1, effects.TestKind);
             return true;
         }
 
@@ -360,7 +362,7 @@ namespace SubtitleSystem
             // 区域与车道
             float laneH = Mathf.Max(textHeight, txt.fontSize) + _laneVerticalSpacingPx;
             if (BilingualSubtitles.Mode(Subtitle.Config.Settings.Channel.Danmaku) != BilingualMode.Off)
-                laneH = Mathf.Max(laneH, txt.GetPreferredValues("Aa\n<size=82%>Aa</size>").y + _laneVerticalSpacingPx);
+                laneH = Mathf.Max(laneH, SubtitleChannelFonts.MeasureFragment(txt, "Aa\n<size=82%>Aa</size>").y + _laneVerticalSpacingPx);
             if (Time.unscaledTime >= _danmakuClearAt) _danmakuLaneHeight = 0f;
             laneH = Mathf.Max(laneH, _danmakuLaneHeight);
             float maxAreaH = Mathf.Max(laneH, parentH * _danmakuAreaMaxPercent);
@@ -446,6 +448,9 @@ namespace SubtitleSystem
         private void Recycle(GameObject go)
         {
             if (go == null) return;
+            // Pool ownership ends here even if the parent is already inactive
+            // and Unity does not deliver another OnDisable to the child.
+            go.GetComponent<SubtitleRawText>()?.DanmakuEffects?.Clear();
             go.SetActive(false);
             _pool.Enqueue(go);
         }

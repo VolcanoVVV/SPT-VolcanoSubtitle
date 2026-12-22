@@ -16,7 +16,13 @@ namespace SubtitleSystem
 
         private sealed class ChannelState
         {
+            // The ranking covers the primary voice tables only. Keep the original
+            // alphabet separate so it never displaces frequent primary glyphs.
+            private const string English = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+            private const string Russian = "абвгдеёжзийклмнопрстуфхцчшщъыьэюяАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ";
             private string _ranking, _chineseFile, _westernFile;
+            private string _glyphs, _language;
+            private BilingualMode _mode;
             private TMP_FontAsset _western, _chinese;
             private int _offset;
 
@@ -24,28 +30,36 @@ namespace SubtitleSystem
             {
                 string chinese = Settings.GetChannelChineseFont(channel);
                 string western = Settings.GetChannelWesternFont(channel);
-                if (!ReferenceEquals(_ranking, ranking) || chinese != _chineseFile || western != _westernFile)
+                string language = BilingualSubtitles.PrimaryLanguage;
+                var mode = BilingualSubtitles.Mode(channel);
+                if (!ReferenceEquals(_ranking, ranking) || chinese != _chineseFile || western != _westernFile ||
+                    language != _language || mode != _mode)
                 {
                     _ranking = ranking;
+                    _language = language;
+                    _mode = mode;
                     _chineseFile = chinese;
                     _westernFile = western;
                     _offset = 0;
                     // Resolve in a separate frame. The first bind can create a raw font asset.
                     using (SubtitlePerformance.Measure(PerfPart.MenuGlyphs))
                     {
-                        SubtitleChannelFonts.ResolveFonts(chinese, western, Settings.GetLegacyChannelFontSpec(channel),
+                        _glyphs = ranking;
+                        if (BilingualSubtitles.ShouldShow(mode, language, "en")) _glyphs += English;
+                        if (BilingualSubtitles.ShouldShow(mode, language, "ru")) _glyphs += Russian;
+                        SubtitleChannelFonts.ResolveFonts(channel, ranking, chinese, western, null,
                             out _western, out _chinese);
-                        if (_chinese == null || _chinese.material == null) _chinese = _western;
+                        if (_chinese != null && _chinese.material == null) _chinese = _western;
                     }
                     return true;
                 }
-                if (_offset >= ranking.Length) return false;
+                if (_offset >= _glyphs.Length) return false;
                 using (SubtitlePerformance.Measure(PerfPart.MenuGlyphs))
                 {
-                    int count = Math.Min(BatchSize, ranking.Length - _offset);
-                    SubtitleChannelFonts.PrepareGlyphs(ranking.Substring(_offset, count), _western, _chinese, preload: true);
+                    int count = Math.Min(BatchSize, _glyphs.Length - _offset);
+                    SubtitleChannelFonts.PrepareGlyphs(_glyphs.Substring(_offset, count), _western, _chinese, preload: true);
                     _offset += count;
-                    if (_offset == ranking.Length) _western = _chinese = null;
+                    if (_offset == _glyphs.Length) _western = _chinese = null;
                 }
                 return true;
             }

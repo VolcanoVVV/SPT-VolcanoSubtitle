@@ -17,6 +17,39 @@ namespace Subtitle.Utils
         // 全成员扫描兜底命中后缓存成员信息，避免每次注册都全量反射
         private static readonly Dictionary<Type, MemberInfo> s_SpeakerMemberCache = new Dictionary<Type, MemberInfo>();
 
+        private static GameWorld _world;
+        private static bool _observed;
+        internal static bool HasWorld => !ReferenceEquals(_world, null);
+
+        // Hideout and aborted loads can register players without ever creating
+        // the battle HUD. Registration can also precede singleton publication.
+        internal static bool EndIfDetached(GameWorld current)
+        {
+            if (!HasWorld) return false;
+            if (IsWorld(current) && _world != null) { _observed = true; return false; }
+            if (!_observed && _world != null) return false;
+            Clear();
+            return true;
+        }
+
+        internal static bool IsWorld(GameWorld world) => UnityCompat.SameObject(_world, world);
+
+        internal static bool BeginWorld(GameWorld world)
+        {
+            if (world == null || IsWorld(world)) return false;
+            bool replaced = !ReferenceEquals(_world, null);
+            Clear();
+            _world = world;
+            return replaced;
+        }
+
+        internal static bool EndWorld(GameWorld world)
+        {
+            if (!HasWorld || !IsWorld(world)) return false;
+            Clear();
+            return true;
+        }
+
         public static void IndexPlayer(IPlayer p)
         {
             if (p == null) return;
@@ -30,6 +63,13 @@ namespace Subtitle.Utils
             if (pl != null)
             {
                 try { spk = pl.Speaker; } catch { }
+                // Standard players may register before the game assigns a speaker.
+                // Never evaluate hundreds of unrelated getters on each AI spawn.
+                if (spk == null && t == typeof(Player))
+                {
+                    RemovePlayer(p);
+                    return;
+                }
             }
 
             // 1) 先试常见命名
@@ -56,7 +96,19 @@ namespace Subtitle.Utils
                     var members = t.GetMembers(BF);
                     for (int i = 0; i < members.Length; i++)
                     {
-                        object v = ReadMemberValue(members[i], p);
+                        // Avoid invoking unrelated getters on bots and replicated
+                        // players that are registered before their speaker exists.
+                        MemberInfo member = members[i];
+                        Type valueType;
+                        if (member is FieldInfo field) valueType = field.FieldType;
+                        else if (member is PropertyInfo property && property.CanRead &&
+                            property.GetIndexParameters().Length == 0) valueType = property.PropertyType;
+                        else continue;
+                        if (valueType.IsValueType || valueType == typeof(string)) continue;
+                        if (valueType != typeof(object) && !valueType.IsInterface &&
+                            valueType.Name.IndexOf("Speaker", StringComparison.OrdinalIgnoreCase) < 0 &&
+                            member.Name.IndexOf("Speaker", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                        object v = ReadMemberValue(member, p);
                         if (v == null) continue;
 
                         var n = v.GetType().Name;
@@ -76,7 +128,8 @@ namespace Subtitle.Utils
                 catch { }
             }
 
-            if (spk != null)
+            if (spk == null) RemovePlayer(p);
+            else
             {
                 // 同一玩家重复注册时，先摘掉旧的正向映射
                 var playerKey = UnityCompat.ObjectIdentity(p);
@@ -85,6 +138,8 @@ namespace Subtitle.Utils
                 if (_byPlayer.TryGetValue(playerKey, out oldSpk) && !Equals(oldSpk, speakerKey))
                     _bySpeaker.Remove(oldSpk);
 
+                if (_bySpeaker.TryGetValue(speakerKey, out var previous) && !UnityCompat.SameObject(previous, p))
+                    _byPlayer.Remove(UnityCompat.ObjectIdentity(previous));
                 _bySpeaker[speakerKey] = p; // 建立 “PhraseSpeaker实例 → IPlayer” 的映射
                 _byPlayer[playerKey] = speakerKey;
             }
@@ -124,13 +179,13 @@ namespace Subtitle.Utils
 #endif
         }
 
-#if GAME_IL2CPP
         internal static void Clear()
         {
             _byPlayer.Clear();
             _bySpeaker.Clear();
+            _world = null;
+            _observed = false;
         }
-#endif
 
         public static void RemovePlayer(IPlayer p)
         {

@@ -47,6 +47,19 @@ namespace SubtitleSystem
                     Settings.CombatSubtitleFadeOut.Value, Settings.CombatSubtitleFadeIn.Value);
             }
 
+            ApplyCombatOpacity();
+        }
+
+        internal void RestorePlaybackVisibility()
+        {
+            SyncHudVisibility();
+            _canvas?.RestoreVisibility();
+            _combatVisibility.Reset();
+            ApplyCombatOpacity();
+        }
+
+        private void ApplyCombatOpacity()
+        {
             if (_stackCombatGroup != null && _stackCombatGroup.alpha != CombatStackOpacity)
                 _stackCombatGroup.alpha = CombatStackOpacity;
             if (_danmakuGroup != null && _danmakuGroup.alpha != _combatVisibility.DanmakuOpacity)

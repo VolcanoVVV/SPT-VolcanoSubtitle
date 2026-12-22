@@ -32,11 +32,11 @@ namespace SubtitleSystem
         internal const float World3DHeadOffset = 0.18f;
         private const float World3DBodyOffset = 1.6f;
 
-        private readonly Dictionary<int, World3DBubbleGroup> _world3dBubbles = new Dictionary<int, World3DBubbleGroup>();
+        private readonly Dictionary<int, World3DBubbleGroup> _world3dBubbles = new Dictionary<int, World3DBubbleGroup>(8);
         private readonly List<int> _world3dRemoveIds = new List<int>();
         private readonly Queue<World3DBubble> _world3dPool = new Queue<World3DBubble>(); // 气泡对象池（减少 GC）
 #if !GAME_IL2CPP
-        private readonly Dictionary<IPlayer, Transform> _headTransformCache = new Dictionary<IPlayer, Transform>(); // 头部 Transform 缓存
+        private readonly Dictionary<IPlayer, Transform> _headTransformCache = new Dictionary<IPlayer, Transform>(8); // 头部 Transform 缓存
 #endif
         private Camera _world3dCamera;
         private float _world3dNextCamRefresh;
@@ -208,6 +208,7 @@ namespace SubtitleSystem
             World3DBubble bubble;
             using (SubtitlePerformance.Measure(PerfPart.BubbleAcquire))
                 bubble = GetWorld3DBubble(anchor);
+            if (DebugDialogueEffects.Enabled) effects = DebugDialogueEffects.Direct(effects, text);
             bubble.Show(text, color, dur, dynamicLimit, ignoreDistance, _combatVisibility.World3DOpacity, effects);
             group.Bubbles.Insert(0, bubble);
 
@@ -220,6 +221,7 @@ namespace SubtitleSystem
 
             if (!_w3dSnap.UseOverlay)
                 UpdateWorld3DStack(group);
+            if (effects?.TestKind > 0) SubtitlePerformance.TestAccepted(2, effects.TestKind);
             return true;
         }
 
@@ -350,7 +352,11 @@ namespace SubtitleSystem
         private void OnDestroy()
         {
             // 旧实例延迟销毁不能清掉同一帧创建的新实例。
-            if (ReferenceEquals(_instance, this)) _instance = null;
+            if (ReferenceEquals(_instance, this))
+            {
+                _instance = null;
+                SubtitlePerformance.MarkBoundary(SubtitlePerformance.Boundary.ViewReleased);
+            }
             ClearWorld3DBubbles();
             if (_world3dOverlay != null)
                 Destroy(_world3dOverlay.gameObject);
@@ -501,18 +507,6 @@ namespace SubtitleSystem
             var bg = bubbleGo.GetComponent<Image>();
             bg.raycastTarget = false;
 
-            var textGo = UnityCompat.CreateGameObject("TextLegacy", typeof(RectTransform), typeof(Text));
-            textGo.transform.SetParent(bubbleGo.transform, false);
-            var textRt = textGo.GetComponent<RectTransform>();
-            textRt.anchorMin = new Vector2(0.5f, 0.5f);
-            textRt.anchorMax = new Vector2(0.5f, 0.5f);
-            textRt.pivot = new Vector2(0.5f, 0.5f);
-
-            var text = textGo.GetComponent<Text>();
-            text.verticalOverflow = VerticalWrapMode.Overflow;
-            text.supportRichText = true;
-            text.raycastTarget = false;
-
             var tmpGo = UnityCompat.CreateGameObject("TextSDF", typeof(RectTransform), typeof(TextMeshProUGUI));
             tmpGo.transform.SetParent(bubbleGo.transform, false);
             var tmpRt = tmpGo.GetComponent<RectTransform>();
@@ -527,7 +521,7 @@ namespace SubtitleSystem
 
             var group = root.GetComponent<CanvasGroup>();
 
-            var bubble = new World3DBubble(root, rootRt, bubbleRt, bg, textRt, text,
+            var bubble = new World3DBubble(root, rootRt, bubbleRt, bg,
                 tmpRt, tmpText, group, scaler, canvas, anchor, _bubbleMetrics);
             if (!_w3dSnap.UseOverlay)
                 bubble.ApplyOffset(0f, _w3dSnap.ExtraOffsetY);
@@ -949,7 +943,7 @@ namespace SubtitleSystem
         {
             public readonly IPlayer Speaker;
             public readonly World3DAnchor Anchor;
-            public readonly List<World3DBubble> Bubbles = new List<World3DBubble>();
+            public readonly List<World3DBubble> Bubbles = new List<World3DBubble>(4);
             public Vector3 OverlayAnchor;
             public Camera OverlayCamera;
             public float NextOcclusionCheck;
@@ -980,8 +974,8 @@ namespace SubtitleSystem
             private readonly RectTransform _rootRt;
             private readonly RectTransform _bubbleRt;
             private readonly Image _bg;
-            private readonly RectTransform _textRt;
-            private readonly Text _text;
+            private RectTransform _textRt;
+            private Text _text;
             private readonly RectTransform _tmpTextRt;
             private readonly TextMeshProUGUI _tmpText;
             private SubtitleEffectRenderer _effects;
@@ -1011,13 +1005,14 @@ namespace SubtitleSystem
             private Quaternion _targetRotation;
             private bool _hasTargetRotation;
             private float _lastAlpha = -1f; // 上次写入的透明度，避免重复赋值弄脏 Canvas
+            private float _layoutHeight;
             private float _lastWorldScale = -1f;
 
             private float _fadeAlpha;
             public bool IsAlive { get { return _root != null; } } // Unity 假空检查
 
             public World3DBubble(GameObject root, RectTransform rootRt, RectTransform bubbleRt, Image bg,
-                RectTransform textRt, Text text, RectTransform tmpTextRt, TextMeshProUGUI tmpText,
+                RectTransform tmpTextRt, TextMeshProUGUI tmpText,
                 CanvasGroup group, CanvasScaler scaler, Canvas canvas, World3DAnchor anchor, SubtitleMetrics metrics)
             {
                 _metrics = metrics;
@@ -1025,8 +1020,6 @@ namespace SubtitleSystem
                 _rootRt = rootRt;
                 _bubbleRt = bubbleRt;
                 _bg = bg;
-                _textRt = textRt;
-                _text = text;
                 _tmpTextRt = tmpTextRt;
                 _tmpText = tmpText;
                 _group = group;
@@ -1107,16 +1100,47 @@ namespace SubtitleSystem
                 UpdateEffects(now);
             }
 
+            public bool PrepareEffectLayer()
+            {
+                if (_tmpText == null || _root == null || _root.activeSelf || !_tmpText.gameObject.activeSelf) return false;
+                if (_effects == null) _effects = new SubtitleEffectRenderer(_tmpText, Subtitle.Api.SubtitleEffectChannel.World3D);
+                _effects.PrepareBaseLayer();
+                return true;
+            }
+
+            // Most bubbles use TMP for their entire lifetime. Create the UGUI
+            // fallback only on demand, retaining it for later language switches.
+            private void EnsureLegacyText()
+            {
+                if (_text != null) return;
+                var go = UnityCompat.CreateGameObject("TextLegacy", typeof(RectTransform), typeof(Text));
+                _textRt = go.GetComponent<RectTransform>();
+                _textRt.SetParent(_bubbleRt, false);
+                _textRt.SetAsFirstSibling();
+                _textRt.anchorMin = _textRt.anchorMax = _textRt.pivot = new Vector2(.5f, .5f);
+                _text = go.GetComponent<Text>();
+                _text.verticalOverflow = VerticalWrapMode.Overflow;
+                _text.supportRichText = true;
+                _text.raycastTarget = false;
+            }
+
             public void PrimeFont(string digits)
             {
                 if (_tmpText == null || _root == null || _root.activeSelf) return;
-                Subtitle.Config.Settings.ApplyWorld3DTMPOverrides(_tmpText, digits);
+                bool useTmp = Subtitle.Config.Settings.ApplyWorld3DTMPOverrides(_tmpText, digits);
                 _tmpText.text = string.Empty;
+                if (!useTmp) EnsureLegacyText();
+                if (_text != null) _text.gameObject.SetActive(!useTmp);
+                _tmpText.gameObject.SetActive(useTmp);
+                ApplyBackground();
+                ApplyResolution();
+                _useTMP = useTmp;
+                if (useTmp) UpdateLayout(preparing: true);
             }
 
             public void ApplyStyle()
             {
-                if (_text == null || _tmpText == null) return;
+                if (_tmpText == null) return;
                 using (SubtitlePerformance.Measure(PerfPart.TextStyle))
                     SetContent();
                 using (SubtitlePerformance.Measure(PerfPart.Layout))
@@ -1130,7 +1154,14 @@ namespace SubtitleSystem
             private void SetContent()
             {
                 string displayText = _rawText != null ? ApplyWorld3DWrap(_rawText) : string.Empty;
-                _useTMP = Subtitle.Config.Settings.ApplyWorld3DTMPOverrides(_tmpText, displayText);
+                bool useTMP = Subtitle.Config.Settings.ApplyWorld3DTMPOverrides(_tmpText, displayText);
+                SelectTextRenderer(displayText, useTMP);
+            }
+
+            private void SelectTextRenderer(string displayText, bool useTMP)
+            {
+                _useTMP = useTMP;
+                if (!_useTMP) EnsureLegacyText();
                 if (_legacyOriginal != null && _legacyOriginal.gameObject.activeSelf)
                 {
                     _legacyOriginal.gameObject.SetActive(false);
@@ -1141,15 +1172,15 @@ namespace SubtitleSystem
                 if (!_useTMP)
                     Subtitle.Config.Settings.ApplyWorld3DTextOverrides(_text);
                 int rendererMode = _useTMP ? 1 : 0;
-                if (rendererMode != s_LastLoggedRendererMode)
+                if (rendererMode != s_LastLoggedRendererMode && Subtitle.Config.Settings.VoiceEventDebugLog?.Value == true)
                 {
                     s_LastLoggedRendererMode = rendererMode;
                     Subtitle.Plugin.Log?.LogInfo(_useTMP
                         ? "[World3D] Text renderer switched to TMP SDF."
                         : "[World3D] Text renderer switched to legacy UGUI Text fallback.");
                 }
-                _text.gameObject.SetActive(!_useTMP);
-                _tmpText.gameObject.SetActive(_useTMP);
+                if (_text != null && _text.gameObject.activeSelf == _useTMP) _text.gameObject.SetActive(!_useTMP);
+                if (_tmpText.gameObject.activeSelf != _useTMP) _tmpText.gameObject.SetActive(_useTMP);
                 _effects?.InvalidateStyle();
                 if (!_useTMP) _effects?.ClearWarp();
 
@@ -1323,7 +1354,7 @@ namespace SubtitleSystem
                     _rootRt.localScale = new Vector3(scale, scale, 1f);
                     _lastWorldScale = scale;
                 }
-                return _rootRt.rect.height * _lastWorldScale;
+                return _layoutHeight * _lastWorldScale;
             }
 
             private void ApplyResolution()
@@ -1350,20 +1381,25 @@ namespace SubtitleSystem
                 _lastWorldScale = scale;
             }
 
-            private void UpdateLayout()
+            private void UpdateLayout(bool preparing = false)
             {
                 float maxWidth = GetWorld3DMaxWidth();
                 RectTransform activeTextRt = _useTMP ? _tmpTextRt : _textRt;
-                activeTextRt.anchorMin = activeTextRt.anchorMax = activeTextRt.pivot = new Vector2(.5f, .5f);
-                activeTextRt.anchoredPosition = Vector2.zero;
-                activeTextRt.sizeDelta = new Vector2(maxWidth, 0f);
+                // TMP measures with an explicit width. Its centered rect was
+                // initialized on creation and never uses the legacy split layout.
+                if (!_useTMP)
+                {
+                    activeTextRt.anchorMin = activeTextRt.anchorMax = activeTextRt.pivot = new Vector2(.5f, .5f);
+                    activeTextRt.anchoredPosition = Vector2.zero;
+                    activeTextRt.sizeDelta = new Vector2(maxWidth, 0f);
+                }
 
                 // Both renderers measure directly. The text node has no layout controller.
                 float preferredWidth;
                 float preferredHeight;
                 if (_useTMP)
                 {
-                    Vector2 preferred = _metrics.Measure(_tmpText, maxWidth);
+                    Vector2 preferred = preparing ? _metrics.PrepareRow(_tmpText) : _metrics.Measure(_tmpText, maxWidth);
                     preferredWidth = preferred.x;
                     preferredHeight = preferred.y;
                 }
@@ -1400,6 +1436,7 @@ namespace SubtitleSystem
 
                 _bubbleRt.sizeDelta = new Vector2(bubbleW, bubbleH);
                 _rootRt.sizeDelta = new Vector2(bubbleW, bubbleH);
+                _layoutHeight = bubbleH;
             }
 
             public void Destroy()

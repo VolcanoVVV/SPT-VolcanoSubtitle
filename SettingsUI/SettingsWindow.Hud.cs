@@ -79,6 +79,16 @@ namespace Subtitle.SettingsUI
         private void OpenHud()
         {
             if (_hudRoot != null) return;
+            try { BuildHud(); }
+            catch (Exception error)
+            {
+                Utils.OverlaySafety.Recover("panoramic failed");
+                Utils.OverlaySafety.Failure("panoramic", error);
+            }
+        }
+
+        private void BuildHud()
+        {
             HideFloatingHintInstance();
             ReadHudSettings();
             _hudChannel = HudSubtitle;

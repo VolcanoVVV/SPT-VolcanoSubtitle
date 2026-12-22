@@ -50,7 +50,7 @@ namespace Subtitle
         private readonly SubtitleFontWarmup _fontWarmup = new SubtitleFontWarmup();
         private int _nextMenuWarmup = 180;
         private string _dialogueLanguage;
-        private int _dialogueStep;
+        private int _dialogueStep, _dialogueGeneration;
         private EftBattleUIScreen _battleScreen;
         private bool _battleScreenHidden;
         private GameWorld _subtitleWorld;
@@ -88,10 +88,7 @@ namespace Subtitle
             DontDestroyOnLoad(this);
 #endif
 
-            // 图形化设置窗口：常驻创建（默认隐藏），热键轮询在下方 Plugin.Update 中
-            SettingsUI.SettingsWindow.EnsureCreated();
-
-
+            // UI canvases are created only on explicit user requests.
             SubtitleSystem.SubtitleTextPreset.Current = null;
 
             GetOrCreateSubtitleManagerAnyScene();
@@ -102,16 +99,22 @@ namespace Subtitle
             {
                 Subtitle.Config.Settings.EnableDebugTools.SettingChanged += (s, e) =>
                 {
-                    if (!Subtitle.Config.Settings.EnableDebugTools.Value && _debugUiGo != null)
-                    {
-                        Destroy(_debugUiGo);
-                        _debugUiGo = null;
-                    }
-                    if (!Subtitle.Config.Settings.EnableDebugTools.Value)
-                        Subtitle.DebugTools.DebugDiagnosticsPanel.CloseAndDestroy();
+                    if (Subtitle.Config.Settings.EnableDebugTools.Value) return;
+                    ReleaseVoicePanel();
+                    Subtitle.DebugTools.DebugDiagnosticsPanel.CloseAndDestroy();
                 };
             }
 
+            // This diagnostic option is temporary and must not remain active
+            // after the user hides development settings or disables effects.
+            Settings.ShowDeveloperOptions.SettingChanged += (s, e) =>
+            {
+                if (!Settings.ShowDeveloperOptions.Value) DebugDialogueEffects.SetEnabled(false);
+            };
+            Settings.SubtitleEffectsEnabled.SettingChanged += (s, e) =>
+            {
+                if (!Settings.SubtitleEffectsEnabled.Value) DebugDialogueEffects.SetEnabled(false);
+            };
             EnablePatches(harmony);
         }
 
@@ -157,8 +160,11 @@ namespace Subtitle
             if (!screen.gameObject.activeInHierarchy) return;
 
             var world = Singleton<GameWorld>.Instance;
+            if (SpeakerIndex.BeginWorld(world)) ClearRaidBindings();
             if (!UnityCompat.SameObject(_subtitleWorld, world))
             {
+                if (!ReferenceEquals(_subtitleWorld, null)) OverlaySafety.LeaveWorld();
+                SubtitleChannelFonts.ResetGameFontLookup(keepLoaded: true);
                 _battleSubtitlePlayback.Clear();
                 if (_battleScreen != null) DestroySubtitleView();
                 _subtitleWorld = world;
@@ -179,17 +185,35 @@ namespace Subtitle
         internal bool OpenVoiceDebugPanel()
         {
             if (Singleton<GameWorld>.Instance == null) return false;
-            if (_debugUiGo == null)
-            {
-                _debugUiGo = new GameObject("Subtitle.DebugUI");
-                _debugUiGo.hideFlags = HideFlags.DontSave;
-                DontDestroyOnLoad(_debugUiGo);
-                _debugUiGo.AddComponent<Subtitle.DebugTools.DebugPhrasePanel>();
-            }
-            var panel = _debugUiGo.GetComponent<Subtitle.DebugTools.DebugPhrasePanel>();
+            var panel = GetVoicePanel();
             if (panel == null) return false;
             panel.Show();
-            return true;
+            return panel.IsDebugVisible;
+        }
+
+        private DebugTools.DebugPhrasePanel GetVoicePanel()
+        {
+            if (_debugUiGo != null)
+            {
+                var existing = _debugUiGo.GetComponent<DebugTools.DebugPhrasePanel>();
+                if (existing != null && existing.IsReady) return existing;
+                ReleaseVoicePanel();
+            }
+            _debugUiGo = new GameObject("Subtitle.DebugUI");
+            _debugUiGo.hideFlags = HideFlags.DontSave;
+            DontDestroyOnLoad(_debugUiGo);
+            var panel = _debugUiGo.AddComponent<DebugTools.DebugPhrasePanel>();
+            if (panel != null && panel.IsReady) return panel;
+            ReleaseVoicePanel();
+            return null;
+        }
+
+        private void ReleaseVoicePanel()
+        {
+            if (_debugUiGo == null) return;
+            _debugUiGo.SetActive(false);
+            Destroy(_debugUiGo);
+            _debugUiGo = null;
         }
 
         internal void SuspendBattleSubtitle(EftBattleUIScreen screen)
@@ -202,11 +226,27 @@ namespace Subtitle
 
         private void UpdateBattleObserver()
         {
-            if (ReferenceEquals(_battleScreen, null)) return;
-            var world = Singleton<GameWorld>.Instance;
-            if (_battleScreen == null || (!ReferenceEquals(_subtitleWorld, null) && !UnityCompat.SameObject(world, _subtitleWorld)))
+            if (ReferenceEquals(_battleScreen, null) && ReferenceEquals(_subtitleWorld, null))
             {
+                if (SpeakerIndex.HasWorld && SpeakerIndex.EndIfDetached(Singleton<GameWorld>.Instance))
+                {
+                    OverlaySafety.LeaveWorld();
+                    ClearRaidBindings();
+                }
+                return;
+            }
+            var world = Singleton<GameWorld>.Instance;
+            if (!ReferenceEquals(_subtitleWorld, null) && !UnityCompat.SameObject(world, _subtitleWorld))
+            {
+                if (SpeakerIndex.EndWorld(_subtitleWorld)) ClearRaidBindings();
                 DestroySubtitle();
+                return;
+            }
+            if (ReferenceEquals(_battleScreen, null)) return;
+            if (_battleScreen == null)
+            {
+                _battleScreen = null;
+                DestroySubtitleView();
                 return;
             }
             if (_subtitleWorld == null) _subtitleWorld = world;
@@ -218,12 +258,20 @@ namespace Subtitle
 
         internal void DestroySubtitle()
         {
+            OverlaySafety.LeaveWorld();
             _battleScreen = null;
             _subtitleWorld = null;
             SubtitleObserver.Reset();
             _battleSubtitlePlayback.Clear();
             DestroySubtitleView();
             LabRadioPatch.ResetPlaybackState();
+        }
+
+        internal static void ClearRaidBindings()
+        {
+            SubtitleObserver.Reset();
+            FriendlyUtils.InvalidateMainPlayerCache();
+            SubtitlePatch.ClearRaidState();
             CharacterDialogue.ClearBindings();
         }
 
@@ -240,8 +288,12 @@ namespace Subtitle
         }
 
 #if !GAME_IL2CPP
+        private void OnDisable() => OverlaySafety.Recover("plugin disabled");
+
         private void OnDestroy()
         {
+            SpeakerIndex.Clear();
+            ClearRaidBindings();
             DestroySubtitleView();
 #if GAME_4_1
             MonoCompatibility.NativeSubtitleCompatibility.Shutdown();
@@ -256,12 +308,20 @@ namespace Subtitle
             if (Settings.EnableSubtitle?.Value != true && Settings.EnableDanmaku?.Value != true &&
                 Settings.EnableWorld3D?.Value != true) return false;
             string language = BilingualSubtitles.PrimaryLanguage;
-            if (_dialogueLanguage != language)
+            if (_dialogueLanguage != language || _dialogueGeneration != PhraseSubtitle.Generation)
             {
+                _dialogueGeneration = PhraseSubtitle.Generation;
                 _dialogueLanguage = language;
                 _dialogueStep = 0;
             }
-            if (_dialogueStep >= 4 || PhraseSubtitle.FrequentGlyphs == null) return false;
+            if (_dialogueStep >= 7 || PhraseSubtitle.FrequentGlyphs == null)
+            {
+#if !GAME_IL2CPP
+                return VoiceMethodWarmup.Step();
+#else
+                return false;
+#endif
+            }
             using (SubtitlePerformance.Measure(PerfPart.MenuDialogue))
             {
                 try
@@ -272,6 +332,9 @@ namespace Subtitle
                         case 1: PhraseFilterManager.WarmExisting(); break;
                         case 2: PhraseSubtitle.WarmCustomDialogue(language); break;
                         case 3: SubtitleEffectRules.WarmSharedLines(); break;
+                        case 4: SubtitleEffectRules.WarmRules(); break;
+                        case 5: CharacterDialogue.EnsureLoaded(); break;
+                        case 6: StreamerFilter.WarmExisting(); break;
                     }
                 }
                 catch (Exception error)
@@ -284,18 +347,29 @@ namespace Subtitle
 
         void Update()
         {
+            if (OverlaySafety.Poll()) return;
             if (SubtitlePerformance.Enabled)
             {
                 if (Settings.ShowDeveloperOptions?.Value != true) SubtitlePerformance.Stop();
-                else SubtitlePerformance.Tick();
+                else
+                {
+                    SubtitlePerformance.Tick();
+                    if (SubtitleComponent != null) SubtitleComponent.SampleResources();
+                }
             }
             using (SubtitlePerformance.Measure(PerfPart.Observer))
                 UpdateBattleObserver();
             if (_battleScreen == null && Time.frameCount >= _nextMenuWarmup)
             {
-                bool canWarm = Singleton<GameWorld>.Instance == null && Time.unscaledDeltaTime <= .04f;
-                bool working = canWarm && (PrepareDialogueStep() || _fontWarmup.Step(PhraseSubtitle.FrequentGlyphs));
-                _nextMenuWarmup = Time.frameCount + (working ? 3 : 60);
+                // A slow menu frame is a deferral, not the end of the queue.
+                // Retry soon without running any preparation on that frame.
+                int wait = 60;
+                if (Singleton<GameWorld>.Instance == null)
+                {
+                    if (Time.unscaledDeltaTime > .04f) wait = 6;
+                    else if (PrepareDialogueStep() || _fontWarmup.Step(PhraseSubtitle.FrequentGlyphs)) wait = 3;
+                }
+                _nextMenuWarmup = Time.frameCount + wait;
             }
             // 设置界面热键：轮询放在这里（与调试面板同一条已验证可靠的路径）；SettingsWindow 自身不再轮询，避免双触发
             if (Subtitle.Config.Settings.SettingsWindowHotkey != null &&
@@ -311,31 +385,12 @@ namespace Subtitle
                 Subtitle.Config.Settings.EnableDebugTools.Value &&
                 Singleton<GameWorld>.Instance != null;
 
-            if (shouldEnable)
+            if (!shouldEnable)
+                ReleaseVoicePanel();
+            else if (Settings.DebugPanelHotkey != null && Settings.DebugPanelHotkey.Value.IsDown())
             {
-                if (_debugUiGo == null)
-                {
-                    _debugUiGo = new GameObject("Subtitle.DebugUI");
-                    _debugUiGo.hideFlags = HideFlags.DontSave;
-                    DontDestroyOnLoad(_debugUiGo);
-                    _debugUiGo.AddComponent<Subtitle.DebugTools.DebugPhrasePanel>();
-                }
-
-                if (Subtitle.Config.Settings.DebugPanelHotkey != null &&
-                    Subtitle.Config.Settings.DebugPanelHotkey.Value.IsDown())
-                {
-                    var panel = _debugUiGo.GetComponent<Subtitle.DebugTools.DebugPhrasePanel>();
-                    if (panel != null) panel.ToggleVisible();
-                }
-            }
-            else
-            {
-                if (_debugUiGo != null)
-                {
-                    _debugUiGo.SetActive(false);
-                    Destroy(_debugUiGo);
-                    _debugUiGo = null;
-                }
+                var panel = GetVoicePanel();
+                if (panel != null) panel.ToggleVisible();
             }
 
             Subtitle.Utils.SubtitleInterfaceCursor.Update();

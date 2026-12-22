@@ -45,9 +45,15 @@ namespace SubtitleSystem
             Packs.Clear();
         }
 
+        internal static bool HasPacks
+        {
+            get { EnsureLoaded(); return Packs.Count != 0; }
+        }
+
         internal static CharacterDialogue Resolve(string profileId, string role, int? roleId, string nickname)
         {
             EnsureLoaded();
+            if (Packs.Count == 0) return null;
             if (profileId != null && Bindings.TryGetValue(profileId, out var identity))
                 return Packs.TryGetValue(identity, out var bound) ? bound : null;
 
@@ -76,7 +82,7 @@ namespace SubtitleSystem
                    phrases.TryGetValue(trigger, out var ids) && ids.TryGetValue(key, out lines);
         }
 
-        private static void EnsureLoaded()
+        internal static void EnsureLoaded()
         {
             string locale = I18n.CurrentLanguage ?? I18n.DefaultLanguage;
             string root = I18n.LocaleRootDir;

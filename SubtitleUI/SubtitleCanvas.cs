@@ -14,6 +14,8 @@ namespace SubtitleSystem
         private readonly List<Canvas> _hudCanvases = new List<Canvas>();
         private bool _hidden;
 
+        internal bool IsVisible => _output != null && _output.isActiveAndEnabled;
+
         internal Canvas Create()
         {
             if (_output != null) return _output;
@@ -59,6 +61,11 @@ namespace SubtitleSystem
             if (hidden != _hidden && _output != null) _output.enabled = !hidden;
             _hidden = hidden;
             return hidden;
+        }
+
+        internal void RestoreVisibility()
+        {
+            if (_output != null) _output.enabled = !_hidden;
         }
 
         internal void Release()

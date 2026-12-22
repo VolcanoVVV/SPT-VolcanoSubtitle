@@ -66,6 +66,36 @@ namespace Subtitle.Utils
         private double _ghostPhase;
         private float _warpPhase;
 
+        [Flags]
+        internal enum Probe { Tremor = 1, Stun = 2, Contusion = 4 }
+
+        // Each health lookup is a different closed generic call in EFT.
+        // Exercise one read per idle slice without advancing animation state,
+        // caching health values or retaining a player across view changes.
+        internal static bool Prepare(Probe probe)
+        {
+            if (Config.Settings.SubtitleEffectsEnabled?.Value != true) return false;
+            var player = Singleton<GameWorld>.Instance?.MainPlayer;
+            var health = player != null && player.IsYourPlayer ? player.HealthController : null;
+            if (health == null || !health.IsAlive) return false;
+            switch (probe)
+            {
+                case Probe.Tremor when Config.Settings.SubtitleTremorEffect?.Value == true:
+                    _ = health.FindActiveEffect<TremorEffect>(EBodyPart.Common);
+                    break;
+                case Probe.Stun when Config.Settings.SubtitleStunEffect?.Value == true:
+                    _ = health.FindActiveEffect<StunEffect>(EBodyPart.Common);
+                    break;
+                case Probe.Contusion when Config.Settings.SubtitleTinnitusBlur?.Value == true:
+                    _ = health.FindActiveEffect<ContusionEffect>(EBodyPart.Common);
+                    _ = ListenerHearingEffects.ReadLocalTinnitus();
+                    break;
+                default:
+                    return false;
+            }
+            return true;
+        }
+
         internal SubtitleStatusVisual Read(float now, bool enabled)
         {
             try
@@ -96,11 +126,15 @@ namespace Subtitle.Utils
             _lastSampleTime = now;
             bool tremorEnabled = Config.Settings.SubtitleTremorEffect?.Value == true;
             var tremor = tremorEnabled ? health.FindActiveEffect<TremorEffect>(EBodyPart.Common) : null;
-            Vector2 shake = ReadTremor(player, tremor != null && tremor.State == EEffectState.Started, now);
-            if (tremorEnabled)
-                shake *= ReadTuning(Config.Settings.SubtitleTremorMotionScale, SubtitleStatusAnimation.DefaultTremorMotionScale);
-            else
-                shake = Vector2.zero;
+            bool trembling = tremor != null && tremor.State == EEffectState.Started;
+            Vector2 shake = Vector2.zero;
+            // A disabled effect can still have a release tail. Advance it even while hidden.
+            if (trembling || _wasTrembling)
+            {
+                var offset = ReadTremor(player, trembling, now);
+                if (tremorEnabled)
+                    shake = offset * ReadTuning(Config.Settings.SubtitleTremorMotionScale, SubtitleStatusAnimation.DefaultTremorMotionScale);
+            }
 
             bool stunEnabled = Config.Settings.SubtitleStunEffect?.Value == true;
             var stun = stunEnabled ? health.FindActiveEffect<StunEffect>(EBodyPart.Common) : null;
@@ -121,6 +155,18 @@ namespace Subtitle.Utils
             }
             _contusion = contusionEnabled ? Mathf.MoveTowards(_contusion, contusionTarget, delta * 4.5f) : 0f;
 
+            // Only exact rest is neutral. Sub-threshold values can still affect other renderers.
+            // The normal inactive path resets warp but preserves the accumulated ghost phase.
+            if (!_wasTrembling && _stunGhost == 0f && _contusion == 0f)
+            {
+                _warpPhase = 0f;
+                return default;
+            }
+            return ComposeVisual(now, delta, shake, tremorEnabled);
+        }
+
+        private SubtitleStatusVisual ComposeVisual(float now, float delta, Vector2 shake, bool tremorEnabled)
+        {
             if (_contusion > .002f)
             {
                 float sway = ReadTuning(Config.Settings.SubtitleContusionSwayScale, SubtitleStatusAnimation.DefaultContusionSwayScale);

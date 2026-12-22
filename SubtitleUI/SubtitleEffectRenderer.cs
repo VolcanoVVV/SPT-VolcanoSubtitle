@@ -26,7 +26,7 @@ namespace SubtitleSystem
         private List<KeyValuePair<int, TextMeshProUGUI>> _warpLayers;
         private bool _warping;
         private float _nextWarpUpdate;
-        private TextMeshProUGUI[] _dialogueBlur, _movingBlur;
+        private TextMeshProUGUI _dialogueBlur, _movingBlur;
         private int _frame = -1;
         private TextMeshProUGUI _statusBlur;
         private float _statusRadius;
@@ -61,8 +61,11 @@ namespace SubtitleSystem
 
         internal void InvalidateStyle() => _paintedSource = null;
 
-        internal void UpdateDialogue(float now) =>
-            Update(now, default, Subtitle.Config.Settings.SubtitleEffectsEnabled?.Value == true);
+        internal void UpdateDialogue(float now)
+        {
+            if (_plan != null)
+                Update(now, default, Subtitle.Config.Settings.SubtitleEffectsEnabled?.Value == true);
+        }
 
         internal bool UpdatePreview(float started, float now)
         {
@@ -78,6 +81,9 @@ namespace SubtitleSystem
 
         internal void Update(float now, SubtitleStatusVisual status, bool enabled)
         {
+            // A recycled row can still own the renderer from its previous
+            // occupant. Neutral frames need no effect scope or Unity calls.
+            if (_plan == null && !_visible && !status.HasEffect) return;
             using (_preview ? default : SubtitlePerformance.Measure(PerfPart.Effects))
                 RenderEffects(now, status, enabled);
         }
@@ -130,7 +136,7 @@ namespace SubtitleSystem
                 float phase = elapsed * (motion?.Rate ?? 15) * 2f * Mathf.PI;
                 var offset = new Vector2(Mathf.Sin(phase) * strength, Mathf.Sin(phase * 1.41f) * strength * .65f);
                 _shake.rectTransform.anchoredPosition = offset;
-                if (_plan.Overlap && _movingBlur != null) PositionBlur(_movingBlur, offset);
+                if (_plan.Overlap && _movingBlur != null) _movingBlur.rectTransform.anchoredPosition = offset;
                 SetOpacity(_shake, coreOpacity);
             }
             if (garble) SetOpacity(_garble, coreOpacity);
@@ -171,8 +177,9 @@ namespace SubtitleSystem
             if (_warping && !repaint && now < _nextWarpUpdate) return;
             _nextWarpUpdate = now + 1f / 30f;
             _warping = true;
-            foreach (var layer in _warpLayers)
+            for (int i = 0; i < _warpLayers.Count; i++)
             {
+                var layer = _warpLayers[i];
                 if (layer.Value != null && layer.Value.gameObject.activeSelf)
                     SubtitleTextWarpPatch.Request(layer.Key, layer.Value, amplitude, phase, _plan, Mathf.Max(0f, now - _start),
                         custom ? _processGlyph : null, custom ? _beginGeometry : null, custom && layer.Value == _stable);
@@ -185,8 +192,9 @@ namespace SubtitleSystem
         {
             if (!_warping) return;
             _warping = false;
-            foreach (var layer in _warpLayers)
+            for (int i = 0; i < _warpLayers.Count; i++)
             {
+                var layer = _warpLayers[i];
                 SubtitleTextWarpPatch.Forget(layer.Key);
                 if (layer.Value != null && layer.Value.gameObject.activeSelf)
                     SubtitleTextWarpPatch.Rebuild(layer.Value);
@@ -241,27 +249,40 @@ namespace SubtitleSystem
         private void ExpandStatusBlur(TMP_TextInfo info)
         {
             using (_preview ? default : SubtitlePerformance.Measure(PerfPart.Effects))
-                ExpandSamples(info);
+                ExpandSamples(info, _statusRadius, true);
         }
 
-        private void ExpandSamples(TMP_TextInfo info)
+        private void ExpandDialogueBlur(TMP_TextInfo info)
+        {
+            using (_preview ? default : SubtitlePerformance.Measure(PerfPart.Effects))
+                ExpandSamples(info, _plan?.Blur?.Amount ?? 6, false);
+        }
+
+        // One layout per moving/static group. Expand AFTER glyph transformations
+        // so all nine taps have identical line breaks, UVs, warp and font fallbacks.
+        private static void ExpandSamples(TMP_TextInfo info, float radius, bool status)
         {
             var meshes = info.meshInfo;
             for (int m = 0; m < info.materialCount; m++)
             {
                 var mesh = meshes[m];
                 int count = mesh.vertexCount;
-                if (count == 0 || count > 65532 / BlurOffsets.Length) continue;
-                int total = count * BlurOffsets.Length;
+                // TMP UI meshes use 16-bit indices. Preserve symmetry on very long
+                // custom lines; if even five taps cannot fit, keep the original.
+                if (count == 0 || count > 65532 / 5) continue;
+                int taps = count > 65532 / BlurOffsets.Length ? 5 : BlurOffsets.Length;
+                int total = count * taps;
                 if (mesh.vertices.Length < total) mesh.ResizeMeshInfo((total + 3) / 4);
                 var positions = mesh.vertices;
                 var colors = mesh.colors32;
                 var uv = mesh.uvs0;
                 var sdf = mesh.uvs2;
                 // Write the center last so every tap uses the unattenuated alpha.
-                for (int tap = BlurOffsets.Length - 1; tap >= 0; tap--)
+                for (int tap = taps - 1; tap >= 0; tap--)
                 {
-                    var delta = (Vector3)(BlurOffsets[tap] * _statusRadius);
+                    float distance = !status && tap > 4 ? radius * .7f : radius;
+                    var delta = (Vector3)(BlurOffsets[tap] * distance);
+                    int percent = tap == 0 ? 24 : tap <= 4 ? 15 : 9;
                     int divisor = tap == 0 ? 4 : tap <= 4 ? 8 : 16;
                     int first = tap * count;
                     for (int i = 0; i < count; i++)
@@ -271,7 +292,11 @@ namespace SubtitleSystem
                         uv[j] = uv[i];
                         sdf[j] = sdf[i];
                         var color = colors[i];
-                        color.a = (byte)((color.a + divisor / 2) / divisor);
+                        if (taps == 5)
+                            color.a = (byte)((color.a * (tap == 0 ? 28 : 18) + 50) / 100);
+                        else
+                            color.a = status ? (byte)((color.a + divisor / 2) / divisor)
+                                : (byte)((color.a * percent + 50) / 100);
                         colors[j] = color;
                     }
                 }
@@ -280,48 +305,64 @@ namespace SubtitleSystem
             }
         }
 
-        private void SetBlur(ref TextMeshProUGUI[] layers, bool active, string source,
+        private void SetBlur(ref TextMeshProUGUI layer, bool active, string source,
             DialogueEffectKind kind, bool shake, bool garble)
-        {
-            if (!active)
-            {
-                if (layers != null)
-                    foreach (var layer in layers)
-                        if (layer) layer.gameObject.SetActive(false);
-                return;
-            }
-            string blurred = SubtitleEffectText.Paint(source, _plan, kind, shake, garble, _seed);
-            if (layers == null) layers = new TextMeshProUGUI[BlurOffsets.Length];
-            for (int i = 0; i < layers.Length; i++)
-                SetLayer(ref layers[i], blurred, true, i == 0 ? .24f : i <= 4 ? .15f : .09f);
-            PositionBlur(layers, Vector2.zero);
-        }
-
-        private void PositionBlur(TextMeshProUGUI[] layers, Vector2 offset)
-        {
-            float radius = _plan.Blur?.Amount ?? 6;
-            for (int i = 0; i < layers.Length; i++)
-                layers[i].rectTransform.anchoredPosition = offset + BlurOffsets[i] * (i <= 4 ? radius : radius * .7f);
-        }
-
-        private void SetLayer(ref TextMeshProUGUI layer, string text, bool active, float opacity)
         {
             if (!active)
             {
                 if (layer) layer.gameObject.SetActive(false);
                 return;
             }
-            if (!layer)
+            bool create = !layer;
+            string blurred = SubtitleEffectText.Paint(source, _plan, kind, shake, garble, _seed);
+            SetLayer(ref layer, blurred, true, 1f, useFontMaterial: true);
+            if (create)
             {
-                if (!_motionRoot)
-                    _motionRoot = CreateLayerRect("SubtitleEffects", _source.transform);
-                var rt = CreateLayerRect("SubtitleEffectLayer", _motionRoot, typeof(TextMeshProUGUI));
-                layer = rt.GetComponent<TextMeshProUGUI>();
-                SubtitleTextWarpPatch.Attach(layer, _preview);
-                layer.raycastTarget = false;
-                if (_warpLayers == null) _warpLayers = new List<KeyValuePair<int, TextMeshProUGUI>>();
-                _warpLayers.Add(new KeyValuePair<int, TextMeshProUGUI>(layer.GetInstanceID(), layer));
+                layer.vertexBufferAutoSizeReduction = false;
+                layer.OnPreRenderText += ExpandDialogueBlur;
             }
+            layer.rectTransform.anchoredPosition = Vector2.zero;
+            // Reused layers may have exactly the same text and a different radius.
+            SubtitleTextWarpPatch.Rebuild(layer);
+        }
+
+        // Reuse the two layers needed by the most common first motion effect.
+        // No plan, geometry callback, random source or custom effect is started.
+        internal void PrepareBaseLayer()
+        {
+            if (!_source || _source.gameObject.activeInHierarchy || _stable || _visible) return;
+            _stable = CreateTextLayer();
+            _motionRoot.gameObject.SetActive(false);
+            if (_source.font != null)
+                SetLayer(ref _stable, string.Empty, true, 1f);
+            if (!_shake)
+            {
+                _shake = CreateTextLayer();
+                _shake.gameObject.SetActive(false);
+            }
+        }
+
+        private TextMeshProUGUI CreateTextLayer()
+        {
+            if (!_motionRoot)
+                _motionRoot = CreateLayerRect("SubtitleEffects", _source.transform);
+            var rt = CreateLayerRect("SubtitleEffectLayer", _motionRoot, typeof(TextMeshProUGUI));
+            var layer = rt.GetComponent<TextMeshProUGUI>();
+            SubtitleTextWarpPatch.Attach(layer, _preview);
+            layer.raycastTarget = false;
+            if (_warpLayers == null) _warpLayers = new List<KeyValuePair<int, TextMeshProUGUI>>();
+            _warpLayers.Add(new KeyValuePair<int, TextMeshProUGUI>(layer.GetInstanceID(), layer));
+            return layer;
+        }
+
+        private void SetLayer(ref TextMeshProUGUI layer, string text, bool active, float opacity, bool useFontMaterial = false)
+        {
+            if (!active)
+            {
+                if (layer) layer.gameObject.SetActive(false);
+                return;
+            }
+            if (!layer) layer = CreateTextLayer();
 
             layer.gameObject.SetActive(true);
             layer.font = _source.font;
@@ -337,7 +378,7 @@ namespace SubtitleSystem
             layer.text = text;
             SetOpacity(layer, opacity);
 
-            layer.fontSharedMaterial = opacity >= 1f ? _source.fontSharedMaterial : _source.font.material;
+            layer.fontSharedMaterial = !useFontMaterial && opacity >= 1f ? _source.fontSharedMaterial : _source.font.material;
         }
 
         private static void SetOpacity(TextMeshProUGUI text, float opacity)

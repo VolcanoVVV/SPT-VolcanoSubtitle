@@ -284,7 +284,8 @@ namespace Subtitle.SettingsUI
 
         private static void ApplyGroupGrayState(RectTransform rows, bool groupOn)
         {
-            var group = rows.GetComponent<CanvasGroup>() ?? rows.gameObject.AddComponent<CanvasGroup>();
+            var group = rows.GetComponent<CanvasGroup>();
+            if (group == null) group = rows.gameObject.AddComponent<CanvasGroup>();
             group.alpha = groupOn ? 1f : GroupDisabledAlpha;
             group.interactable = groupOn;
             group.blocksRaycasts = groupOn;

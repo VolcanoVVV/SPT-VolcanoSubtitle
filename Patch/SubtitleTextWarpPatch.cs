@@ -37,7 +37,17 @@ namespace Subtitle.Patch
             }
         }
 
-        private static readonly Dictionary<int, WarpFrame> Active = new Dictionary<int, WarpFrame>();
+        private static readonly Dictionary<int, WarpFrame> Active = new Dictionary<int, WarpFrame>(8);
+
+        // The first vertex animation otherwise pays for closed generic dictionary
+        // operations inside the playback callback. Zero is never a live instance.
+        internal static void PrepareRegistry()
+        {
+            if (Active.Count != 0) return;
+            Active[0] = default;
+            Active.Remove(0);
+            _ = Active.TryGetValue(0, out _);
+        }
 
         internal static void Attach(TextMeshProUGUI text, bool preview = false)
         {

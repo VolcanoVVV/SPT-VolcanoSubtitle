@@ -57,6 +57,7 @@ namespace Subtitle
             public SubtitleUpdateBehaviour(IntPtr pointer) : base(pointer) { }
 
             private void Update() => Instance?.Update();
+            private void OnDisable() => Subtitle.Utils.OverlaySafety.Recover("plugin disabled");
             private void LateUpdate()
             {
                 NativeNarration.Update();

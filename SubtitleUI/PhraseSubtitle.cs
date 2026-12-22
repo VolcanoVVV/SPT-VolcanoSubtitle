@@ -5,24 +5,46 @@ using System.Collections.Concurrent;
 using System.Threading.Tasks;
 using VoiceTable = System.Collections.Generic.Dictionary<string, System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>>>;
 using System.IO;
+using System.Linq;
 using UnityEngine;
 using Subtitle.Utils;
 
 namespace SubtitleSystem
 {
-    public static class PhraseSubtitle
+    public static partial class PhraseSubtitle
     {
         private const string DefaultVoice = "Default_Voice";
         private static readonly Dictionary<string, CustomDialogueStore> DialogueStores =
             new Dictionary<string, CustomDialogueStore>(StringComparer.OrdinalIgnoreCase);
 
-        // 缓存：voiceKey -> phrase(trigger) -> (netId | General) -> List<string>
-        private static volatile ConcurrentDictionary<string, VoiceTable> _cache =
-            new ConcurrentDictionary<string, VoiceTable>(StringComparer.OrdinalIgnoreCase);
-        // 缺失或损坏的声线也缓存，切换语言/手动重载时允许重新读取。
-        private static readonly HashSet<string> _failedLoads = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        private static volatile ConcurrentDictionary<string, VoiceTable> EditorTables =
-            new ConcurrentDictionary<string, VoiceTable>(StringComparer.OrdinalIgnoreCase);
+        // The main thread owns the language map, negative lookups and editor indexes.
+        // Only Tables is written by the worker. Published banks are never mutated.
+        private sealed class LanguageLibrary
+        {
+            internal readonly ConcurrentDictionary<string, VoiceTable> Tables =
+                new ConcurrentDictionary<string, VoiceTable>(StringComparer.OrdinalIgnoreCase);
+            internal readonly HashSet<string> EditorMissing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            internal readonly HashSet<string> Missing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            internal readonly Dictionary<string, KeyValuePair<string, string[]>[]> Sorted =
+                new Dictionary<string, KeyValuePair<string, string[]>[]>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        private static volatile Dictionary<string, LanguageLibrary> _libraries =
+            new Dictionary<string, LanguageLibrary>(StringComparer.OrdinalIgnoreCase);
+        private static readonly VoiceTable Empty = new VoiceTable(StringComparer.OrdinalIgnoreCase);
+
+        private static LanguageLibrary Library(string language)
+        {
+            if (!_libraries.TryGetValue(language, out var library))
+                _libraries.Add(language, library = new LanguageLibrary());
+            return library;
+        }
+
+        internal static void InvalidateEditorIndexes()
+        {
+            foreach (var library in _libraries.Values) library.Sorted.Clear();
+        }
+
         private static Task _warmup = Task.CompletedTask;
         private static Task<string> _glyphs;
         internal static string FrequentGlyphs
@@ -48,8 +70,10 @@ namespace SubtitleSystem
             var ru = Wanted("ru") ? GetEditorLocaleDirectory("ru") : null;
             if (directory == null && en == null && ru == null) return _warmup;
             var resolve = en != null || ru != null ? VoiceLanguages.CaptureResolver() : null;
-            var cache = _cache;
-            var originals = EditorTables;
+            var generation = _libraries;
+            var cache = Library(primary).Tables;
+            var english = en == null ? null : Library("en").Tables;
+            var russian = ru == null ? null : Library("ru").Tables;
             var previous = _warmup;
             var job = Task.Run(async () =>
             {
@@ -66,24 +90,24 @@ namespace SubtitleSystem
 
                 void WarmDirectory(string dir, string language)
                 {
-                    if (dir == null || !ReferenceEquals(cache, _cache)) return;
+                    if (dir == null || !ReferenceEquals(generation, _libraries)) return;
                     if (language == null) Warm(cache, DefaultVoice, Path.Combine(dir, DefaultVoice + ".jsonc"));
                     string[] paths;
                     try { paths = EnumerateEditorVoiceFiles(dir); }
                     catch (Exception) { return; }
                     foreach (var path in paths)
                     {
-                        if (!ReferenceEquals(cache, _cache)) return;
+                        if (!ReferenceEquals(generation, _libraries)) return;
                         string key = Path.GetFileNameWithoutExtension(path);
                         if (string.Equals(key, DefaultVoice, StringComparison.OrdinalIgnoreCase)) continue;
                         if (language == null) Warm(cache, key, path);
-                        else if (resolve(key) == language) Warm(originals, language + "|" + key, path);
+                        else if (resolve(key) == language) Warm(language == "en" ? english : russian, key, path);
                     }
                 }
                 WarmDirectory(directory, null);
                 WarmDirectory(en, "en");
                 WarmDirectory(ru, "ru");
-                if (directory == null || !ReferenceEquals(cache, _cache)) return null;
+                if (directory == null || !ReferenceEquals(generation, _libraries)) return null;
                 return RankGlyphs(cache.Values);
             });
             if (directory != null) _glyphs = job;
@@ -125,13 +149,14 @@ namespace SubtitleSystem
             return new string(chars.ToArray(), 0, Math.Min(320, chars.Count));
         }
 
+        internal static int Generation { get; private set; }
+
         public static void InvalidateCache()
         {
             // An in-flight parse from the previous language cannot publish into the new cache.
-            _cache = new ConcurrentDictionary<string, VoiceTable>(StringComparer.OrdinalIgnoreCase);
-            _failedLoads.Clear();
+            Generation++;
+            _libraries = new Dictionary<string, LanguageLibrary>(StringComparer.OrdinalIgnoreCase);
             foreach (var store in DialogueStores.Values) store.Invalidate();
-            EditorTables = new ConcurrentDictionary<string, VoiceTable>(StringComparer.OrdinalIgnoreCase);
             _warmup = Task.CompletedTask;
             _glyphs = null;
             CharacterDialogue.Invalidate();
@@ -143,7 +168,7 @@ namespace SubtitleSystem
         {
             if (string.IsNullOrWhiteSpace(phrase)) return I18n.Text("Phrase.UnknownVoice", "(未知语音)");
             var voice = NormalizeVoice(voiceKey);
-            var source = Resolve(channel, voice, phrase.Trim(), netId?.Trim(), out var lines);
+            var source = new EventLookup().Resolve(channel, voice, phrase.Trim(), netId?.Trim(), out var lines);
             return RenderLine(source, lines, voice, phrase, netId);
         }
 
@@ -204,10 +229,13 @@ namespace SubtitleSystem
             string voice = NormalizeVoice(voiceKey);
             phrase = phrase.Trim();
             netId = netId?.Trim();
+            // The three filters stay independent. A line and its user overrides
+            // are looked up at most once during this event, even on a miss.
+            var lookup = new EventLookup();
             List<string> subLines = null, dmLines = null, bubbleLines = null;
-            var sub = subtitleEnabled ? Resolve("Subtitle", voice, phrase, netId, out subLines, character) : LineSource.Filtered;
-            var dm = danmakuEnabled ? Resolve("Danmaku", voice, phrase, netId, out dmLines, character) : LineSource.Filtered;
-            var bubble = bubbleEnabled ? Resolve("World3D", voice, phrase, netId, out bubbleLines, character) : LineSource.Filtered;
+            var sub = subtitleEnabled ? lookup.Resolve("Subtitle", voice, phrase, netId, out subLines, character) : LineSource.Filtered;
+            var dm = danmakuEnabled ? lookup.Resolve("Danmaku", voice, phrase, netId, out dmLines, character) : LineSource.Filtered;
+            var bubble = bubbleEnabled ? lookup.Resolve("World3D", voice, phrase, netId, out bubbleLines, character) : LineSource.Filtered;
 
             // Use the most specific source allowed by an enabled channel. A channel which
             // rejected that source cannot substitute a different caption for the same clip.
@@ -229,42 +257,64 @@ namespace SubtitleSystem
         private static string NormalizeVoice(string key) =>
             string.IsNullOrWhiteSpace(key) ? DefaultVoice : key.Trim().ToLowerInvariant();
 
-        private static LineSource Resolve(string channel, string voice, string trigger, string netId, out List<string> lines,
-            CharacterDialogue character = null)
+        private struct EventLookup
         {
-            lines = null;
-            Subtitle.Config.PhraseFilterManager.GetAllowFlags(channel, voice, trigger, netId, out bool exact, out bool general);
-            if (!exact && !general) return LineSource.Filtered;
-            if (character != null)
+            private Bank _voice, _fallback;
+
+            internal LineSource Resolve(string channel, string voice, string trigger, string netId,
+                out List<string> lines, CharacterDialogue character = null)
             {
-                if (exact && character.TryGetLines(voice, trigger, netId, out lines)) return LineSource.CharacterExact;
-                if (general && character.TryGetLines(voice, trigger, "General", out lines)) return LineSource.CharacterGeneral;
+                lines = null;
+                Subtitle.Config.PhraseFilterManager.GetAllowFlags(channel, voice, trigger, netId, out bool exact, out bool general);
+                if (!exact && !general) return LineSource.Filtered;
+                if (character != null)
+                {
+                    if (exact && character.TryGetLines(voice, trigger, netId, out lines)) return LineSource.CharacterExact;
+                    if (general && character.TryGetLines(voice, trigger, "General", out lines)) return LineSource.CharacterGeneral;
+                }
+                if (exact && _voice.Read(voice, trigger, netId, false, out lines)) return LineSource.VoiceExact;
+                if (general && _voice.Read(voice, trigger, "General", true, out lines)) return LineSource.VoiceGeneral;
+
+                Subtitle.Config.PhraseFilterManager.GetAllowFlags(channel, DefaultVoice, trigger, netId, out exact, out general);
+                if (!exact && !general) return LineSource.DefaultFiltered;
+                if (exact && _fallback.Read(DefaultVoice, trigger, netId, false, out lines)) return LineSource.DefaultExact;
+                if (general && _fallback.Read(DefaultVoice, trigger, "General", true, out lines)) return LineSource.DefaultGeneral;
+                return LineSource.Missing;
             }
-            EnsureLoaded(voice);
-            if (exact && TryGetLines(voice, trigger, netId, out lines)) return LineSource.VoiceExact;
-            if (general && TryGetLines(voice, trigger, "General", out lines)) return LineSource.VoiceGeneral;
 
-            Subtitle.Config.PhraseFilterManager.GetAllowFlags(channel, DefaultVoice, trigger, netId, out exact, out general);
-            if (!exact && !general) return LineSource.DefaultFiltered;
-            EnsureLoaded(DefaultVoice);
-            if (exact && TryGetLines(DefaultVoice, trigger, netId, out lines)) return LineSource.DefaultExact;
-            if (general && TryGetLines(DefaultVoice, trigger, "General", out lines)) return LineSource.DefaultGeneral;
+            private struct Bank
+            {
+                private bool _readExact, _readGeneral;
+                private List<string> _exact, _general;
 
-            return LineSource.Missing;
+                internal bool Read(string voice, string trigger, string key, bool general, out List<string> lines)
+                {
+                    if (!_readExact && !_readGeneral) EnsureLoaded(voice);
+                    if (general)
+                    {
+                        if (!_readGeneral) _general = FindLines(voice, trigger, key);
+                        _readGeneral = true;
+                        lines = _general;
+                    }
+                    else
+                    {
+                        if (!_readExact) _exact = FindLines(voice, trigger, key);
+                        _readExact = true;
+                        lines = _exact;
+                    }
+                    return lines != null && lines.Count != 0;
+                }
+            }
         }
 
-        private static bool TryGetLines(string voice, string trigger, string key, out List<string> lines)
+        private static List<string> FindLines(string voice, string trigger, string key)
         {
-            lines = null;
-            if (string.IsNullOrEmpty(key)) return false;
-            string edited = EditedText(I18n.CurrentLanguage ?? I18n.DefaultLanguage, voice, trigger, key);
-            if (edited != null)
-            {
-                lines = new List<string> { SafeCustomDialogue(edited) };
-                return true;
-            }
-            return _cache.TryGetValue(voice, out var table) && table.TryGetValue(trigger, out var ids) &&
-                ids.TryGetValue(key, out lines) && lines.Count > 0;
+            if (string.IsNullOrEmpty(key)) return null;
+            string language = BilingualSubtitles.PrimaryLanguage;
+            string edited = EditedText(language, voice, trigger, key);
+            if (edited != null) return new List<string> { SafeCustomDialogue(edited) };
+            return Library(language).Tables.TryGetValue(voice, out var table) && table.TryGetValue(trigger, out var ids) &&
+                ids.TryGetValue(key, out var lines) ? lines : null;
         }
 
         internal static string SafeCustomDialogue(string text) => text.Replace('<', '＜').Replace('>', '＞');
@@ -290,7 +340,7 @@ namespace SubtitleSystem
             string voice = NormalizeVoice(voiceKey);
             string p = phrase?.Trim() ?? "";
             string n = netId?.Trim();
-            var source = Resolve(channel, voice, p, n, out _, character);
+            var source = new EventLookup().Resolve(channel, voice, p, n, out _, character);
             return DescribeSource(source, voiceKey, p, n, character);
         }
 
@@ -332,31 +382,31 @@ namespace SubtitleSystem
         // ================= 内部实现 =================
 
         // 确保某个 voiceKey 的文件已加载到缓存
-        private static bool EnsureLoaded(string voiceKey)
+        private static void EnsureLoaded(string voiceKey)
         {
-            bool hit = _cache.ContainsKey(voiceKey);
+            var library = Library(BilingualSubtitles.PrimaryLanguage);
+            bool hit = library.Tables.ContainsKey(voiceKey);
             if (SubtitlePerformance.Enabled) SubtitlePerformance.Cache(hit);
-            if (hit) return true;
-            if (_failedLoads.Contains(voiceKey)) return false;
+            if (hit || library.Missing.Contains(voiceKey)) return;
+
             using (SubtitlePerformance.Measure(PerfPart.ReadTable))
-                return LoadMissingVoice(voiceKey);
-        }
-
-        private static bool LoadMissingVoice(string voiceKey)
-        {
-
-            try
             {
-                var path = string.Equals(voiceKey, DefaultVoice, StringComparison.OrdinalIgnoreCase)
-                    ? Subtitle.Config.PhraseFilterManager.ResolveCurrentLocaleFile(DefaultVoice + ".jsonc")
-                    : Subtitle.Config.PhraseFilterManager.ResolveCurrentLocaleVoiceFile(voiceKey);
-                return LoadIntoCache(voiceKey, path);
-            }
-            catch (Exception ex)
-            {
-                _failedLoads.Add(voiceKey);
-                Debug.LogError("[SubtitleSystem] Load voice '" + voiceKey + "' failed: " + ex);
-                return false;
+                try
+                {
+                    string path = string.Equals(voiceKey, DefaultVoice, StringComparison.OrdinalIgnoreCase)
+                        ? Subtitle.Config.PhraseFilterManager.ResolveCurrentLocaleFile(DefaultVoice + ".jsonc")
+                        : Subtitle.Config.PhraseFilterManager.ResolveCurrentLocaleVoiceFile(voiceKey);
+                    if (File.Exists(path))
+                    {
+                        library.Tables.TryAdd(voiceKey, ReadVoiceTable(path));
+                        return;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogError("[SubtitleSystem] Load voice '" + voiceKey + "' failed: " + ex);
+                }
+                library.Missing.Add(voiceKey);
             }
         }
 
@@ -377,6 +427,7 @@ namespace SubtitleSystem
 
         private static CustomDialogueStore GetDialogueStore(string language)
         {
+            if (language != null && DialogueStores.TryGetValue(language, out var existing)) return existing;
             string code = NormalizeEditorLanguage(language);
             if (code == null) return null;
             if (!DialogueStores.TryGetValue(code, out var store))
@@ -444,6 +495,56 @@ namespace SubtitleSystem
             return index;
         }
 
+        internal static void SortNetIdList(List<string> ids)
+        {
+            if (ids == null || ids.Count <= 1) return;
+            bool hasGeneral = ids.Any(s => string.Equals(s, "General", StringComparison.OrdinalIgnoreCase));
+            var rest = new List<string>();
+            for (int i = 0; i < ids.Count; i++)
+            {
+                string id = ids[i];
+                if (string.Equals(id, "General", StringComparison.OrdinalIgnoreCase)) continue;
+                rest.Add(id);
+            }
+            rest.Sort(CompareNetId);
+
+            ids.Clear();
+            if (hasGeneral) ids.Add("General");
+            ids.AddRange(rest);
+        }
+
+        private static int CompareNetId(string a, string b)
+        {
+            if (string.Equals(a, b, StringComparison.OrdinalIgnoreCase)) return 0;
+            int ai, bi;
+            bool aNum = int.TryParse(a, out ai);
+            bool bNum = int.TryParse(b, out bi);
+            if (aNum && bNum) return ai.CompareTo(bi);
+            if (aNum != bNum) return aNum ? -1 : 1;
+            return string.Compare(a, b, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // F9 can rerun a query for every edit. Build the display order once,
+        // independently from the writable per-user text and per-channel filter state.
+        internal static KeyValuePair<string, string[]>[] SortedEditorIndex(string language, string voice)
+        {
+            var library = Library(language);
+            if (library.Sorted.TryGetValue(voice, out var sorted)) return sorted;
+            if (library.EditorMissing.Contains(voice) && library.Tables.ContainsKey(voice))
+                library.EditorMissing.Remove(voice);
+            var index = GetEditorIndex(language, voice);
+            sorted = new KeyValuePair<string, string[]>[index.Count];
+            int position = 0;
+            foreach (var group in index.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
+            {
+                SortNetIdList(group.Value);
+                sorted[position++] = new KeyValuePair<string, string[]>(group.Key, group.Value.ToArray());
+            }
+            // A background load may have filled a bank that the editor missed.
+            if (library.EditorMissing.Contains(voice)) return sorted;
+            return library.Sorted[voice] = sorted;
+        }
+
         internal static (List<string> Original, string Edited) GetEditorText(string language, string voice, string trigger, string netId, bool playback = false)
         {
             List<string> lines = null;
@@ -471,6 +572,7 @@ namespace SubtitleSystem
             try
             {
                 if (GetDialogueStore(language)?.TrySave(voice, trigger, netId, text) != true) return false;
+                Library(language).Sorted.Remove(voice);
                 if (text == null) SubtitleEffectRules.RemoveSharedText(language, voice, trigger, netId);
                 return true;
             }
@@ -497,64 +599,73 @@ namespace SubtitleSystem
                 string.Equals(Path.GetExtension(path), ".json", StringComparison.OrdinalIgnoreCase));
         }
 
-        private static Dictionary<string, Dictionary<string, List<string>>> GetEditorTable(string language, string voice, bool playback = false)
+        private static VoiceTable GetEditorTable(string language, string voice, bool playback = false)
         {
-            string cacheKey = language + "|" + voice;
-            bool hit = EditorTables.TryGetValue(cacheKey, out var cached);
+            if (string.IsNullOrEmpty(language) || string.IsNullOrEmpty(voice)) return Empty;
+            var library = Library(language);
+            bool hit = library.Tables.TryGetValue(voice, out var cached);
             if (playback && SubtitlePerformance.Enabled) SubtitlePerformance.Cache(hit);
             if (hit) return cached;
+            if (library.EditorMissing.Contains(voice)) return Empty;
             using (playback ? SubtitlePerformance.Measure(PerfPart.ReadTable) : default)
-                return ReadEditorTable(language, voice, cacheKey);
-        }
-
-        private static VoiceTable ReadEditorTable(string language, string voice, string cacheKey)
-        {
-            var table = new Dictionary<string, Dictionary<string, List<string>>>(StringComparer.OrdinalIgnoreCase);
-            try
             {
-                string dir = GetEditorLocaleDirectory(language);
-                if (dir == null) return table;
-                string path = null;
-                if (string.Equals(voice, DefaultVoice, StringComparison.OrdinalIgnoreCase))
-                    path = Path.Combine(dir, DefaultVoice + ".jsonc");
-                else
-                    foreach (var file in EnumerateEditorVoiceFiles(dir))
-                        if (string.Equals(Path.GetFileNameWithoutExtension(file), voice, StringComparison.OrdinalIgnoreCase))
-                        {
-                            path = file;
-                            break;
-                        }
-                if (File.Exists(path)) table = ReadVoiceTable(path);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogWarning("[SubtitleSystem] Cannot read subtitle editor source '" + language + "/" + voice + "': " + ex.Message);
-            }
-            return EditorTables[cacheKey] = table;
-        }
-
-        // 读路径→解析→填缓存，任何失败静默返回 false
-        private static bool LoadIntoCache(string cacheKey, string path)
-        {
-            try
-            {
-                if (string.IsNullOrEmpty(path) || !File.Exists(path))
+                try
                 {
-                    _failedLoads.Add(cacheKey);
-                    return false;
+                    string dir = GetEditorLocaleDirectory(language);
+                    if (dir == null) return Empty;
+                    string path = null;
+                    if (string.Equals(voice, DefaultVoice, StringComparison.OrdinalIgnoreCase))
+                        path = Path.Combine(dir, DefaultVoice + ".jsonc");
+                    else
+                        foreach (var file in EnumerateEditorVoiceFiles(dir))
+                            if (string.Equals(Path.GetFileNameWithoutExtension(file), voice, StringComparison.OrdinalIgnoreCase))
+                            {
+                                path = file;
+                                break;
+                            }
+                    if (File.Exists(path))
+                        return library.Tables.GetOrAdd(voice, ReadVoiceTable(path));
                 }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning("[SubtitleSystem] Cannot read subtitle editor source '" + language + "/" + voice + "': " + ex.Message);
+                }
+                library.EditorMissing.Add(voice);
+                return Empty;
+            }
+        }
 
-                var table = ReadVoiceTable(path);
-                _cache[cacheKey] = table;
-                Debug.Log("[SubtitleSystem] Loaded: " + cacheKey + "  from " + path);
-                return true;
-            }
-            catch (Exception ex)
+        // Filter previews may explicitly request an English fallback or a legacy
+        // array-based file. Never publish those under the current playback language.
+        internal static VoiceTable TableForFile(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return null;
+            var folder = Path.GetDirectoryName(path);
+            var voice = Path.GetFileNameWithoutExtension(path);
+            string ext = Path.GetExtension(path);
+            bool jsonc = string.Equals(ext, ".jsonc", StringComparison.OrdinalIgnoreCase);
+            if (!jsonc && !string.Equals(ext, ".json", StringComparison.OrdinalIgnoreCase)) return null;
+            bool isDefault = string.Equals(voice, DefaultVoice, StringComparison.OrdinalIgnoreCase);
+            bool inVoices = string.Equals(Path.GetFileName(folder), "voices", StringComparison.OrdinalIgnoreCase);
+            if (isDefault == inVoices || (isDefault && !jsonc)) return null;
+            if (inVoices) folder = Path.GetDirectoryName(folder);
+            var language = Path.GetFileName(folder);
+            var expected = GetEditorLocaleDirectory(language);
+            if (expected == null || !string.Equals(Path.GetFullPath(folder), Path.GetFullPath(expected),
+                StringComparison.OrdinalIgnoreCase)) return null;
+            var tables = Library(language).Tables;
+            if (!tables.TryGetValue(voice, out var table))
             {
-                _failedLoads.Add(cacheKey);
-                Debug.LogError("[SubtitleSystem] Load voice '" + cacheKey + "' failed: " + ex);
-                return false;
+                try { table = tables.GetOrAdd(voice, ReadVoiceTable(path)); }
+                catch (Exception) { return null; } // Filter has a legacy encoding fallback.
             }
+            return table is LegacyVoiceTable ? null : table;
+        }
+
+        // Legacy triggers and empty recordings need the filter reader to retain all IDs.
+        private sealed class LegacyVoiceTable : VoiceTable
+        {
+            internal LegacyVoiceTable() : base(StringComparer.OrdinalIgnoreCase) { }
         }
 
         private static Dictionary<string, Dictionary<string, List<string>>> ReadVoiceTable(string path)
@@ -569,7 +680,9 @@ namespace SubtitleSystem
         internal static Dictionary<string, Dictionary<string, List<string>>> ParseVoiceTable(JObject root, bool strictText = false)
         {
             // phrase -> (id | "General") -> List<string>
-            var table = new Dictionary<string, Dictionary<string, List<string>>>(StringComparer.OrdinalIgnoreCase);
+            VoiceTable table = new VoiceTable(StringComparer.OrdinalIgnoreCase);
+            foreach (var property in root.Properties())
+                if (!(property.Value is JObject)) { table = new LegacyVoiceTable(); break; }
 
             foreach (var phProp in root.Properties())
             {
@@ -607,6 +720,12 @@ namespace SubtitleSystem
                     }
                 }
 
+                if (idsObj != null && idMap.Count != idsObj.Count && !(table is LegacyVoiceTable))
+                {
+                    var legacy = new LegacyVoiceTable();
+                    foreach (var pair in table) legacy.Add(pair.Key, pair.Value);
+                    table = legacy;
+                }
                 table[phKey] = idMap;
             }
 

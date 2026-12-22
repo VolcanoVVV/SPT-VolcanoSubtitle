@@ -12,13 +12,18 @@ namespace Subtitle.DebugTools
 {
     internal sealed class DebugVoiceEvent
     {
-        public string Time;
+        // Keep the event time, but defer local timezone lookup and formatting
+        // until the history is actually displayed or exported.
+        private readonly DateTime _utc = DateTime.UtcNow;
+        private string _time, _distance;
+        internal float? Meters;
+        public string Time => _time ?? (_time = _utc.ToLocalTime().ToString("HH:mm:ss.fff"));
         public string VoiceKey;
         public string Trigger;
         public string NetId;
         public string Speaker;
         public string AiType;
-        public string Distance;
+        public string Distance => _distance ?? (_distance = Meters.HasValue ? Meters.Value.ToString("0.0") + "m" : "-");
         public string Subtitle;
         public string Danmaku;
         public string World3D;
@@ -36,13 +41,12 @@ namespace Subtitle.DebugTools
         {
             var item = new DebugVoiceEvent
             {
-                Time = DateTime.Now.ToString("HH:mm:ss.fff"),
                 VoiceKey = voiceKey ?? "?",
                 Trigger = trigger ?? "?",
                 NetId = netId ?? "?",
                 Speaker = speaker ?? "?",
                 AiType = aiType ?? "?",
-                Distance = distance.HasValue ? distance.Value.ToString("0.0") + "m" : "-",
+                Meters = distance,
                 Subtitle = subtitle ?? "-",
                 Danmaku = danmaku ?? "-",
                 World3D = world3D ?? "-"
@@ -195,10 +199,19 @@ namespace Subtitle.DebugTools
                 DontDestroyOnLoad(go);
                 s_Instance = go.AddComponent<DebugDiagnosticsPanel>();
             }
-            if (s_Instance._panel == null) s_Instance.BuildUI();
-            bool show = !s_Instance._panel.activeSelf;
-            s_Instance._panel.SetActive(show);
-            if (show) { s_Instance._dirty = true; s_Instance.RefreshBody(); }
+            if (IsOpen) { OverlaySafety.Diagnostics.Hide(); return; }
+            try
+            {
+                if (s_Instance._panel == null) s_Instance.BuildUI();
+                OverlaySafety.Diagnostics.Show();
+                s_Instance._dirty = true;
+                s_Instance.RefreshBody();
+            }
+            catch (Exception error)
+            {
+                CloseAndDestroy();
+                OverlaySafety.Failure("diagnostics open", error);
+            }
         }
 
         internal static void NotifyChanged()
@@ -215,18 +228,27 @@ namespace Subtitle.DebugTools
             canvas.SetActive(false);
             Destroy(canvas);
             s_Instance._panel = null;
-            s_Instance.BuildUI();
-            s_Instance._panel.SetActive(visible);
-            s_Instance._dirty = true;
+            OverlaySafety.Diagnostics.Detach(s_Instance._canvas);
+            if (visible) ToggleVisible();
         }
 
         internal static void CloseAndDestroy()
         {
-            if (s_Instance != null) Destroy(s_Instance.gameObject);
+            if (s_Instance != null)
+            {
+                OverlaySafety.Diagnostics.Detach(s_Instance._canvas);
+                s_Instance.gameObject.SetActive(false);
+                Destroy(s_Instance.gameObject);
+            }
             s_Instance = null;
         }
 
-        private void OnDestroy() { if (s_Instance == this) s_Instance = null; }
+        private Canvas _canvas;
+        private void OnDestroy()
+        {
+            OverlaySafety.Diagnostics.Detach(_canvas);
+            if (s_Instance == this) s_Instance = null;
+        }
         private void Update()
         {
             if (_dirty && _panel != null && _panel.activeSelf && Time.unscaledTime >= _nextRefresh)
@@ -237,7 +259,8 @@ namespace Subtitle.DebugTools
         {
             var canvasGo = new GameObject("Canvas");
             canvasGo.transform.SetParent(transform, false);
-            var canvas = canvasGo.AddComponent<Canvas>();
+            canvasGo.SetActive(false);
+            var canvas = _canvas = canvasGo.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 5100;
             canvasGo.AddComponent<CanvasScaler>();
@@ -263,7 +286,7 @@ namespace Subtitle.DebugTools
             _resources.onClick.AddManagedListener(delegate { _showResources = true; _dirty = true; });
             clear.onClick.AddManagedListener(delegate { if (!_showResources) DebugDiagnostics.Clear(); });
             copy.onClick.AddManagedListener(delegate { GUIUtility.systemCopyBuffer = _showResources ? DebugDiagnostics.ScanCurrentLocale() : DebugDiagnostics.BuildEventReport(); });
-            close.onClick.AddManagedListener(delegate { _panel.SetActive(false); });
+            close.onClick.AddManagedListener(delegate { OverlaySafety.Diagnostics.Hide(); });
 
             var bodyArea = UiWidgets.CreateRect(root, "Body", Vector2.zero, new Vector2(1f, 0.91f), new Vector2(8f, 8f), new Vector2(-8f, -4f));
             ScrollRect scroll;
@@ -282,7 +305,7 @@ namespace Subtitle.DebugTools
             var le = bodyGo.AddComponent<LayoutElement>();
             le.minHeight = 600f;
             le.preferredHeight = 2000f;
-            _panel.SetActive(false);
+            OverlaySafety.Diagnostics.Bind(canvas, _panel);
         }
 
         private void RefreshBody()

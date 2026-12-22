@@ -16,6 +16,7 @@ namespace Subtitle.Utils
             internal string Role, Voice, Trigger, NetId, Language, ModId, LineId;
             internal DialogueEffect Effect;
             internal bool UseSource, Editor;
+            internal int Order;
 
             internal bool Matches(string role, string voice, string trigger, string netId, string modId, string lineId, string language)
             {
@@ -30,8 +31,88 @@ namespace Subtitle.Utils
             }
         }
 
-        private static List<Rule> s_Rules;
-        private static Dictionary<string, JObject> s_SharedLines;
+        // Keep wildcard and exact rules in file order without copying wildcard
+        // lists into every trigger bucket. A cursor is local to one playback.
+        private sealed class RuleIndex
+        {
+            private readonly Dictionary<string, List<Rule>> _byTrigger =
+                new Dictionary<string, List<Rule>>(StringComparer.OrdinalIgnoreCase);
+            private readonly List<Rule> _all = new List<Rule>();
+            private int _order;
+
+            internal void Add(Rule rule)
+            {
+                rule.Order = _order++;
+                if (string.IsNullOrEmpty(rule.Trigger)) { _all.Add(rule); return; }
+                if (!_byTrigger.TryGetValue(rule.Trigger, out var bucket))
+                    _byTrigger.Add(rule.Trigger, bucket = new List<Rule>());
+                bucket.Add(rule);
+            }
+
+            internal Cursor Candidates(string trigger)
+            {
+                _byTrigger.TryGetValue(trigger ?? string.Empty, out var exact);
+                return new Cursor(_all, exact);
+            }
+        }
+
+        private struct Cursor
+        {
+            private readonly List<Rule> _all, _exact;
+            private int _a, _e;
+
+            internal Cursor(List<Rule> all, List<Rule> exact)
+            {
+                _all = all;
+                _exact = exact;
+                _a = _e = 0;
+            }
+
+            internal Rule Next()
+            {
+                bool exact = _exact != null && _e < _exact.Count;
+                if (_a < _all.Count && (!exact || _all[_a].Order < _exact[_e].Order)) return _all[_a++];
+                return exact ? _exact[_e++] : null;
+            }
+        }
+
+        private static RuleIndex s_Rules;
+        private static JObject s_PlaybackDocument;
+        private static JObject PlaybackDocument => s_PlaybackDocument ?? (s_PlaybackDocument = ReadEditor());
+        private static Dictionary<SharedLineKey, JObject> s_SharedLines;
+
+        // Playback probes the same selectors for each eligible channel. Keep the four
+        // strings separate so a lookup needs neither a params array nor a joined key.
+        private readonly struct SharedLineKey : IEquatable<SharedLineKey>
+        {
+            private static readonly StringComparer Comparer = StringComparer.OrdinalIgnoreCase;
+            private readonly string _language, _voice, _trigger, _id;
+
+            internal SharedLineKey(string language, string voice, string trigger, string id)
+            {
+                _language = language;
+                _voice = voice;
+                _trigger = trigger;
+                _id = id;
+            }
+
+            public bool Equals(SharedLineKey other) =>
+                Comparer.Equals(_language, other._language) && Comparer.Equals(_voice, other._voice) &&
+                Comparer.Equals(_trigger, other._trigger) && Comparer.Equals(_id, other._id);
+
+            public override bool Equals(object obj) => obj is SharedLineKey other && Equals(other);
+
+            public override int GetHashCode()
+            {
+                unchecked
+                {
+                    int hash = Comparer.GetHashCode(_language ?? string.Empty);
+                    hash = hash * 31 + Comparer.GetHashCode(_voice ?? string.Empty);
+                    hash = hash * 31 + Comparer.GetHashCode(_trigger ?? string.Empty);
+                    return hash * 31 + Comparer.GetHashCode(_id ?? string.Empty);
+                }
+            }
+        }
 
         private static JObject ReadEditor()
         {
@@ -98,16 +179,24 @@ namespace Subtitle.Utils
         }
 
         internal static void WarmSharedLines() => SharedLines();
+        internal static void WarmRules()
+        {
+            if (Config.Settings.SubtitleEffectsEnabled?.Value == true && s_Rules == null) s_Rules = Load();
+        }
 
         private static IEnumerable<JObject> SharedLines()
         {
             if (s_SharedLines == null)
             {
-                var lines = new Dictionary<string, JObject>(StringComparer.OrdinalIgnoreCase);
+                var lines = new Dictionary<SharedLineKey, JObject>();
                 try
                 {
-                    foreach (var item in ((JArray)ReadEditor()["lines"]).OfType<JObject>())
-                        lines[Key(item)] = item;
+                    foreach (var item in ((JArray)PlaybackDocument["lines"]).OfType<JObject>())
+                    {
+                        var key = new SharedLineKey((string)item["language"], (string)item["voiceKey"],
+                            (string)item["trigger"], (string)item["netId"]);
+                        lines[key] = item;
+                    }
                 }
                 catch (Exception error) { Plugin.Log?.LogWarning("[Subtitle] Could not load shared dialogue: " + error.Message); }
                 s_SharedLines = lines;
@@ -118,7 +207,10 @@ namespace Subtitle.Utils
         internal static string SharedText(string language, string voice, string trigger, string id)
         {
             if (s_SharedLines == null) SharedLines();
-            return s_SharedLines.TryGetValue(Key(language, voice, trigger, id), out var line) ? (string)line["text"] : null;
+            var lines = s_SharedLines;
+            if (lines.Count == 0) return null;
+            var key = new SharedLineKey(language, voice, trigger, id);
+            return lines.TryGetValue(key, out var line) ? (string)line["text"] : null;
         }
 
         internal static IEnumerable<JObject> SharedLines(string language) =>
@@ -184,7 +276,6 @@ namespace Subtitle.Utils
             {
                 PresetFiles.Write(EditorPath, current);
                 Invalidate();
-                PhraseSubtitle.InvalidateCache();
             }
             return (added, skipped);
         }
@@ -289,7 +380,9 @@ namespace Subtitle.Utils
         internal static void Invalidate()
         {
             s_Rules = null;
+            s_PlaybackDocument = null;
             s_SharedLines = null;
+            PhraseSubtitle.InvalidateEditorIndexes();
         }
 
         internal static SubtitleEffectPlan Build(string prefix, string body, string role = null, string voice = null,
@@ -304,14 +397,29 @@ namespace Subtitle.Utils
                          string.Equals(role, "bossTagillaAgro", StringComparison.OrdinalIgnoreCase) ||
                          role?.StartsWith("infected", StringComparison.OrdinalIgnoreCase) == true;
             bool garble = cultist && EffectRandom.NextDouble() < 0.18f;
-            if (!shake && !garble && s_Rules.Count == 0 && (explicitEffects == null || explicitEffects.Length == 0))
+            var cursor = s_Rules.Candidates(trigger);
+            Rule NextMatch()
+            {
+                Rule candidate;
+                while ((candidate = cursor.Next()) != null)
+                {
+                    if (candidate.Matches(role, candidate.UseSource ? sourceVoice : voice, trigger,
+                        candidate.UseSource ? sourceId : netId, modId, lineId, language)) return candidate;
+                }
                 return null;
+            }
 
-            string plain = SubtitleEffectText.VisibleText(body);
-            var starts = SubtitleEffectText.VisibleGlyphs(plain);
-            if (starts.Count == 0) return null;
-            var glyphs = new DialogueEffectKind[starts.Count];
-            int prefixLength = SubtitleEffectText.VisibleGlyphs(SubtitleEffectText.VisibleText(prefix)).Count;
+            var firstRule = NextMatch();
+            bool targeted = firstRule != null || explicitEffects?.Length > 0;
+            if (!targeted && !shake && !garble) return null;
+
+            // Whole-line role effects need a count, never a list of glyph offsets.
+            string plain = targeted ? SubtitleEffectText.VisibleText(body) : null;
+            var starts = targeted ? SubtitleEffectText.VisibleGlyphs(plain) : null;
+            int count = starts?.Count ?? SubtitleEffectText.VisibleGlyphCount(body);
+            if (count == 0) return null;
+            var glyphs = new DialogueEffectKind[count];
+            int prefixLength = SubtitleEffectText.VisibleGlyphCount(prefix);
             var plan = new SubtitleEffectPlan(prefixLength, glyphs);
             bool painted = false;
             if (shake)
@@ -321,22 +429,17 @@ namespace Subtitle.Utils
             }
             if (garble)
             {
-                int length = starts.Count <= 4 ? starts.Count : EffectRandom.Next(1, 4);
-                int first = EffectRandom.Next(0, starts.Count - length + 1);
+                int length = count <= 4 ? count : EffectRandom.Next(1, 4);
+                int first = EffectRandom.Next(0, count - length + 1);
                 for (int i = first; i < first + length; i++) glyphs[i] = DialogueEffectKind.Garble;
                 painted = true;
             }
 
             // Shared editor rules follow the resolved text, never every recording of the event.
             // Keep manual rules and existing recording-specific overrides keyed by the actual clip.
-            foreach (var rule in s_Rules)
-            {
-                string key = rule.UseSource ? sourceVoice : voice;
-                string id = rule.UseSource ? sourceId : netId;
-                if (rule.Matches(role, key, trigger, id, modId, lineId, language))
-                    painted |= rule.Editor || rule.Effect.IsCustom || rule.Effect.Kind >= DialogueEffectKind.Style ? plan.Add(plain, starts, rule.Effect)
-                        : SubtitleEffectText.Apply(glyphs, plain, starts, rule.Effect);
-            }
+            for (var rule = firstRule; rule != null; rule = NextMatch())
+                painted |= rule.Editor || rule.Effect.IsCustom || rule.Effect.Kind >= DialogueEffectKind.Style
+                    ? plan.Add(plain, starts, rule.Effect) : SubtitleEffectText.Apply(glyphs, plain, starts, rule.Effect);
             if (explicitEffects != null)
                 foreach (var effect in explicitEffects)
                     painted |= effect != null && (effect.IsCustom || effect.Kind >= DialogueEffectKind.Style)
@@ -345,9 +448,9 @@ namespace Subtitle.Utils
             return painted ? plan : null;
         }
 
-        private static List<Rule> Load()
+        private static RuleIndex Load()
         {
-            var result = new List<Rule>();
+            var result = new RuleIndex();
             ReadRules(Path.Combine(SubtitleUserFiles.EffectsDirectory, SubtitleUserFiles.EffectsName), result);
             ReadRules(EditorPath, result, editor: true);
             return result;
@@ -360,11 +463,11 @@ namespace Subtitle.Utils
                 : new JArray();
         }
 
-        private static void ReadRules(string path, List<Rule> result, bool editor = false)
+        private static void ReadRules(string path, RuleIndex result, bool editor = false)
         {
             try
             {
-                var entries = editor ? (JArray)ReadEditor()["effects"] : ReadFile(path);
+                var entries = editor ? (JArray)PlaybackDocument["effects"] : ReadFile(path);
                 foreach (var node in entries)
                 {
                     var rule = ParseRule(node as JObject);

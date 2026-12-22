@@ -85,8 +85,7 @@ namespace Subtitle.Utils
         // Finished plans share the same body masks across channels. Only the speaker label differs.
         internal SubtitleEffectPlan WithPrefix(string prefix)
         {
-            int length = string.IsNullOrEmpty(prefix) ? 0 :
-                SubtitleEffectText.VisibleGlyphs(SubtitleEffectText.VisibleText(prefix)).Count;
+            int length = SubtitleEffectText.VisibleGlyphCount(prefix);
             if (PrefixLength == length) return this;
             var copy = (SubtitleEffectPlan)MemberwiseClone();
             copy.PrefixLength = length;
@@ -104,6 +103,36 @@ namespace Subtitle.Utils
             var effect = new DialogueEffect(kind) { Continuous = true };
             if (kind == DialogueEffectKind.Style) { effect.Bold = true; effect.Tint = 1; }
             return plan.Add(plain, starts, effect) ? plan.WithPrefix(prefix) : null;
+        }
+
+        internal DialogueEffectKind TestKind { get; private set; }
+        private SubtitleEffectPlan _extraMotion;
+
+        internal static SubtitleEffectPlan TestLayer(SubtitleEffectPlan source, int length, int prefix, DialogueEffectKind kind)
+        {
+            var glyphs = source == null ? new DialogueEffectKind[length] : (DialogueEffectKind[])source.Glyphs.Clone();
+            var plan = new SubtitleEffectPlan(prefix, glyphs) { TestKind = kind };
+            if (source != null)
+            {
+                Array.Copy(source.Layers, plan.Layers, source.Layers.Length);
+                Array.Copy(source._masks, plan._masks, source._masks.Length);
+                plan._custom = source._custom;
+                plan.PlainText = source.PlainText;
+                plan.Overlap = source.Overlap;
+                if (source.Layers[(int)kind] != null)
+                {
+                    // Keep the original target mask and parameters, even for the same kind.
+                    plan.HasVertexEffects = true;
+                    plan._extraMotion = TestLayer(null, length, 0, kind);
+                    return plan;
+                }
+            }
+            var mask = source == null ? glyphs : new DialogueEffectKind[length];
+            for (int i = 0; i < mask.Length; i++) mask[i] = kind;
+            plan.Layers[(int)kind] = new DialogueEffect(kind) { Continuous = true };
+            plan._masks[(int)kind] = mask;
+            plan.HasVertexEffects = kind >= DialogueEffectKind.Wave || source?.HasVertexEffects == true;
+            return plan;
         }
 
         internal const int LayerCount = (int)DialogueEffectKind.Breathe;
@@ -192,6 +221,14 @@ namespace Subtitle.Utils
                 var breath = Layers[(int)DialogueEffectKind.Breathe];
                 opacity -= breath.Amount * .005f * (1f - (float)Math.Cos(seconds * breath.Frequency * turn));
             }
+            if (_extraMotion != null)
+            {
+                _extraMotion.Animate(at, seconds, out float x, out float y, out float zoom, out float alpha);
+                dx += x;
+                dy += y;
+                scale *= zoom;
+                opacity *= alpha;
+            }
         }
 
         internal SubtitleEffectPlan(int prefixLength, DialogueEffectKind[] glyphs)
@@ -210,8 +247,9 @@ namespace Subtitle.Utils
 
         internal static string VisibleText(string rich)
         {
-            var plain = new StringBuilder(rich?.Length ?? 0);
-            if (rich == null) return string.Empty;
+            if (string.IsNullOrEmpty(rich)) return string.Empty;
+            if (rich.IndexOf('<') < 0) return rich;
+            var plain = new StringBuilder(rich.Length);
             for (int i = 0; i < rich.Length; i++)
             {
                 int end = RichTagEnd(rich, i);
@@ -219,6 +257,28 @@ namespace Subtitle.Utils
                 else plain.Append(rich[i]);
             }
             return plain.ToString();
+        }
+
+        // Count speaker prefixes without allocating an index list. Non-ASCII
+        // text follows exactly the same grapheme rules as the effect masks.
+        internal static int VisibleGlyphCount(string rich)
+        {
+            if (string.IsNullOrEmpty(rich)) return 0;
+            string plain = VisibleText(rich);
+            int count = 0;
+            for (int i = 0; i < plain.Length; i++)
+            {
+                if (plain[i] > 127)
+                {
+                    count = 0;
+                    var elements = StringInfo.GetTextElementEnumerator(plain);
+                    while (elements.MoveNext())
+                        if (!char.IsWhiteSpace(plain, elements.ElementIndex)) count++;
+                    return count;
+                }
+                if (!char.IsWhiteSpace(plain[i])) count++;
+            }
+            return count;
         }
 
         internal static List<int> VisibleGlyphs(string plain)
@@ -384,6 +444,19 @@ namespace Subtitle.Utils
         internal static string HighlightTargets(string source, SubtitleEffectPlan plan) =>
             Paint(source, plan, 0, true, true, 0, mask: "<color=#E7C47D>");
 
+        private static bool _maskReady;
+        internal static void PrepareMask()
+        {
+            if (_maskReady) return;
+            const string digits = "0m";
+            // No rule lookup, RNG, extensions or live TMP geometry.
+            var plan = new SubtitleEffectPlan(0, new[] { DialogueEffectKind.Shake, DialogueEffectKind.Shake });
+            Patch.SubtitleTextWarpPatch.PrepareRegistry();
+            _ = VisibleGlyphs(digits);
+            _ = Paint(digits, plan, 0, true, false, 0);
+            _maskReady = true;
+        }
+
         // Keep the original rich tags and invisible glyph advances so all effect layers wrap together.
         internal static string Paint(string source, SubtitleEffectPlan plan, DialogueEffectKind layer,
             bool shake, bool garble, int seed, bool mergeVisibleLayers = false, string mask = Hidden)
@@ -391,7 +464,6 @@ namespace Subtitle.Utils
             var output = new StringBuilder(source.Length + 32);
             bool hidden = false;
             int glyph = 0;
-            int sourceGlyphCount = VisibleGlyphs(VisibleText(source)).Count;
             for (int i = 0; i < source.Length;)
             {
                 int endTag = RichTagEnd(source, i);
@@ -403,17 +475,24 @@ namespace Subtitle.Utils
                     continue;
                 }
 
-                string element = StringInfo.GetNextTextElement(source, i);
-                i += element.Length;
-                if (char.IsWhiteSpace(element, 0))
+                // ASCII followed by ASCII cannot be part of a combining
+                // sequence. Keep StringInfo at every Unicode boundary.
+                int start = i;
+                char first = source[i];
+                bool simple = first >= ' ' && first < 127 && (i + 1 == source.Length || source[i + 1] < 128);
+                int length = simple ? 1 : StringInfo.GetNextTextElement(source, i).Length;
+                i += length;
+                if (char.IsWhiteSpace(first))
                 {
-                    output.Append(element);
+                    output.Append(source, start, length);
                     continue;
                 }
 
                 int bodyIndex = glyph++ - plan.PrefixLength;
+                // Only a final ellipsis can require checking for truncation.
                 bool body = bodyIndex >= 0 && bodyIndex < plan.Glyphs.Length &&
-                    !(element == "…" && i == source.Length && sourceGlyphCount < plan.PrefixLength + plan.Glyphs.Length);
+                    !(first == '…' && length == 1 && i == source.Length &&
+                      VisibleGlyphCount(source) < plan.PrefixLength + plan.Glyphs.Length);
                 DialogueEffectKind effect = body ? plan.Glyphs[bodyIndex] : 0;
                 if (body && mask == Hidden)
                 {
@@ -429,14 +508,13 @@ namespace Subtitle.Utils
                 SetMasked(output, ref hidden, !show, mask);
                 if (show && effect == DialogueEffectKind.Garble)
                 {
-                    int ch = element[0];
-                    var characters = ch >= 0x2e80 && !char.IsSurrogate(element[0]) ? GarbleCjk : GarbleLatin;
+                    var characters = first >= 0x2e80 && !char.IsSurrogate(first) ? GarbleCjk : GarbleLatin;
                     int index = (int)((uint)unchecked(seed + glyph * 17) % (uint)characters.Length);
                     output.Append(characters[index]);
                 }
                 else
                 {
-                    output.Append(element);
+                    output.Append(source, start, length);
                 }
             }
             SetMasked(output, ref hidden, false, mask);

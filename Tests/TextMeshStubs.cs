@@ -1,8 +1,17 @@
 // Model only the TMP pre-render contract used by SubtitleTextWarpPatch.
 namespace UnityEngine
 {
-    public class RectTransform { }
-    public static class Mathf { public static float Max(float a, float b) => System.Math.Max(a, b); }
+    public readonly struct Vector2
+    {
+        public readonly float x, y;
+        public Vector2(float x, float y) { this.x = x; this.y = y; }
+    }
+    public class RectTransform { public Vector2 anchoredPosition; }
+    public static class Mathf
+    {
+        public static float Max(float a, float b) => System.Math.Max(a, b);
+        public static float Clamp(float x, float min, float max) => System.Math.Clamp(x, min, max);
+    }
     public struct Color32 { public byte a; }
     public readonly struct Vector3
     {
@@ -18,10 +27,21 @@ namespace TMPro
 {
     using UnityEngine;
 
-    public class TextMeshProUGUI
+    public enum FontStyles { Normal, Bold }
+    public partial class TextMeshProUGUI
     {
         public event System.Action<TMP_TextInfo> OnPreRenderText;
         public float fontSize = 24;
+        public RectTransform rectTransform = new();
+        public bool enableAutoSizing, enableWordWrapping, richText;
+        public FontStyles fontStyle;
+        public float wordSpacing, lineSpacing, characterSpacing;
+        public int Measurements;
+        public Vector2 GetPreferredValues(string s, float w, float h)
+        {
+            Measurements++;
+            return new Vector2(System.Math.Min(s.Length, w), fontSize);
+        }
         public bool havePropertiesChanged;
         private bool scheduled;
         public int GetInstanceID() => 123;
@@ -69,5 +89,13 @@ namespace TMPro
                 }
             }
         }
+    }
+}
+
+namespace SubtitleSystem
+{
+    internal static class SubtitleGlyphCentering
+    {
+        internal static float ReadOffset(TMPro.TextMeshProUGUI text) => 0;
     }
 }

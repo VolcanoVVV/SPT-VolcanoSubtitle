@@ -1,6 +1,6 @@
 # 自定义台词特效接口
 
-字幕模组提供版本化 C# 接口 `Subtitle.Api.SubtitleEffects`。开发者编译自己的 BepInEx 插件，将 DLL 放入 `BepInEx/plugins/`。声明对 `com.volcano.subtitle` 的硬依赖，并在 Mono 的 `Awake` 或 IL2CPP 的 `Load` 里注册。SPT 3.11、4.0、4.1 使用对应的 Mono 依赖，5.0 BE 使用 IL2CPP 互操作程序集和 .NET 10。
+字幕模组提供版本化 C# 接口 `Subtitle.Api.SubtitleEffects`。开发者编译自己的 BepInEx 插件，将 DLL 放入 `BepInEx/plugins/`。声明对 `com.volcano.subtitle` 的硬依赖，并在 Mono 的 `Awake` 或 IL2CPP 的 `Load` 里注册。SPT 3.11、4.0、4.1 使用对应的 Mono 依赖，5.0 使用 IL2CPP 互操作程序集和 .NET 10。
 
 ## 注册及使用
 

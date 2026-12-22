@@ -40,6 +40,8 @@ namespace Subtitle.Utils
 
         /// <summary>当前语言代码（目录名，如 ch/en/ru）。</summary>
         public static string CurrentLanguage { get; private set; }
+        internal static string SpeakerSeparator => string.Equals(CurrentLanguage, "ch", StringComparison.OrdinalIgnoreCase)
+            ? "：" : ": ";
 
         private static readonly ManualLogSource s_Log = Logger.CreateLogSource("Subtitle.I18n");
 

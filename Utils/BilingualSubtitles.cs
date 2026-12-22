@@ -42,19 +42,40 @@ namespace Subtitle.Utils
             ShouldShow(Mode(Settings.Channel.Subtitle), PrimaryLanguage, original);
 
         internal static string VoiceOriginal(string voice, string trigger, string netId,
-            Settings.Channel channel = Settings.Channel.Subtitle)
+            Settings.Channel channel = Settings.Channel.Subtitle) =>
+            new OriginalLookup().Read(voice, trigger, netId, channel);
+
+        // Per event only. Channel permissions are checked even after another
+        // channel has obtained the original recording's text.
+        internal struct OriginalLookup
         {
-            var mode = Mode(channel);
-            if (mode == BilingualMode.Off || string.IsNullOrWhiteSpace(netId) || Is(netId, "General")) return null;
-            voice = VoiceLanguages.NormalizeVoiceKey(voice);
-            if (voice == null) return null;
-            string language = VoiceLanguages.ForVoice(voice);
-            if (!ShouldShow(mode, PrimaryLanguage, language)) return null;
-            PhraseFilterManager.GetAllowFlags(channel.ToString(), voice, trigger, netId, out bool exact, out _);
-            if (!exact) return null;
-            var text = PhraseSubtitle.GetEditorText(language, voice, trigger, netId, playback: true);
-            string line = text.Edited ?? (text.Original != null && text.Original.Count > 0 ? text.Original[0] : null);
-            return FilterOriginal(line, language);
+            private bool _identified, _read;
+            private string _language, _voice, _text;
+
+            internal string Read(string voice, string trigger, string netId, Settings.Channel channel)
+            {
+                var mode = Mode(channel);
+                if (mode == BilingualMode.Off || string.IsNullOrWhiteSpace(netId) || Is(netId, "General")) return null;
+                if (!_identified)
+                {
+                    _voice = VoiceLanguages.NormalizeVoiceKey(voice);
+                    if (_voice != null) _language = VoiceLanguages.ForVoice(_voice);
+                    _identified = true;
+                }
+                if (_voice == null || !ShouldShow(mode, PrimaryLanguage, _language)) return null;
+                string name = channel == Settings.Channel.Danmaku ? "Danmaku" :
+                    channel == Settings.Channel.World3D ? "World3D" : "Subtitle";
+                PhraseFilterManager.GetAllowFlags(name, _voice, trigger, netId, out bool exact, out _);
+                if (!exact) return null;
+                if (!_read)
+                {
+                    var text = PhraseSubtitle.GetEditorText(_language, _voice, trigger, netId, playback: true);
+                    string line = text.Edited ?? (text.Original != null && text.Original.Count > 0 ? text.Original[0] : null);
+                    _text = FilterOriginal(line, _language);
+                    _read = true;
+                }
+                return _text;
+            }
         }
 
         internal static string FilterOriginal(string text, string language) => string.IsNullOrWhiteSpace(text) ? null :
