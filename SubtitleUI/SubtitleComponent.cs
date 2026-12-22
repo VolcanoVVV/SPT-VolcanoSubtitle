@@ -462,6 +462,7 @@ namespace SubtitleSystem
         }
 
         // Alternate channels. No fake playback, forced geometry or canvas rebuild.
+        private WarmupPacing _poolPacing;
         private int _nextWarmFrame, _warmStep;
         private ListenerSubtitleStatus.Probe _listenerProbes;
         private bool _overlayPrepared, _gatePrepared, _hearingPrepared;
@@ -480,24 +481,32 @@ namespace SubtitleSystem
             _nextWarmFrame = Time.frameCount + 8;
             if (_activeLines.Count != 0 || _world3dBubbles.Count != 0 || _danmakuQueue.Count != 0 ||
                 _danmakuClearAt > Time.unscaledTime) return;
-            if (Time.unscaledDeltaTime > .04f)
+            if (!_poolPacing.Ready(Time.unscaledDeltaTime))
             {
                 _nextWarmFrame = Time.frameCount + 3;
                 return;
             }
-            var step = (WarmStage)_warmStep++;
-            if (step < WarmStage.SpareRow) _nextWarmFrame = Time.frameCount + 2;
-            bool danmaku = step == WarmStage.Danmaku || step == WarmStage.DanmakuFont || step == WarmStage.DanmakuEffect;
-            bool bubble = step == WarmStage.Bubble || step == WarmStage.BubbleFont || step == WarmStage.Overlay ||
-                step == WarmStage.Projection || step == WarmStage.BubbleEffect || step == WarmStage.SpareBubble;
             bool subOn = Subtitle.Config.Settings.EnableSubtitle?.Value == true;
             bool dmOn = Subtitle.Config.Settings.EnableDanmaku?.Value == true;
             bool bubbleOn = Subtitle.Config.Settings.EnableWorld3D?.Value == true;
-            if (step == WarmStage.Gate || step == WarmStage.Hearing || step == WarmStage.Mask)
+            if (!subOn && !dmOn && !bubbleOn) return;
+            // Skip disabled stages without spending an idle slot. At most one
+            // stage that actually touches the game can run per checkpoint.
+            WarmStage step;
+            bool danmaku, bubble;
+            do
             {
-                if (!subOn && !dmOn && !bubbleOn) return;
-            }
-            else if (!(danmaku ? dmOn : bubble ? bubbleOn : subOn)) return;
+                if (_warmStep >= WarmSteps) return;
+                step = (WarmStage)_warmStep++;
+                danmaku = step == WarmStage.Danmaku || step == WarmStage.DanmakuFont || step == WarmStage.DanmakuEffect;
+                bubble = step == WarmStage.Bubble || step == WarmStage.BubbleFont || step == WarmStage.Overlay ||
+                    step == WarmStage.Projection || step == WarmStage.BubbleEffect || step == WarmStage.SpareBubble;
+                if (step == WarmStage.Gate || step == WarmStage.Hearing || step == WarmStage.Mask) break;
+                if ((step == WarmStage.DanmakuEffect || step == WarmStage.RowEffect || step == WarmStage.BubbleEffect) &&
+                    Subtitle.Config.Settings.SubtitleEffectsEnabled?.Value != true) continue;
+                if (danmaku ? dmOn : bubble ? bubbleOn : subOn) break;
+            } while (true);
+            if (step < WarmStage.SpareRow) _nextWarmFrame = Time.frameCount + 2;
 
             using (SubtitlePerformance.Measure(PerfPart.Warmup))
             {
@@ -721,6 +730,7 @@ namespace SubtitleSystem
             if (ReferenceEquals(_battlePlayback, playback)) return;
             _battlePlayback = playback;
             SubtitlePerformance.MarkBoundary(SubtitlePerformance.Boundary.BattlePlaybackBound);
+            _poolPacing = default;
             _warmStep = 0;
             _listenerProbes = 0;
             _preparedLayers = 0;

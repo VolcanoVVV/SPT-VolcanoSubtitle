@@ -35,7 +35,7 @@ namespace Subtitle
 #endif
     {
         public const string PluginGuid = "com.volcano.subtitle";
-        internal const string PluginVersion = "2.4.2";
+        internal const string PluginVersion = "2.4.3";
         public static Plugin Instance { get; private set; }
 #if GAME_IL2CPP
         public new static ManualLogSource Log => ((BasePlugin)Instance)?.Log;
@@ -48,7 +48,8 @@ namespace Subtitle
         private GameObject _debugUiGo;
         private readonly SubtitleCanvas _subtitleCanvas = new SubtitleCanvas();
         private readonly SubtitleFontWarmup _fontWarmup = new SubtitleFontWarmup();
-        private int _nextMenuWarmup = 180;
+        private WarmupPacing _menuPacing;
+        private int _nextMenuWarmup = 60;
         private string _dialogueLanguage;
         private int _dialogueStep, _dialogueGeneration;
         private EftBattleUIScreen _battleScreen;
@@ -366,7 +367,7 @@ namespace Subtitle
                 int wait = 60;
                 if (Singleton<GameWorld>.Instance == null)
                 {
-                    if (Time.unscaledDeltaTime > .04f) wait = 6;
+                    if (!_menuPacing.Ready(Time.unscaledDeltaTime)) wait = 2;
                     else if (PrepareDialogueStep() || _fontWarmup.Step(PhraseSubtitle.FrequentGlyphs)) wait = 3;
                 }
                 _nextMenuWarmup = Time.frameCount + wait;

@@ -1537,6 +1537,13 @@ internal static class Regression
         I18n.Reload("ch");
         try
         {
+            var pacing = new WarmupPacing();
+            Check(pacing.Ready(.016f) && pacing.Ready(.04f), "warmup proceeds at normal frame rates");
+            Check(!pacing.Ready(.05f) && !pacing.Ready(.05f) && pacing.Ready(.05f),
+                "a steady 20 FPS gets a bounded idle warmup slot");
+            Check(!pacing.Ready(.052f) && !pacing.Ready(.052f) && !pacing.Ready(.22f) &&
+                !pacing.Ready(.052f) && !pacing.Ready(float.NaN) && pacing.Ready(.016f),
+                "loading spikes reset slow warmup eligibility without blocking recovery");
             CheckVoiceRouting();
             CheckPerformanceCapture();
             CheckPlaybackHistory();
@@ -2151,6 +2158,15 @@ internal static class Regression
             PhraseSubtitle.InvalidateCache();
             PhraseSubtitle.WarmCurrentLocaleAsync().GetAwaiter().GetResult();
             Check(PhraseSubtitle.FrequentGlyphs.Contains("b"), "background preload publishes ranked glyphs");
+            int beforeAnonymous = PhraseFilterManager.VoiceResolutions;
+            Check(PhraseSubtitle.GetEventSubtitles("_default", "OnFight", "1", true, true, true) ==
+                ("fallback", "fallback", "fallback") && PhraseFilterManager.VoiceResolutions == beforeAnonymous,
+                "an unidentified speaker uses warmed fallback without a first-play file search");
+            File.WriteAllText(Path.Combine(voicesDir, "_default.jsonc"), "{'OnFight':{'1':['anonymous']}}");
+            PhraseSubtitle.InvalidateCache();
+            PhraseSubtitle.WarmCurrentLocaleAsync().GetAwaiter().GetResult();
+            Check(PhraseSubtitle.GetSubtitleForChannel("Subtitle", "_default", "OnFight", "1") == "anonymous",
+                "reload discovers a custom unidentified-speaker bank");
             var ranked = PhraseSubtitle.RankGlyphs(new[] { PhraseSubtitle.ParseVoiceTable(
                 JObject.Parse("{'Event':{'1':'<b>你你 好😀</b>','2':'好啊','General':'qqqq'}}")) });
             Check(ranked == "你好啊", "rank ties deterministically and skip markup, non-BMP, spaces and duplicate General");

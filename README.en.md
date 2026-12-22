@@ -8,7 +8,7 @@
 
 Read player speech, AI dialogue, and Lab announcements in SPT. The mod matches each voice clip to a local dialogue table. Character lines can appear as screen subtitles, scrolling comments, or overhead 3D bubbles. The UI supports Chinese, English, and Russian. Dialogue coverage varies by language and voice bank.
 
-Version **2.4.2** starts in English on a fresh installation. Change the language in F9.
+Version **2.4.3** for SPT 4.1.7 starts in English on a fresh installation. Change the language in F9.
 
 ## Install and start
 

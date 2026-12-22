@@ -14,15 +14,17 @@ namespace SubtitleSystem
     public static partial class PhraseSubtitle
     {
         private const string DefaultVoice = "Default_Voice";
+        private const string UnidentifiedVoice = "_default";
         private static readonly Dictionary<string, CustomDialogueStore> DialogueStores =
             new Dictionary<string, CustomDialogueStore>(StringComparer.OrdinalIgnoreCase);
 
         // The main thread owns the language map, negative lookups and editor indexes.
-        // Only Tables is written by the worker. Published banks are never mutated.
+        // The worker publishes tables and one negative lookup for the unidentified speaker.
         private sealed class LanguageLibrary
         {
             internal readonly ConcurrentDictionary<string, VoiceTable> Tables =
                 new ConcurrentDictionary<string, VoiceTable>(StringComparer.OrdinalIgnoreCase);
+            internal volatile bool MissingUnidentifiedVoice;
             internal readonly HashSet<string> EditorMissing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             internal readonly HashSet<string> Missing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             internal readonly Dictionary<string, KeyValuePair<string, string[]>[]> Sorted =
@@ -71,7 +73,8 @@ namespace SubtitleSystem
             if (directory == null && en == null && ru == null) return _warmup;
             var resolve = en != null || ru != null ? VoiceLanguages.CaptureResolver() : null;
             var generation = _libraries;
-            var cache = Library(primary).Tables;
+            var primaryLibrary = Library(primary);
+            var cache = primaryLibrary.Tables;
             var english = en == null ? null : Library("en").Tables;
             var russian = ru == null ? null : Library("ru").Tables;
             var previous = _warmup;
@@ -95,14 +98,25 @@ namespace SubtitleSystem
                     string[] paths;
                     try { paths = EnumerateEditorVoiceFiles(dir); }
                     catch (Exception) { return; }
+                    bool unidentifiedFound = false;
                     foreach (var path in paths)
                     {
                         if (!ReferenceEquals(generation, _libraries)) return;
                         string key = Path.GetFileNameWithoutExtension(path);
                         if (string.Equals(key, DefaultVoice, StringComparison.OrdinalIgnoreCase)) continue;
-                        if (language == null) Warm(cache, key, path);
+                        if (language == null)
+                        {
+                            if (string.Equals(key, UnidentifiedVoice, StringComparison.OrdinalIgnoreCase))
+                                unidentifiedFound = true;
+                            Warm(cache, key, path);
+                        }
                         else if (resolve(key) == language) Warm(language == "en" ? english : russian, key, path);
                     }
+                    // An unknown player uses "_default" before Default_Voice.
+                    // Only a successful directory listing can prove the former
+                    // absent. A present but malformed bank still gets a retry.
+                    if (language == null && paths.Length != 0)
+                        primaryLibrary.MissingUnidentifiedVoice = !unidentifiedFound;
                 }
                 WarmDirectory(directory, null);
                 WarmDirectory(en, "en");
@@ -385,6 +399,8 @@ namespace SubtitleSystem
         private static void EnsureLoaded(string voiceKey)
         {
             var library = Library(BilingualSubtitles.PrimaryLanguage);
+            if (library.MissingUnidentifiedVoice &&
+                string.Equals(voiceKey, UnidentifiedVoice, StringComparison.OrdinalIgnoreCase)) return;
             bool hit = library.Tables.ContainsKey(voiceKey);
             if (SubtitlePerformance.Enabled) SubtitlePerformance.Cache(hit);
             if (hit || library.Missing.Contains(voiceKey)) return;

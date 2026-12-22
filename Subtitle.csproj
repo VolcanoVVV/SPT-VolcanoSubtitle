@@ -250,6 +250,7 @@
     <Compile Include="Patch\VoicePlayback.cs" />
     <Compile Include="MonoCompatibility\VoiceMethodWarmup.cs" />
     <Compile Include="Utils\VoiceGate.cs" />
+    <Compile Include="Utils\WarmupPacing.cs" />
     <Compile Include="SubtitleUI\PhraseSubtitle.cs" />
     <Compile Include="SubtitleUI\CharacterDialogue.cs" />
     <Compile Include="SubtitleUI\CustomDialogueStore.cs" />
@@ -258,6 +259,7 @@
     <Compile Include="SubtitleUI\SubtitleCombatVisibility.cs" />
     <Compile Include="Config\ConfigurationManagerAttributes.cs" />
     <Compile Include="Plugin.cs" />
+    <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="SubtitleUI\SubtitleDanmaku.cs" />
     <Compile Include="SubtitleUI\SubtitleTextStyle.cs" />
     <Compile Include="SubtitleUI\SubtitleFontFiles.cs" />
