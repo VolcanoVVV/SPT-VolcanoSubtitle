@@ -39,10 +39,8 @@ namespace Subtitle.Patch
         private static IEnumerable<MethodBase> TargetMethods()
         {
             var type = typeof(SubtitlesAuthorityController);
-            yield return AccessTools.Method(type, nameof(SubtitlesAuthorityController.Init));
             yield return AccessTools.Method(type, nameof(SubtitlesAuthorityController.StartSubtitles));
             yield return AccessTools.Method(type, nameof(SubtitlesAuthorityController.StartSubtitlesAsync));
-            yield return AccessTools.Method(type, nameof(SubtitlesAuthorityController.SetVisible));
         }
 
         [HarmonyPostfix]
@@ -117,20 +115,6 @@ namespace Subtitle.Patch
         {
             try { NativeNarration.ObserveSequence(__instance, __originalMethod.Name == nameof(SubtitleHandler.OnDestroy)); }
             catch (Exception error) { NativeSubtitlePatchLog.Warn(error); }
-        }
-    }
-
-    [HarmonyPatch(typeof(SubtitlesAuthorityController), nameof(SubtitlesAuthorityController.StopSubtitles))]
-    internal static class NativeSubtitlesStopPatch
-    {
-        [HarmonyPrefix]
-        private static void Prefix(SubtitlesAuthorityController __instance, ESubtitlesSource __0, out bool __state)
-            => __state = __0 != ESubtitlesSource.None && __instance.CurrentAuthority == __0;
-
-        [HarmonyPostfix]
-        private static void Postfix(SubtitlesAuthorityController __instance, bool __state)
-        {
-            if (__state) NativeNarration.StopAuthority(__instance);
         }
     }
 

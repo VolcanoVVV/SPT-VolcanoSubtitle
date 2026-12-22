@@ -8,6 +8,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.Loader;
+using System.Threading;
 
 if (args.Length != 2)
     throw new ArgumentException("Expected the SPT game root and the unpacked package root.");
@@ -52,4 +53,19 @@ var gameJson = Assembly.Load("Newtonsoft.Json");
 if (!string.Equals(gameJson.Location, Path.Combine(interop, "Newtonsoft.Json.dll"), StringComparison.OrdinalIgnoreCase)
     || !string.Equals(json.Location, Path.Combine(subtitle, "Volcano.Subtitle.Json.dll"), StringComparison.OrdinalIgnoreCase))
     throw new InvalidDataException("Unexpected JSON assembly location.");
-Console.WriteLine($"PASS: {gameTypes} EFT types, {modTypes} Subtitle types, isolated JSON libraries and 3 locales.");
+// Verify the real private/nested method names against the packaged plugin.
+// This path must be safe before any Unity engine or game singleton exists.
+const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
+var preparation = mod.GetType("Subtitle.PlaybackPreparation", true)!;
+var start = preparation.GetMethod("Start", flags) ?? throw new MissingMethodException("PlaybackPreparation.Start");
+var status = preparation.GetProperty("Status", flags) ?? throw new MissingMemberException("PlaybackPreparation.Status");
+start.Invoke(null, null);
+start.Invoke(null, null);
+if (!SpinWait.SpinUntil(() => (string?)status.GetValue(null) != "running", 10000) ||
+    (string?)status.GetValue(null) != "ready")
+    throw new InvalidOperationException($"Managed playback preparation failed ({status.GetValue(null)}).");
+
+var version = mod.GetType("Subtitle.Plugin", true)!.GetField("PluginVersion", flags)?.GetRawConstantValue() as string;
+if (version == null || mod.GetName().Version?.ToString(3) != version)
+    throw new InvalidDataException("Assembly and plugin versions disagree.");
+Console.WriteLine($"PASS: {gameTypes} EFT types, {modTypes} Subtitle types, isolated JSON libraries, 3 locales and playback preparation for {version}.");

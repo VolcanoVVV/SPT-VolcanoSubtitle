@@ -7,7 +7,7 @@ namespace Subtitle.Utils
 {
     internal enum PerfPart { Total, Voice, Stack, Danmaku, Bubble, Effects, Observer, ReadTable, UpdateInterval, Speaker, RowAcquire, BubbleAcquire, TextStyle, Layout, MeasureText, Warmup, PrepareGlyphs, GlyphBatch, Hearing, ResolveText, EffectPlan, VoiceHistory, MenuGlyphs, AcceptedVoice, MenuDialogue, ResolveFont, FontScan,
         // Append only. Each part needs a distinct bit in Session.Mask.
-        VoiceDispatch, StackUpdate, ListenerStatus, BubbleUpdate, Count }
+        VoiceDispatch, StackUpdate, ListenerStatus, BubbleUpdate, NativeCaptions, Count }
 
     // Main-thread wall time. Frame buckets run between consecutive plugin Updates.
     // Nested categories are inclusive. Only outer scopes contribute to the total.

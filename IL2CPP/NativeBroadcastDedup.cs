@@ -43,7 +43,10 @@ namespace Subtitle.Patch
             catch (Exception error) { NativeSubtitlePatchLog.Warn(error); }
         }
 
-        internal static void Update() => Flush(Time.unscaledTime);
+        internal static void Update()
+        {
+            if (Pending.Count != 0 || NativeClips.Count != 0) Flush(Time.unscaledTime);
+        }
 
         private static void Flush(float now)
         {

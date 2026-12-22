@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using Newtonsoft.Json.Linq;
+using System.Text.Json;
 
 namespace Subtitle
 {
@@ -13,6 +13,17 @@ namespace Subtitle
         private readonly Dictionary<string, Dictionary<string, string>> _names = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
         private readonly HashSet<string> _ambiguous = new HashSet<string>(StringComparer.Ordinal);
 
+        private readonly HashSet<string> _traders = new HashSet<string>(StringComparer.Ordinal);
+
+        private static JsonElement Property(JsonElement obj, string name) =>
+            obj.ValueKind == JsonValueKind.Object && obj.TryGetProperty(name, out var value) ? value : default;
+
+        private static string Text(JsonElement obj, string name)
+        {
+            var value = Property(obj, name);
+            return value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+        }
+
         private sealed class Entry
         {
             internal string Speaker;
@@ -23,24 +34,27 @@ namespace Subtitle
         {
             var result = new NativeDialogueSpeakers();
             string path = Path.Combine(globalDirectory, "..", "..", "templates", "dialogue.json");
-            var nodes = NativeNarrationReferences.ReadLocale(path)?["elements"] as JArray;
-            if (nodes == null) return result;
-            var traders = new HashSet<string>(StringComparer.Ordinal);
-            foreach (JObject node in nodes.Children<JObject>())
+            using var document = NativeNarrationReferences.ReadObject(path);
+            if (document == null) return result;
+            var nodes = Property(document.RootElement, "elements");
+            if (nodes.ValueKind != JsonValueKind.Array) return result;
+            foreach (var node in nodes.EnumerateArray())
             {
-                var localization = node["localization"] as JObject;
-                if (node["Lines"] is not JArray lines) continue;
-                foreach (JObject line in lines.Children<JObject>())
+                var localization = Property(node, "localization");
+                var lines = Property(node, "Lines");
+                if (lines.ValueKind != JsonValueKind.Array) continue;
+                foreach (var line in lines.EnumerateArray())
                 {
-                    string trader = (string)line["TraderId"] ?? (string)node["Trader"];
-                    string speaker = (string)line["DialogSide"] == "Player" ? "player" : trader;
+                    string trader = Text(line, "TraderId") ?? Text(node, "Trader");
+                    string speaker = Text(line, "DialogSide") == "Player" ? "player" : trader;
                     if (speaker == StoryPresenter) speaker = "narrator";
                     if (string.IsNullOrWhiteSpace(speaker)) continue;
-                    if (speaker != "player" && speaker != "narrator") traders.Add(speaker);
-                    if ((line["AnimationData"] as JObject)?["subtitles"] is not JArray cues) continue;
-                    foreach (JObject cue in cues.Children<JObject>())
+                    if (speaker != "player" && speaker != "narrator") result._traders.Add(speaker);
+                    var cues = Property(Property(line, "AnimationData"), "subtitles");
+                    if (cues.ValueKind != JsonValueKind.Array) continue;
+                    foreach (var cue in cues.EnumerateArray())
                     {
-                        string key = (string)cue["id"];
+                        string key = Text(cue, "id");
                         if (string.IsNullOrEmpty(key)) continue;
                         if (!result._entries.TryGetValue(key, out var entry))
                         {
@@ -51,30 +65,28 @@ namespace Subtitle
                         {
                             result._ambiguous.Add(key);
                         }
-                        if (localization == null) continue;
-                        foreach (var locale in localization.Properties())
+                        if (localization.ValueKind != JsonValueKind.Object) continue;
+                        foreach (var locale in localization.EnumerateObject())
                         {
-                            if (locale.Value is not JObject table) continue;
-                            string text = (string)table[key];
+                            string text = Text(locale.Value, key);
                             if (!string.IsNullOrWhiteSpace(text)) entry.Localized.TryAdd(locale.Name, text.Trim());
                         }
                     }
                 }
             }
 
-            foreach (string locale in NativeNarrationReferences.Locales)
-            {
-                var table = NativeNarrationReferences.ReadLocale(Path.Combine(globalDirectory, locale + ".json"));
-                if (table == null) continue;
-                var names = new Dictionary<string, string>(StringComparer.Ordinal);
-                foreach (string trader in traders)
-                {
-                    string name = (string)table[trader + " Nickname"];
-                    if (!string.IsNullOrWhiteSpace(name)) names[trader] = name.Trim();
-                }
-                result._names[locale] = names;
-            }
             return result;
+        }
+
+        internal void AddNames(string locale, JsonElement table)
+        {
+            var names = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (string trader in _traders)
+            {
+                string name = Text(table, trader + " Nickname");
+                if (!string.IsNullOrWhiteSpace(name)) names[trader] = name.Trim();
+            }
+            _names[locale] = names;
         }
 
         internal string NameFor(string key, string language, string player, string narrator)

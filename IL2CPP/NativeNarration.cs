@@ -58,7 +58,7 @@ namespace Subtitle
 
             internal string ReadMerchantOriginal()
             {
-                if (_keys == null || !string.Equals(Text.text, _compiled, StringComparison.Ordinal)) return null;
+                if (!BilingualSubtitles.Enabled || _keys == null || !string.Equals(Text.text, _compiled, StringComparison.Ordinal)) return null;
                 return MerchantOriginals.Find(_keys, LocalizationManager.Instance?.Culture, UnstyledText);
             }
 
@@ -82,7 +82,8 @@ namespace Subtitle
                     return null;
                 // A retained TMP view can outlive its controller at a screen transition.
                 if ((!ReferenceEquals(Intro, null) && (Intro == null || !Intro.isActiveAndEnabled || !Intro._isSubtitlesVisible)) ||
-                    (!ReferenceEquals(Authority, null) && (Authority == null || !Authority._isVisible)))
+                    (!ReferenceEquals(Authority, null) && (Authority == null || !Authority._isVisible ||
+                                                          Authority.CurrentAuthority == ESubtitlesSource.None)))
                     return null;
 
                 string raw = Text.text;
@@ -233,6 +234,13 @@ namespace Subtitle
             if (cue == null) return;
             cue.Art ??= RegisterArtwork(view.transform);
             cue.RecordKeys(keys);
+            // 5.0 inlines Init, SetVisible and StopSubtitles. Bind the matching
+            // view here too and read the controller's live state in Cue.Read.
+            if (cue.Authority == null && cue.Intro == null)
+            {
+                var authority = EFT.UI.ItemUiContext.Instance?.SubtitlesController;
+                if (authority != null && authority._subtitlesView == view) ObserveAuthority(authority);
+            }
         }
 
         internal static void ObserveAuthority(SubtitlesAuthorityController authority)
@@ -280,18 +288,12 @@ namespace Subtitle
             Caption.Invalidate();
         }
 
-        internal static void StopAuthority(SubtitlesAuthorityController authority)
-        {
-            var view = authority._subtitlesView;
-            if (view == null) return;
-            var cue = Cues.Find(candidate => candidate.Owner == view);
-            if (cue != null) cue.Ended = true;
-        }
-
         internal static void Update()
         {
             try
             {
+                if (Cues.Count == 0 && NativeArtwork.Count == 0 && !s_Engaged &&
+                    DialogueCaptionSession.Current == null && DialogueCaptionSession.TraderPresenter == null) return;
                 Cues.RemoveAll(cue =>
                 {
                     if (cue.Owner != null && cue.Text != null) return false;
@@ -310,6 +312,7 @@ namespace Subtitle
 
                 Lines.Clear();
                 Seen.Clear();
+                string firstLine = null;
                 Cue lead = null;
                 Cue redirected = null;
                 bool presentedTrader = false;
@@ -340,8 +343,12 @@ namespace Subtitle
                         }
                         if (!showNative || !replace || !Seen.Add(cue.UnstyledText)) continue;
                         if (lead == null || (lead.Intro == null && cue.Intro != null)) lead = cue;
-                        if (Lines.Length > 0) Lines.Append('\n');
-                        Lines.Append(text);
+                        if (firstLine == null) firstLine = text;
+                        else
+                        {
+                            if (Lines.Length == 0) Lines.Append(firstLine);
+                            Lines.Append('\n').Append(text);
+                        }
                     }
                 }
                 if (showDialogue) dialogue.FinishFrame(redirected != null);
@@ -352,7 +359,8 @@ namespace Subtitle
                 // them unless the replacement has a valid rendered area for this frame.
                 bool maskNative = replace && !showNative;
                 if (lead != null)
-                    maskNative = Caption.Present(lead.Text, lead.Art?.FindFrame(lead.Text.rectTransform), Lines.ToString()) &&
+                    maskNative = Caption.Present(lead.Text, lead.Art?.FindFrame(lead.Text.rectTransform),
+                                                  Lines.Length == 0 ? firstLine : Lines.ToString()) &&
                                  ReserveCaptionSpace();
                 if (lead == null || !maskNative) Hide();
 
@@ -400,6 +408,11 @@ namespace Subtitle
             s_Engaged = false;
             foreach (var cue in Cues) cue.RestoreText();
             foreach (var art in NativeArtwork) art.Restore();
+        }
+
+        internal static void WarmReferences()
+        {
+            if (Settings.ReplaceNativeSubtitles?.Value == true) GetReferences();
         }
 
         private static NativeNarrationReferences GetReferences()

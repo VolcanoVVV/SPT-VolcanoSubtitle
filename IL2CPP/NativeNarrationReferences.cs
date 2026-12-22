@@ -1,8 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
+using System.Text.Json;
 
 namespace Subtitle
 {
@@ -17,31 +16,32 @@ namespace Subtitle
             internal readonly Dictionary<string, string> PlainRepairs = new Dictionary<string, string>(StringComparer.Ordinal);
         }
 
-        internal static readonly string[] Locales = { "ch", "en", "ru" };
+        private static readonly string[] Locales = { "ch", "en", "ru" };
         private NativeDialogueSpeakers _dialogue;
         private readonly Dictionary<string, Cue> _cues = new Dictionary<string, Cue>(StringComparer.Ordinal);
 
         internal static NativeNarrationReferences Load(string directory)
         {
-            var references = new NativeNarrationReferences();
+            var references = new NativeNarrationReferences { _dialogue = NativeDialogueSpeakers.Load(directory) };
             foreach (var locale in Locales)
             {
-                var subtitles = ReadLocale(Path.Combine(directory, locale + ".json"));
+                using var subtitles = ReadObject(Path.Combine(directory, locale + ".json"));
                 if (subtitles == null) continue;
-                foreach (var entry in subtitles)
+                references._dialogue.AddNames(locale, subtitles.RootElement);
+                foreach (var entry in subtitles.RootElement.EnumerateObject())
                 {
-                    if (entry.Value.Type != JTokenType.String) continue;
-                    string line = ((string)entry.Value).Trim();
+                    if (entry.Value.ValueKind != JsonValueKind.String) continue;
+                    string line = entry.Value.GetString().Trim();
                     if (line.Length == 0 || line[0] != '<' || line.IndexOfAny(LineBreaks) >= 0) continue;
 
                     bool hasSpeaker = NativeNarrationText.TryReadSpeaker(line, out string label, out int prefixLength);
                     string repaired = hasSpeaker ? null : NativeNarrationText.CompleteMarkedSpeaker(line);
                     if (!hasSpeaker && repaired == null) continue;
 
-                    if (!references._cues.TryGetValue(entry.Key, out var cue))
+                    if (!references._cues.TryGetValue(entry.Name, out var cue))
                     {
                         cue = new Cue();
-                        references._cues.Add(entry.Key, cue);
+                        references._cues.Add(entry.Name, cue);
                     }
 
                     if (hasSpeaker)
@@ -57,19 +57,26 @@ namespace Subtitle
                     }
                 }
             }
-            references._dialogue = NativeDialogueSpeakers.Load(directory);
             return references;
         }
 
         private static readonly char[] LineBreaks = { '\r', '\n' };
 
-        internal static JObject ReadLocale(string path)
+        internal static JsonDocument ReadObject(string path)
         {
             try
             {
-                using var stream = File.OpenText(path);
-                using var reader = new JsonTextReader(stream) { DateParseHandling = DateParseHandling.None };
-                return JObject.Load(reader);
+                // Dispose each file before opening the next. Only the resolved strings
+                // escape this scope, never a JsonElement or a full locale tree.
+                using var stream = File.OpenRead(path);
+                var document = JsonDocument.Parse(stream, new JsonDocumentOptions
+                {
+                    AllowTrailingCommas = true,
+                    CommentHandling = JsonCommentHandling.Skip
+                });
+                if (document.RootElement.ValueKind == JsonValueKind.Object) return document;
+                document.Dispose();
+                return null;
             }
             catch (IOException) { return null; }
             catch (UnauthorizedAccessException) { return null; }

@@ -1,6 +1,7 @@
 using System;
 using HarmonyLib;
 using Subtitle.Patch;
+using Subtitle.Utils;
 using Il2CppInterop.Runtime.Injection;
 using UnityEngine;
 
@@ -35,7 +36,6 @@ namespace Subtitle
                 typeof(NativeSubtitlesAuthorityPatch),
                 typeof(NativeSequenceSubtitlePatch),
                 typeof(NativeIntroVideoSubtitlePatch),
-                typeof(NativeSubtitlesStopPatch),
                 typeof(NativeQueueBroadcastPatch),
                 typeof(NativeAdvancedBroadcastPatch)
             };
@@ -60,8 +60,11 @@ namespace Subtitle
             private void OnDisable() => Subtitle.Utils.OverlaySafety.Recover("plugin disabled");
             private void LateUpdate()
             {
-                NativeNarration.Update();
-                NativeBroadcastDedup.Update();
+                using (SubtitlePerformance.Measure(PerfPart.NativeCaptions))
+                {
+                    NativeNarration.Update();
+                    NativeBroadcastDedup.Update();
+                }
             }
         }
     }

@@ -43,7 +43,7 @@
 | `buildMvid` | 当前已加载的 DLL 模块标识，可区分版本号相同的不同构建 |
 | `lifecycle.segments[].voiceSamplesMs` | 每段从前 128 次外层语音回调中最多保留 10 个样本，用来定位首次距离判断、过滤与接收。未经过的检查点显示为空 |
 | `lifecycle.segments[].firstDispatchesMs` | 每段各频道首次尝试投递的分项耗时。同一次回调可能投递到多个频道，接收包括排队，实际绘制与后续动画另计 |
-| `firstDispatchesMs[].preparation` | 本次投递前的准备情况。`menuMethods` 表示 Mono 菜单中已启用频道的方法准备状态，`pending` 未完成，`ready` 完成，`skipped` 中断，IL2CPP 为 `n/a`。`idleStep`/`idleSteps` 为当前界面空闲准备进度，包含跳过的步骤。`rows`、`danmaku`、`bubbles` 为取用前池内对象数，不保证实际复用。管理器缺失时为 `null` |
+| `firstDispatchesMs[].preparation` | 本次投递前的准备情况。`menuMethods` 表示后台托管方法预编译状态，`pending` 等待，`running` 进行中，`ready` 完成，`partial` 部分完成，`skipped` 中断，`unavailable` 不支持动态编译。`idleStep`/`idleSteps` 为当前界面空闲准备进度，包含跳过的步骤。`rows`、`danmaku`、`bubbles` 为取用前池内对象数，不保证实际复用。管理器缺失时为 `null` |
 | `randomEffectTest` | `enabledAtStart`、`enabledAtEnd`、`changes` 记录采样开始、结束时的开关和中途切换次数。停止采样后冻结。`subtitle`、`danmaku`、`bubble` 按特效统计各频道接收次数，包括排队。实际显示还受遮挡、容量和字体回退影响 |
 | `firstDispatchesMs[].randomEffect` | 本次投递抽到的测试特效。未添加为 `null`，台词自带的特效不计入 |
 | `preparation.gatePrepared`、`preparation.hearingPrepared` | 是否已准备语音去重与角色查询、是否已执行本地听力状态查询。后者需要监听者就绪并开启有关选项，正式播放时重新读取 |
@@ -51,7 +51,8 @@
 | `preparation.listenerProbes` | 投递前已在当前界面完成的本地状态查询。1 代表震颤，2 代表眩晕，4 代表挫伤与耳鸣。可相加，7 表示三项均已查询。0 可能是效果关闭、玩家未就绪或准备尚未进行。该值不记录玩家是否受伤 |
 | `preparation.overlayPrepared`、`preparation.effectLayerPrepared` | 是否已读取当前视角的投影参数、准备首个特效基础层。世界空间气泡无需屏幕投影。效果关闭时无需准备特效层 |
 | `AcceptedVoice` | 至少有一个频道接收的语音回调全程耗时，按最近 600 次接收事件统计。多频道接收同一回调只计一次，弹幕接收表示入队。此项包含在 `Voice` 中 |
-| `MenuDialogue` | 菜单空闲帧分批准备角色映射、过滤规则、个人与共享台词、角色包、特效规则及已开启主播模式的现有打码词表。Mono 版本还会分批预编译播放方法。采样开始前的工作不计入 |
+| `MenuDialogue` | 菜单空闲帧分批准备角色映射、过滤规则、个人与共享台词、角色包、特效规则及已开启主播模式的现有打码词表。后台编译和文件解析不计入主线程时间。采样开始前的工作不计入 |
+| `NativeCaptions` | 原生字幕和广播去重的 LateUpdate 主线程耗时，包含在 Total 中。它可能与普通语音发生在同一帧 |
 | `MenuGlyphs` | 无战局和藏身处场景时的字体准备耗时，包含其中的批量补字时间 |
 | `menuGlyphsAddedAtStart`、`menuGlyphsAddedDuringCapture` | 启动游戏后至采样开始前、采样期间分别通过菜单预热新加入的字形数。跨字体累计，已存在的字形不重复计入 |
 | `Speaker` | 查找说话者、声线、角色和名称 |

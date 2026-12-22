@@ -523,7 +523,7 @@ internal static class Regression
             (int?)initial[0]["firstObservedFrame"]["Hearing"] == null,
             "capture does not infer an existing view, publish an incomplete frame or accept worker markers");
         Check(Guid.Parse((string)pending["buildMvid"]) == typeof(SubtitlePerformance).Module.ModuleVersionId &&
-            (int)pending["schema"] == 5 && (int)PerfPart.Count == 31,
+            (int)pending["schema"] == 5 && (int)PerfPart.Count == 32,
             "report identifies the loaded module without changing schema or timing mask");
 
         SubtitlePerformance.Tick();
@@ -976,15 +976,21 @@ internal static class Regression
         }
         SubtitlePerformance.Tick();
         MeasureUpdates();
+        using (SubtitlePerformance.Measure(PerfPart.NativeCaptions))
+        using (SubtitlePerformance.Measure(PerfPart.NativeCaptions))
+            System.Threading.Thread.SpinWait(10000);
         SubtitlePerformance.Tick();
         SubtitlePerformance.Stop();
 
-        var report = SubtitlePerformance.Report("test", "4.1");
+        var report = SubtitlePerformance.Report("test", "5.0");
         var calls = report["calls"];
         var rolling = report["rolling"];
         var peaks = (JArray)report["slowestFramesMs"];
         var voice = peaks.Single(frame => (int)frame["frame"] == 2);
         var update = peaks.Single(frame => (int)frame["frame"] == 3);
+        Check((int)calls["NativeCaptions"] == 1 && (double)update["NativeCaptions"] > 0 &&
+            (double)voice["NativeCaptions"] == 0 && (double)update["Total"] >= (double)update["NativeCaptions"],
+            "native caption timing uses the high mask bit and counts only the outer scope");
         Check((int)report["schema"] == 5 && (int)calls["Voice"] == 1 &&
             (int)calls["AcceptedVoice"] == 1 && (int)calls["Stack"] == 1 && (int)calls["Bubble"] == 2 &&
             (string)rolling["Voice"]["unit"] == "ms/event" && (int)rolling["Voice"]["n"] == 1,
@@ -998,9 +1004,10 @@ internal static class Regression
             (double)update["Stack"] >= (double)update["StackUpdate"] &&
             (double)update["StackUpdate"] >= (double)update["ListenerStatus"] &&
             (double)update["Bubble"] >= (double)update["BubbleUpdate"] &&
-            Math.Abs((double)update["Total"] - (double)update["Stack"] - (double)update["Bubble"]) < 1e-8,
+            Math.Abs((double)update["Total"] - (double)update["Stack"] - (double)update["Bubble"] -
+                (double)update["NativeCaptions"]) < 1e-8,
             "late updates nest listener and bubble work without inflating the parent total");
-        foreach (string name in new[] { "VoiceDispatch", "StackUpdate", "ListenerStatus", "BubbleUpdate" })
+        foreach (string name in new[] { "VoiceDispatch", "StackUpdate", "ListenerStatus", "BubbleUpdate", "NativeCaptions" })
         {
             Check((int)calls[name] == 1 && (int)rolling[name]["n"] == 3 &&
                 (string)rolling[name]["unit"] == "ms/frame" && (double)rolling[name]["max"] > 0 &&
@@ -1010,7 +1017,7 @@ internal static class Regression
 
         using (SubtitlePerformance.Measure(PerfPart.VoiceDispatch)) MeasureUpdates();
         SubtitlePerformance.Tick();
-        var afterStop = SubtitlePerformance.Report("test", "4.1");
+        var afterStop = SubtitlePerformance.Report("test", "5.0");
         report.Remove("utc");
         afterStop.Remove("utc");
         Check(JToken.DeepEquals(report, afterStop),
@@ -1588,6 +1595,13 @@ internal static class Regression
         I18n.Reload("ch");
         try
         {
+            var pacing = new WarmupPacing();
+            Check(pacing.Ready(.016f) && pacing.Ready(.04f), "warmup proceeds at normal frame rates");
+            Check(!pacing.Ready(.05f) && !pacing.Ready(.05f) && pacing.Ready(.05f),
+                "a steady 20 FPS gets a bounded idle warmup slot");
+            Check(!pacing.Ready(.052f) && !pacing.Ready(.052f) && !pacing.Ready(.22f) &&
+                !pacing.Ready(.052f) && !pacing.Ready(float.NaN) && pacing.Ready(.016f),
+                "loading spikes reset slow warmup eligibility without blocking recovery");
             CheckVoiceRouting();
             CheckPerformanceCapture();
             CheckPlaybackHistory();
@@ -2117,7 +2131,11 @@ internal static class Regression
             File.WriteAllText(Path.Combine(global, "ch.json"), "{\"trader Nickname\":\"新商人\"}");
             File.WriteAllText(Path.Combine(templates, "dialogue.json"),
                 "{\"elements\":[{\"Trader\":\"trader\",\"Lines\":[{\"DialogSide\":\"Npc\",\"AnimationData\":{\"subtitles\":[{\"id\":\"npc\"}]}},{\"DialogSide\":\"Player\",\"AnimationData\":{\"subtitles\":[{\"id\":\"player\"}]}}],\"localization\":{\"ch\":{\"npc\":\"进来。\",\"player\":\"好的。\"}}}]}");
+            File.WriteAllText(Path.Combine(global, "en.json"), "{broken");
+            File.WriteAllText(Path.Combine(global, "ru.json"), "[]");
             var speakerIndex = NativeNarrationReferences.Load(global);
+            Check(speakerIndex.Annotate("进来。", new[] { "npc" }, "ch", "玩家", "旁白", "：").Text ==
+                "<b>新商人：</b>进来。", "invalid sibling locale files do not discard known merchant names");
             Check(speakerIndex.Annotate("npc", new[] { "npc" }, "ch", "玩家", "旁白", "：").Text == "<b>新商人：</b>进来。",
                 "merchant id selects the localized name and restores line text if the game returns an id");
             Check(speakerIndex.Annotate("npc", new[] { "npc" }, "en", "Player", "Narrator", ": ").Text == null,
@@ -2188,6 +2206,15 @@ internal static class Regression
             PhraseSubtitle.InvalidateCache();
             PhraseSubtitle.WarmCurrentLocaleAsync().GetAwaiter().GetResult();
             Check(PhraseSubtitle.FrequentGlyphs.Contains("b"), "background preload publishes ranked glyphs");
+            int beforeAnonymous = PhraseFilterManager.VoiceResolutions;
+            Check(PhraseSubtitle.GetEventSubtitles("_default", "OnFight", "1", true, true, true) ==
+                ("fallback", "fallback", "fallback") && PhraseFilterManager.VoiceResolutions == beforeAnonymous,
+                "an unidentified speaker uses warmed fallback without a first-play file search");
+            File.WriteAllText(Path.Combine(voicesDir, "_default.jsonc"), "{'OnFight':{'1':['anonymous']}}");
+            PhraseSubtitle.InvalidateCache();
+            PhraseSubtitle.WarmCurrentLocaleAsync().GetAwaiter().GetResult();
+            Check(PhraseSubtitle.GetSubtitleForChannel("Subtitle", "_default", "OnFight", "1") == "anonymous",
+                "reload discovers a custom unidentified-speaker bank");
             var ranked = PhraseSubtitle.RankGlyphs(new[] { PhraseSubtitle.ParseVoiceTable(
                 JObject.Parse("{'Event':{'1':'<b>你你 好😀</b>','2':'好啊','General':'qqqq'}}")) });
             Check(ranked == "你好啊", "rank ties deterministically and skip markup, non-BMP, spaces and duplicate General");

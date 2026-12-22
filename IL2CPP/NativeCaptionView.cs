@@ -62,7 +62,7 @@ namespace Subtitle
                 : Vector2.zero;
             _group.alpha = native.color.a * (SubtitleManager.Instance?.CombatStackOpacity ?? 1f);
             bool wasActive = _root.gameObject.activeSelf;
-            _root.gameObject.SetActive(true);
+            if (!wasActive) _root.gameObject.SetActive(true);
 
             if (!wasActive || content != _content || !Mathf.Approximately(width, _width))
                 return Layout(content, width);
