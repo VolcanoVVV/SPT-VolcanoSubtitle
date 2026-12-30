@@ -27,7 +27,7 @@ WAV、同名 TXT/SRT 或 F8 导出目录：
 
 ## 2. 转写与校对
 
-优先使用用户已校对的文字。能访问本地录音时，可用 [批处理脚本](../../examples/VoiceExport-ToJsonc/convert_voice_export.py) 调用 Whisper，或导入与 WAV 同名的 UTF-8 TXT/SRT。两种方式都需要 WAV 目录，且输出文件应是新文件。以下命令选一条：
+优先使用用户已校对的文字。能访问本地录音时，可用 [批处理脚本](../../Subtitle/examples/VoiceExport-ToJsonc/convert_voice_export.py) 调用 Whisper，或导入与 WAV 同名的 UTF-8 TXT/SRT。两种方式都需要 WAV 目录，且输出文件应是新文件。以下命令选一条：
 
 ```powershell
 $voiceDir = 'D:\SPT\BepInEx\plugins\subtitle\VoiceExports\维尔薇'

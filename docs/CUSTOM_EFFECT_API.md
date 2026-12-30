@@ -10,7 +10,7 @@
 2. 继承 `CustomSubtitleEffect`，在 IL2CPP 的 `Load` 调用 `SubtitleEffects.Register`，给效果分配一个带命名空间的稳定 ID。
 3. 安装扩展 DLL，在 F9 → 台词管理 → 特效 → 扩展特效选择刚注册的效果、调整参数并预览。
 
-从 [墨滴示例](../examples/CustomEffect/InkDrop.cs) 开始。完整回调、参数格式和注意事项见 [AI 技术参考](ai-integration/CUSTOM_EFFECTS.md)。
+从 [墨滴示例](../Subtitle/examples/CustomEffect/InkDrop.cs) 开始。完整回调、参数格式和注意事项见 [AI 技术参考](ai-integration/CUSTOM_EFFECTS.md)。
 
 ## English
 
@@ -20,4 +20,4 @@ Starting in 2.4.0, BepInEx plugins can add effects to on-screen subtitles, scrol
 2. Extend `CustomSubtitleEffect` and call `SubtitleEffects.Register` with a stable namespaced ID from `Load` on IL2CPP.
 3. Install the extension DLL and open **F9 → Dialogue Manager → Effects → Extension Effects** to select, configure, and preview the effect.
 
-Start with the [Ink Drop example](../examples/CustomEffect/InkDrop.cs). See the [AI technical reference](ai-integration/CUSTOM_EFFECTS.md) for callbacks, parameter formats, and pitfalls.
+Start with the [Ink Drop example](../Subtitle/examples/CustomEffect/InkDrop.cs). See the [AI technical reference](ai-integration/CUSTOM_EFFECTS.md) for callbacks, parameter formats, and pitfalls.

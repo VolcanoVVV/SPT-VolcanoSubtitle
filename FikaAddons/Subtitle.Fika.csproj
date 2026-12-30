@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>Volcano.Subtitle.Fika</AssemblyName>
+    <Version>1.0.0</Version>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <SptGamePath Condition="'$(SptGamePath)' == ''">V:\EFToffline\EFToffline - 5.0debug</SptGamePath>
+    <BepInExPath>$(SptGamePath)\BepInEx</BepInExPath>
+    <FikaCorePath Condition="'$(FikaCorePath)' == ''">$(BepInExPath)\plugins\Fika\Fika.Core.dll</FikaCorePath>
+    <PackageRoot Condition="'$(PackageRoot)' == '' And '$(PackagePath)' == ''">$(MSBuildProjectDirectory)\..\ReleasePackages\$(Configuration)-5.0-FikaAddons</PackageRoot>
+    <PackagePath Condition="'$(PackagePath)' == ''">$(PackageRoot)\BepInEx\plugins\subtitle</PackagePath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="FikaPlugin.cs;FikaSession.cs" />
+    <ProjectReference Condition="'$(SubtitleCorePath)' == ''" Include="..\Subtitle\IL2CPP\Subtitle.IL2CPP.csproj" Private="false" />
+    <Reference Condition="'$(SubtitleCorePath)' != ''" Include="$(SubtitleCorePath)" Private="false" />
+    <Reference Include="$(FikaCorePath)" Private="false" />
+    <Reference Include="$(BepInExPath)\core\BepInEx.Core.dll;$(BepInExPath)\core\BepInEx.Unity.IL2CPP.dll;$(BepInExPath)\core\Il2CppInterop.Runtime.dll;$(BepInExPath)\core\Il2CppInterop.Common.dll" Private="false" />
+    <Reference Include="$(BepInExPath)\interop\Assembly-CSharp.dll;$(BepInExPath)\interop\PlayerEnums.dll;$(BepInExPath)\interop\Il2Cppmscorlib.dll;$(BepInExPath)\interop\Comfort.dll;$(BepInExPath)\interop\Comfort.Unity.dll;$(BepInExPath)\interop\CoreServices.dll;$(BepInExPath)\interop\DissonanceVoip.dll;$(BepInExPath)\interop\UnityEngine*.dll" Private="false" />
+  </ItemGroup>
+
+  <!-- An add-on maintainer can pin a released Subtitle.dll without rebuilding the core. -->
+  <Target Name="CheckSubtitleCore" BeforeTargets="ResolveAssemblyReferences" Condition="'$(SubtitleCorePath)' != ''">
+    <Error Condition="!Exists('$(SubtitleCorePath)')" Text="SubtitleCorePath must point to the released Subtitle.dll." />
+    <GetAssemblyIdentity AssemblyFiles="$(SubtitleCorePath)">
+      <Output TaskParameter="Assemblies" ItemName="_SubtitleIdentity" />
+    </GetAssemblyIdentity>
+    <Error Condition="'%(_SubtitleIdentity.Name)' != 'Subtitle' Or '%(_SubtitleIdentity.Version)' &lt; '2.4.4.0' Or '%(_SubtitleIdentity.Version)' &gt;= '2.5.0.0'"
+           Text="Fika Addons 1.0.0 requires Subtitle 2.4.4 or a later 2.4.x build." />
+  </Target>
+
+  <Target Name="CheckFika" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(FikaCorePath)')" Text="Set FikaCorePath to the official SPT 5.0 Fika.Core.dll (3.x). For a standalone build use Subtitle/IL2CPP/Subtitle.IL2CPP.csproj." />
+    <GetAssemblyIdentity AssemblyFiles="$(FikaCorePath)">
+      <Output TaskParameter="Assemblies" ItemName="_FikaIdentity" />
+    </GetAssemblyIdentity>
+    <Error Condition="'%(_FikaIdentity.Name)' != 'Fika.Core' Or !$([System.String]::Copy('%(_FikaIdentity.Version)').StartsWith('3.'))" Text="The SPT 5.0 companion requires Fika.Core 3.x." />
+  </Target>
+
+  <Target Name="Package" DependsOnTargets="Build">
+    <!-- Keep the two release roots disjoint, even when callers override PackagePath. -->
+    <Error Condition="Exists('$(PackagePath)\Subtitle.dll') Or Exists('$(PackagePath)\Volcano.Subtitle.Json.dll') Or Exists('$(PackagePath)\locales')"
+           Text="Use a separate, empty PackageRoot for the optional add-on." />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(PackagePath)" />
+  </Target>
+</Project>

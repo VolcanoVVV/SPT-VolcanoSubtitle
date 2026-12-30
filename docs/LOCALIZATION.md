@@ -11,7 +11,7 @@
 - JSON 字符串中的引号、反斜杠、换行分别用 `\"`、`\\`、`\n` 表示；支持 `//` 和 `/* ... */` 注释。
 - 修改文件后通过设置中的“重新加载本地化资源”更新缓存。格式化文本损坏时会回退默认文本并限频警告。
 
-新增代码显示文本通过 `I18n.Text` 或 `I18n.Format` 查询，并同步维护三个界面文件。运行 `dotnet run --project Tests/Regression.csproj` 检查键、格式占位符和解析。
+新增代码显示文本通过 `I18n.Text` 或 `I18n.Format` 查询，并同步维护三个界面文件。运行 `dotnet run --project Subtitle/Tests/Regression.csproj` 检查键、格式占位符和解析。
 
 配置键、路径、游戏对象名、VoiceKey、Trigger、NetId、日志技术前缀和异常堆栈保留原始标识。语言选择列表显示语言自称，玩家名及字体名保持其原名。
 

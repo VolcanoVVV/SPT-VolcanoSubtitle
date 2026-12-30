@@ -45,10 +45,10 @@ SubtitleEffects.Register(
 
 ## 示例工程
 
-[墨滴示例源码](../../examples/CustomEffect/InkDrop.cs)同时修改字形下缘颜色，并在独立绘制层中生成下落的墨滴。可在扩展特效页手动开启。
+[墨滴示例源码](../../Subtitle/examples/CustomEffect/InkDrop.cs)同时修改字形下缘颜色，并在独立绘制层中生成下落的墨滴。可在扩展特效页手动开启。
 
 ```powershell
-dotnet build examples/CustomEffect/InkDrop.csproj
+dotnet build Subtitle/examples/CustomEffect/InkDrop.csproj
 ```
 
 可通过 `GamePath` 和 `SubtitleBuild` 指定对应测试游戏和已编译的字幕 DLL。只安装与目标游戏运行时匹配的示例 DLL。

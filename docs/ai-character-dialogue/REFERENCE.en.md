@@ -2,7 +2,7 @@
 
 [简体中文](REFERENCE.md) · **English**
 
-A custom Boss can reuse stock voice audio and provide its own caption text for in-game AI speech. The same selection feeds subtitles, scrolling comments, and 3D bubbles. For a separate scripted cue, use [TryShowDialogue](../../examples/ScriptedDialogue.md). To delegate authoring and deployment, give an AI the [standalone guide](GUIDE.en.md).
+A custom Boss can reuse stock voice audio and provide its own caption text for in-game AI speech. The same selection feeds subtitles, scrolling comments, and 3D bubbles. For a separate scripted cue, use [TryShowDialogue](../../Subtitle/examples/ScriptedDialogue.md). To delegate authoring and deployment, give an AI the [standalone guide](GUIDE.en.md).
 
 ## JSONC format
 

@@ -1,0 +1,303 @@
+{
+  "Clear": {
+    "0": "Clear.",
+    "1": "All clear.",
+    "2": "It's all checked out.",
+    "3": "Nobody here.",
+    "4": "It's clear.",
+    "5": "Sector clear.",
+    "6": "Area clear."
+  },
+  "EnemyDown": {
+    "0": "Threat eliminated.",
+    "1": "One down.",
+    "2": "This one's finished.",
+    "3": "Enemy down.",
+    "4": "Enemy killed.",
+    "5": "BEAR down.",
+    "6": "One down!",
+    "7": "This one's finished!",
+    "8": "Drop that motherfucker!",
+    "9": "Got this motherfucker!",
+    "10": "Enemy killed!",
+    "11": "BEAR down!"
+  },
+  "EnemyHit": {
+    "0": "Got him.",
+    "1": "He's hit.",
+    "2": "Target hit.",
+    "3": "Direct hit."
+  },
+  "FriendlyFire": {
+    "0": "Friendly fire!",
+    "1": "Watch where you're shooting, goddammit!",
+    "2": "Friendly fire, you fucking idiot!",
+    "3": "Stop shooting friendlies, asshole!"
+  },
+  "GetInCover": {
+    "0": "Take fucking cover!",
+    "1": "Cover your ass!"
+  },
+  "GoForward": {
+    "0": "Go forward.",
+    "1": "Go ahead."
+  },
+  "Gogogo": {
+    "0": "Go!",
+    "1": "Go, go, go!",
+    "2": "Let's do this!",
+    "3": "Go."
+  },
+  "HandBroken": {
+    "0": "My hand's broken!",
+    "1": "Oh, I just fractured my hand!",
+    "2": "Aw, damn it! I just broke my arm!",
+    "3": "My arm's fucked!"
+  },
+  "Hit": {
+    "0": "Ugh!",
+    "1": "Ugh!",
+    "2": "Ah!",
+    "3": "Hoh!",
+    "4": "Ugh!",
+    "5": "Yeah!",
+    "6": "Oh.",
+    "7": "Ha!",
+    "8": "Ugh!",
+    "9": "Mm.",
+    "10": "Oh, fuck.",
+    "11": "Ah!",
+    "12": "Mmm…",
+    "13": "Ah!",
+    "14": "Aargh!"
+  },
+  "HoldPosition": {
+    "0": "Hold position.",
+    "1": "Hold this point!",
+    "2": "[Hold position]",
+    "3": "Just fucking hold this position!",
+    "4": "Hold position.",
+    "5": "[Hold position]",
+    "6": "Hold this point.",
+    "7": "Dig in."
+  },
+  "HurtHeavy": {
+    "0": "I'm a goner, boys.",
+    "1": "I'm out.",
+    "2": "This is the end for me.",
+    "3": "Go on without me. I'm done.",
+    "4": "I need some fucking meds!"
+  },
+  "HurtLight": {
+    "0": "Yep. I'm hurt.",
+    "1": "Oh, I caught a hit.",
+    "2": "Oh, I'm hit!",
+    "3": "Oh, shit! I'm hit!",
+    "4": "Shit! I'm fucking hit!"
+  },
+  "HurtMedium": {
+    "0": "No, I'm hit!",
+    "1": "Yep, I'm a little fucked up over here.",
+    "2": "Oh, fuck! They got me!",
+    "3": "Oh shit, they got me."
+  },
+  "LegBroken": {
+    "0": "Aw shit, my leg's broken!",
+    "1": "Oh, my leg is done.",
+    "2": "My leg's fucked!"
+  },
+  "Look": {
+    "0": "Keep your eyes peeled.",
+    "1": "Hey! Stay clear!",
+    "2": "Hey, heads up!",
+    "3": "Don't fuck up.",
+    "4": "Everybody stay sharp."
+  },
+  "LootBody": {
+    "0": "Look.",
+    "1": "Check him.",
+    "2": "Search him."
+  },
+  "LootContainer": {
+    "0": "Here's a place to search.",
+    "1": "Need to search this."
+  },
+  "NeedAmmo": {
+    "0": "I need ammo!",
+    "1": "Ammo! Anyone!",
+    "2": "I'm empty!",
+    "3": "Need some ammo!"
+  },
+  "NeedMedkit": {
+    "0": "I need a medkit.",
+    "1": "(Calls for medical help)",
+    "2": "I need to be patched up.",
+    "3": "Do you have any meds?",
+    "4": "Oh man, I need a doctor."
+  },
+  "NeedWeapon": {
+    "0": "I need a weapon.",
+    "1": "Need a gun."
+  },
+  "Negative": {
+    "0": "Negative.",
+    "1": "No."
+  },
+  "NoisePhrase": {
+    "0": "Did you hear that?",
+    "1": "Quiet! What the hell?",
+    "2": "I hear noise. Quiet."
+  },
+  "OnAgony": {
+    "0": "(Groaning in pain)",
+    "1": "(Groaning in pain)",
+    "2": "Ah! Ah! Ah!",
+    "3": "Ugh…",
+    "4": "Oh… Oh… Oh…"
+  },
+  "OnBeingHurt": {
+    "0": "No, I'm hit!",
+    "1": "Yep, I'm a little fucked up over here.",
+    "2": "Oh, fuck! They got me!",
+    "3": "Oh shit, they got me."
+  },
+  "OnBeingHurtDissapoinment": {
+    "0": "I'm a goner, boys.",
+    "1": "I'm out.",
+    "2": "This is the end for me.",
+    "3": "Go on without me. I'm done.",
+    "4": "I need some fucking meds!"
+  },
+  "OnBreath": {
+    "0": "(Heavy breathing)",
+    "1": "(Heavy breathing)",
+    "2": "(Heavy breathing)",
+    "3": "(Heavy breathing)",
+    "4": "(Heavy breathing)"
+  },
+  "OnDeath": {
+    "0": "Gah!",
+    "1": "Aargh!",
+    "2": "(Dying groan)",
+    "3": "Ha…",
+    "4": "Oh…",
+    "5": "Ah…",
+    "6": "(Dying groan)"
+  },
+  "OnEnemyDown": {
+    "0": "Threat eliminated.",
+    "1": "One down.",
+    "2": "This one's finished.",
+    "3": "Enemy killed.",
+    "4": "Enemy down.",
+    "5": "Enemy killed!",
+    "6": "Got this motherfucker!",
+    "7": "Drop that motherfucker!",
+    "8": "This one's finished!",
+    "9": "One down!"
+  },
+  "OnEnemyGrenade": {
+    "0": "Enemy frag!",
+    "1": "Get down! Frag!",
+    "2": "Fuck! Enemy frag!"
+  },
+  "OnFight": {
+    "0": "Fuck you!",
+    "1": "Shut up, goddammit!",
+    "2": "Just die already!",
+    "3": "Drop your weapons and give up! Do it now!",
+    "4": "Keep on coming!",
+    "5": "Bastard!",
+    "6": "(Angry shout)",
+    "7": "Piece of shit!",
+    "8": "You motherfucker!",
+    "9": "Asshole!",
+    "10": "Shut up! Shut the fuck up!",
+    "11": "Aaaah!",
+    "12": "Cocksucker!",
+    "13": "Son of a bitch!",
+    "14": "You piece of shit!"
+  },
+  "OnFirstContact": {
+    "0": "USEC spotted!",
+    "1": "Straight ahead.",
+    "2": "Contact!",
+    "3": "I see the enemy!",
+    "4": "Enemy front!",
+    "5": "Dickhead front!",
+    "6": "One of those shitheads over there!",
+    "7": "BEAR front!",
+    "8": "BEAR spotted!",
+    "9": "Scav spotted!",
+    "10": "Scav over there!"
+  },
+  "OnFriendlyDown": {
+    "0": "Friendly down!",
+    "1": "We have casualties!"
+  },
+  "OnGoodWork": {
+    "0": "Good one.",
+    "1": "Nice work, man."
+  },
+  "OnGrenade": {
+    "0": "Throwing frag!",
+    "1": "Frag out!"
+  },
+  "OnLostVisual": {
+    "0": "Damn it! He's gone!",
+    "1": "Where are you?",
+    "2": "Stop hiding!",
+    "3": "Come out, you coward!"
+  },
+  "OnMutter": {
+    "0": "Hmm…",
+    "1": "Hmm.",
+    "2": "What the hell was that?",
+    "3": "Just stay focused, guys.",
+    "4": "Make sure we do a clean sweep.",
+    "5": "Damn it!"
+  },
+  "OnRepeatedContact": {
+    "0": "I see him.",
+    "1": "Enemy spotted!",
+    "2": "There they are, fuckers!"
+  },
+  "OnSix": {
+    "0": "On our six.",
+    "1": "Contact rear!"
+  },
+  "OnWeaponJammed": {
+    "0": "I'm jammed!",
+    "1": "Ah shit, my weapon's jammed!",
+    "2": "Weapon's jammed!"
+  },
+  "OnWeaponReload": {
+    "0": "Reloading!",
+    "1": "Changing mag.",
+    "2": "I need to reload.",
+    "3": "I need to change mags.",
+    "4": "Mag change."
+  },
+  "Roger": {
+    "0": "Yes.",
+    "1": "Roger that.",
+    "2": "Affirmative.",
+    "3": "Confirmed."
+  },
+  "StartHeal": {
+    "0": "Cover me. I'm healing."
+  },
+  "Stop": {
+    "0": "Stop.",
+    "1": "Hold up.",
+    "2": "Stop!"
+  },
+  "Suppress": {
+    "0": "Suppressive fire!",
+    "1": "Keep them pinned down!"
+  },
+  "WeaponBroken": {
+    "0": "Damn it! My gun's gone!",
+    "1": "Can't fire. My gun's fucking broken."
+  }
+}

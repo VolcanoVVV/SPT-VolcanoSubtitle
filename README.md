@@ -8,9 +8,20 @@
 
 在 SPT 中，把玩家、AI 和实验室广播的语音显示为字幕。角色说话时，模组按实际播放的录音查找本地台词，可显示为屏幕字幕、弹幕或头顶 3D 气泡。界面支持中、英、俄三种语言，逐句翻译的覆盖度随声线和语言而异。
 
-本分支的 **2.4.3** 适用于 SPT 5.0.0。GitHub 安装包的新配置默认使用英文，可在 F9 切换语言。
+本分支的 **2.4.4** 适用于 SPT 5.0.0。GitHub 安装包的新配置默认使用英文，可在 F9 切换语言。
 
 `main` 只构建 SPT 5.0 IL2CPP。旧版 Mono 的必要维护请切换至 [4.1-legacy](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/tree/4.1-legacy)。
+
+## 两条开发线
+
+| 项目 | 负责内容 | 如何安装 |
+| --- | --- | --- |
+| [Subtitle · 本体 2.4.4](Subtitle/) | 语音查找、字幕、弹幕、3D 气泡、F9、特效和语言资源 | 所有玩家安装[本体](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/download/2.4.4/VolcanoSubtitle-2.4.4-SPT-5.0.zip) |
+| [FikaAddons · 扩展 1.0.0](FikaAddons/) | Fika 角色同步信息、玩家事件、观战和自由视角 | Fika 玩家在本体上加装[扩展](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/download/2.4.4/VolcanoSubtitle-Fika-Addons-1.0.0-SPT-5.0.zip) |
+
+两条开发线独立维护版本号。贡献字幕功能或台词请修改 `Subtitle/`，适配 Fika 公开接口请修改 `FikaAddons/`。本体可以独立编译和使用。详见[开发手册](BUILDING.md)与[兼容说明](docs/FIKA.md)。
+
+> 这次补入的台词尚未逐条对照原声校对，可能存在听写或翻译错误。反馈时请附语言、声线、事件和编号。
 
 ## 安装与第一次使用
 
@@ -27,6 +38,8 @@ F9 根据当前语言显示各频道的字体选项。英文只显示英文字�
 个人数据存放在 BepInEx/plugins/subtitle/user/，其中 dialogue 保存自定义台词，effects 保存手写和编辑器特效规则。首次启动会先迁移 BepInEx/subtitle/ 中的旧数据，再迁移 config 中的旧版字幕 JSON。目标文件已存在时，旧副本归入 user/archive/，不会覆盖当前文件。主配置仍在 BepInEx/config/。
 
 FontReplace 是可选字体包。卸载前请备份插件目录中的个人数据、预设和修改过的资源，再移除 BepInEx/plugins/subtitle/。源码与发布包的功能差异可对照[更新记录](CHANGELOG.md)。
+
+**Fika 联机玩家**请先安装官方 Fika 和字幕本体，再把扩展包中的 `BepInEx` 合并到客户端游戏目录。官方 Fika 3.0.0 已完成离线验证，其他兼容的 3.x 正式版可通过版本检查。尚未实测多人战局。[安装与排查](docs/FIKA.md)
 
 ## 常用操作
 

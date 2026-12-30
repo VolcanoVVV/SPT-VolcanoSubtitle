@@ -1,5 +1,14 @@
 # 更新记录
 
+## [2.4.4](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/tag/2.4.4) · SPT 5.0
+
+- 将[字幕本体 2.4.4](Subtitle/) 与 [Fika Addons 1.0.0](FikaAddons/) 分开开发、打包和维护。单机玩家只需本体，联机扩展依赖本体和官方 Fika 3.x 客户端。
+- 使用 Fika 的公开角色信息修正加入端将 Boss 随从识别为 Scav 的问题。适配观战、自由视角、发声者查找、重连和语音去重。已用官方 3.0.0 做离线检查，尚未实测多人战局。
+- 修复禁用通用台词后可能误报台词缺失的问题，补齐“发现敌人”相关台词，并按明确的角色信息区分 Scourge 和 Wedge。
+- 中英俄合计补入 2,407 条缺失文本，另修正 91 条原有文本。默认表覆盖全部 112 个语音事件。补录尚未逐条对照原声校对，可能有听写或翻译错误。
+
+[SPT Mod 英中双语公告](docs/releases/SPT-Mod-2.4.4.md)
+
 ## 2.4.3 · SPT 5.0.0
 
 - 适配 SPT 5.0.0 正式版。使用独立的 `Volcano.Subtitle.Json.dll`，避免与游戏的 JSON 程序集冲突。4.1.7 使用单独的 Mono 安装包。

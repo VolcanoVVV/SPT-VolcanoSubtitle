@@ -1,0 +1,1686 @@
+// Volcano Subtitle — русская локализация интерфейса
+// Идентификаторы параметров изменять нельзя.
+{
+  "Common": {
+    "Hud.Open": "Открыть редактор HUD",
+    "Hud.Title": "Панорамный редактор HUD",
+    "Hud.Live": "Вид из игры",
+    "Hud.Warehouse": "Снимок склада · персонаж в 15 м",
+    "Hud.Reset": "Сбросить разметку",
+    "Hud.Save": "Сохранить и вернуться",
+    "Hud.Cancel": "Отменить и вернуться (Esc)",
+    "Hud.Help": "Перетаскивайте примеры · Esc — отмена · Внешняя рамка — безопасная зона 95%",
+    "Hud.Inspector": "Инспектор",
+    "Hud.Replay": "Воспроизвести: {0}",
+    "Hud.Subtitle": "Субтитры",
+    "Hud.Danmaku": "Бегущие субтитры",
+    "Hud.Bubble": "3D-реплика",
+    "Hud.Position": "Вручную · X {0:P0} / Y {1:P0}",
+    "Hud.Top": "От верхнего края {0:P0}",
+    "Hud.Band": "Высота области {0:P0}",
+    "Hud.Offset": "Смещение над головой {0:+0.00;-0.00;0.00} м",
+    "Hud.Distance": "Тестовое расстояние {0:0} м",
+    "Hud.FontSize": "Размер шрифта {0:0} пикс.",
+    "Hud.BackgroundOpacity": "Непрозрачность фона {0:P0}",
+    "Hud.Speed": "Скорость движения {0:0} пикс./с",
+    "Hud.Opacity": "Непрозрачность текста {0:P0}",
+    "Hud.BubbleReference": "Положение относительно головы говорящего",
+    "Hud.SaveError": "Не удалось сохранить. Проверьте журнал и повторите попытку.",
+    "Enum.TextAnchorOption.Custom": "Вручную",
+    "Player.Overwrite": "Заменить?",
+    "Player.Variants": "Случайная реплика из {0} · нажмите для просмотра",
+    "Player.RandomOverride": "Сохранение заменит все варианты одной репликой. Перенос строки не разделяет реплики.",
+    "Player.FixedOverride": "Задан свой текст. Верните случайный выбор, чтобы использовать оригиналы.",
+    "Player.FixedText": "Общая реплика · перенос строки внутри одной реплики",
+    "Player.PreviewOption": "Просмотр оригинала · вариант",
+    "Player.KeepRandom": "Оставьте пустым для случайного выбора",
+    "Player.RestoreRandom": "Вернуть варианты",
+    "Player.Random": "Случайно",
+    "Player.Fallback": "Разрешить общую реплику при отсутствии точной",
+    "Player.Fixed": "Свой текст",
+    "Player.FindEvent": "Название или код события…",
+    "Player.NoEvents": "Нет совпадений. Очистите поиск для показа всех событий.",
+    "Player.GlobalHint": "Общие правила для всех голосов. Нажмите строку для переключения.",
+    "Player.EventHint": "Нажмите название для просмотра реплик. Переключатель справа.",
+    "Player.AllHint": "Все каналы · правка реплики копирует всё правило события.",
+    "Player.Enabled": "Включено",
+    "Player.Disabled": "Отключено",
+    "Player.Brand": "Volcano Subtitle",
+    "Player.Tagline": "Субтитры в реальном времени",
+    "Player.TabGeneral": "Общие",
+    "Player.TabDisplay": "Отображение",
+    "Player.TabEffects": "Эффекты",
+    "Player.TabPresets": "Пресеты",
+    "Player.TabPreferences": "Система",
+    "Player.Streamer": "Режим стримера",
+    "Player.EffectDemo": "Просмотр эффектов",
+    "Player.DemoHelp": "Выберите эффект для сравнения трёх каналов без изменения настроек. Для сочетания эффектов и выбора слов откройте «Эффекты» у нужной реплики в менеджере.",
+    "Player.DemoNote": "Просмотр игнорирует переключатели каналов и эффектов. Диктор доступен только в субтитрах.",
+    "Player.Basics": "Пресеты и язык",
+    "Player.OptionLevels": "Видимость настроек",
+    "Player.Typography": "Шрифты и текст",
+    "Player.Timing": "Время и скорость",
+    "Player.Decoration": "Обводка, тень и фон",
+    "Player.Motion": "Анимация и масштаб",
+    "Player.Effects": "Эффекты субтитров",
+    "Player.HearingInline": "Учитывать слух, гарнитуру и состояние.",
+    "Player.StreamerInline": "Скрывать брань во всех каналах.",
+    "Player.Assist": "Дополнительно",
+    "Player.Saved": "Настройки сохранены. Изменения вступают в силу сразу.",
+    "Player.Live": "Предпросмотр · Пример сцены",
+    "Player.NoChannel": "Для этой роли нет активных каналов. Включите канал в быстрой настройке.",
+    "Player.OtherOptions": "Другие настройки",
+    "Player.SharedDialogue": "Реплики и эффекты",
+    "Player.SharedFilters": "Правила показа",
+    "PresetShare.Dialogue": "Пакет реплик и эффектов",
+    "PresetShare.Filters": "Пресет правил показа",
+    "PresetShare.Drop": "Поместите JSON или JSONC в эту папку и обновите список: {0}",
+    "PresetShare.Load": "Загрузить",
+    "PresetShare.Create": "Создать файл",
+    "PresetShare.CopyFolder": "Копировать путь",
+    "PresetShare.Error": "Не удалось обработать пресет. Подробности в журнале.",
+    "PresetShare.Empty": "Нет сохранённых реплик или эффектов.",
+    "PresetShare.Merged": "Добавлено: {0}. Сохранено существующих: {1}.",
+    "PresetShare.FilterConfirm": "Нажмите ещё раз для замены правил указанных каналов. Будет сохранена резервная копия.",
+    "PresetShare.ExportLine": "Экспорт реплики",
+    "Player.Edited": "Изменено",
+    "Player.Quick": "Быстрая настройка",
+    "Player.Subtitle": "Субтитры",
+    "Player.Roles": "Роли и цвета",
+    "Player.Hearing": "Слышимость и дальность",
+    "Player.Combat": "Видимость в бою",
+    "Player.Language": "Языки и перевод",
+    "Player.Presets": "Пресеты",
+    "Player.System": "Интерфейс и управление",
+    "Player.Compat": "Совместимость",
+    "Player.Tools": "Для разработчиков",
+    "Player.Channels": "Каналы показа",
+    "Player.Appearance": "Оформление",
+    "Player.Common": "Основные настройки",
+    "Player.Size": "Размер субтитров",
+    "Player.Position": "Положение на экране",
+    "Player.Style": "Выбор и сохранение",
+    "Player.Visibility": "Видимые роли",
+    "Player.Lines": "Цвета реплик",
+    "Player.Names": "Цвета имён",
+    "Player.More": "Точная настройка",
+    "Player.Placement": "Положение и пределы",
+    "Player.Content": "Что показывать",
+    "Player.PresetHint": "Пресет может изменить активные каналы, дальность и другие параметры.",
+    "Player.Results": "Результаты поиска",
+    "Player.NoResults": "Ничего не найдено. Попробуйте «шрифт» или «дальность».",
+    "Player.Search": "Поиск настроек…",
+    "Player.Personalize": "Персонализация",
+    "Player.Preferences": "Система",
+    "Player.AllVoices": "Все реплики",
+    "Player.Recent": "Недавние",
+    "Player.Mine": "Мои изменения",
+    "Player.Rules": "Правила показа",
+    "Player.FindLine": "Текст, голос, событие или ID…",
+    "Player.Guide": "Выберите реплику\n\nИщите по всем голосам в центре.\nДля добавления выберите голос слева.",
+    "Player.GuideShort": "Выберите реплику, чтобы изменить текст, показ или эффекты.",
+    "Player.Details": "Реплика",
+    "Player.Shared": "Общая реплика. Изменения затронут и другие записи или персонажей.",
+    "Player.MineHint": "Текст, правила и эффекты",
+    "Player.RecentHint": "Реплики этого сеанса",
+    "Player.Scanning": "Поиск реплик…",
+    "Player.EmptyRecent": "Пока пусто. Войдите в рейд или откройте «Все реплики».",
+    "Player.EmptyMine": "Изменённые реплики появятся здесь.",
+    "Player.Fx": "Эффект",
+    "Player.Rule": "Правило",
+    "Player.AddVoice": "Добавить голос",
+    "Player.VoiceKey": "Введите VoiceKey",
+    "Player.Confirm": "Вернуть?",
+    "Player.Cancel": "Отмена",
+    "Player.SwitchHint": "Сохраните или отмените изменения.",
+    "DialogueManager.Title": "Управление репликами",
+    "DialogueManager.Hint": "Редактирование текста реплик, правил показа для каждого канала и эффектов субтитров.",
+    "DialogueManager.Batch": "Групповые фильтры",
+    "DialogueManager.Back": "Назад",
+    "DialogueManager.BatchUnsaved": "Сохраните групповые правила или нажмите «Обновить», чтобы отменить изменения.",
+    "DialogueManager.GlobalRules": "Общие голосовые события",
+    "DialogueManager.Text": "Текст",
+    "DialogueManager.Display": "Показ",
+    "DialogueManager.VoiceInfo": "Сведения об озвучке",
+    "DialogueManager.SelectLine": "Раскройте голосовое событие и выберите реплику.",
+    "DialogueManager.Allow": "Разрешить",
+    "DialogueManager.Block": "Скрыть",
+    "DialogueManager.Inherit": "Наследовать",
+    "DialogueManager.ChannelOff": "Канал отключён",
+    "DialogueManager.GeneralAllowed": "Разрешена подстановка общей реплики",
+    "DialogueManager.DisplayHint": "Здесь показан результат фильтрации реплики. На показ также влияют роль, расстояние и боевые настройки.",
+    "DialogueManager.GlobalDisabled": "Голосовое событие отключено общим правилом",
+    "DialogueManager.GlobalGeneralOnly": "Общее правило разрешает только общие реплики",
+    "DialogueManager.VoiceDisabled": "Озвучка отключена",
+    "DialogueManager.EventDisabled": "Событие отключено для этой озвучки",
+    "DialogueManager.EventGeneralOnly": "Для этого события используются только общие реплики",
+    "DialogueManager.GeneralRule": "Откройте «Правила показа» для общих реплик",
+    "DialogueManager.Explicit": "Отдельное правило для этой реплики",
+    "DialogueManager.Inherited": "Унаследованное правило",
+    "DialogueManager.EffectScope": "Все каналы · {0}",
+    "DialogueManager.EffectsOff": "Эффекты субтитров отключены",
+    "AiRoleVisibility.Group": "Показ реплик ботов по ролям",
+    "AiRoleVisibility.Hint": "Выберите, реплики каких ботов показывать в этом канале. Настройка не влияет на реплики игроков, включая товарищей по команде.",
+    "Diagnostic.FILTER: AI role disabled": "Скрыто: отключены реплики этого типа ботов",
+    "CustomDialogue.OriginalLanguage": "Язык озвучки · {0}",
+    "CustomDialogue.OriginalDefault": "По умолчанию ({0})",
+    "CustomDialogue.OriginalUnknown": "Неизвестно",
+    "CustomDialogue.EnterVoiceKey": "Введите действительный VoiceKey в строку поиска голосов.",
+    "Enum.BilingualMode.Off": "Выкл.",
+    "Enum.BilingualMode.English": "Английский оригинал",
+    "Enum.BilingualMode.Russian": "Русский оригинал",
+    "Enum.BilingualMode.EnglishAndRussian": "Английский и русский оригинал",
+    "Enum.DistanceOriginMode.Auto": "Автоматически",
+    "Enum.DistanceOriginMode.Player": "Персонаж",
+    "Enum.DistanceOriginMode.Camera": "Текущая камера",
+    "VoiceRange.CameraDistance": "Дальность от камеры (м)",
+    "VoiceRange.CameraBubbleHint": "Ближняя граница действует в обоих режимах. Когда для персонажа учитывается слух, правый ползунок задаёт дальность от камеры.",
+    "Player.HearingCamera": "Для камеры действуют фиксированные дальности без учёта слуха.",
+    "Enum.CombatSubtitleMode.Off": "Выкл.",
+    "Enum.CombatSubtitleMode.Hide": "Плавно скрывать",
+    "Enum.CombatSubtitleMode.Dim": "Снижать непрозрачность",
+    "NativeNarration.Label": "Рассказчик",
+    "NativeNarration.Sample": "Здесь давно никого не было.",
+    "CustomDialogue.Title": "Редактор реплик",
+    "CustomDialogue.Language": "Язык реплик · {0}",
+    "CustomDialogue.Search": "Поиск события, NetId или текста",
+    "CustomDialogue.Add": "Добавить",
+    "CustomDialogue.Trigger": "Событие, например OnFight",
+    "CustomDialogue.Original": "Исходный текст",
+    "CustomDialogue.NoOriginal": "Исходного текста нет",
+    "CustomDialogue.Edit": "Свой текст",
+    "CustomDialogue.Enter": "Введите реплику",
+    "CustomDialogue.Revert": "Восстановить",
+    "CustomDialogue.Discard": "Отменить правки",
+    "CustomDialogue.Hint": "Выберите язык реплик и разверните голосовое событие. Изменения сохраняются отдельно для каждого языка.",
+    "CustomDialogue.Unsaved": "Сначала сохраните или отмените правки.",
+    "CustomDialogue.NoMatches": "Реплики не найдены.",
+    "CustomDialogue.NeedKey": "Укажите событие и NetId.",
+    "CustomDialogue.Restored": "Исходный текст восстановлен.",
+    "CustomDialogue.OpenFailed": "Не удалось открыть редактор реплик. Проверьте журнал.",
+    "Diagnostic.FILTER: shared dialogue source": "Отфильтровано: канал запрещает источник общей реплики",
+    "Diagnostic.Custom": "Своя реплика: ",
+    "WindowTitle": "Volcano Subtitle — настройки",
+    "Close": "Закрыть",
+    "PreviewTitle": "Предпросмотр",
+    "HintBarDefault": "Наведите указатель на параметр, чтобы увидеть его описание.",
+    "BtnRefresh": "Обновить",
+    "Debug.ExportVoice": "Экспорт реплик",
+    "Debug.ExportProgress": "Экспорт {0}: {1}/{2} (экспортировано {3}, пропущено {4}, ошибок {5})",
+    "Debug.ExportCapture": "Запись потокового звука {0}/{1}: {2} / {3} / №{4}",
+    "Debug.ExportDone": "Экспорт завершён: {0}; экспортировано {1}, пропущено {2}, ошибок {3}\nПапка: {4}",
+    "Debug.StopPlayback": "Остановить",
+    "Debug.CancelExport": "Отменить экспорт",
+    "Debug.ExportCancelPending": "Экспорт отменяется…",
+    "Debug.ExportCanceled": "Экспорт отменён.\n",
+    "Debug.OpenVoiceBrowser.Label": "Просмотр и экспорт реплик",
+    "Debug.OpenVoiceBrowser.Button": "Открыть",
+    "Debug.OpenVoiceBrowser.Tooltip": "Просмотр, прослушивание и экспорт аудио по VoiceKey, Trigger и NetId. Сначала включите инструменты разработчика и войдите в убежище или рейд.",
+    "Perf.TestOff": "Случайные эффекты · Выкл.  |  Нажмите для теста субтитров, данмаку и реплик над головой",
+    "Perf.TestOn": "Случайные эффекты · Вкл. до выхода из игры  |  Нажмите для отключения",
+    "Perf.TestDisabled": "Сначала включите эффекты реплик в общих настройках",
+    "Perf.Title": "Диагностика производительности",
+    "Perf.Start": "Начать запись",
+    "Perf.Restart": "Новая запись",
+    "Perf.Stop": "Остановить",
+    "Perf.Reset": "Очистить",
+    "Perf.Export": "Экспорт JSON",
+    "Perf.Off": "Выключено",
+    "Perf.Live": "Идёт запись",
+    "Perf.Frozen": "Остановлено",
+    "Perf.State": "{0}    ·    Кадры {1}    ·    Реплики {2}",
+    "Perf.Metric": "Время (мс)",
+    "Perf.Mean": "Среднее",
+    "Perf.P95": "P95",
+    "Perf.Peak": "Пик",
+    "Perf.Total": "Всего за кадр",
+    "Perf.Voice": "Обработка реплики",
+    "Perf.Stack": "Субтитры",
+    "Perf.Danmaku": "Бегущая строка",
+    "Perf.Bubble": "3D-облачка",
+    "Perf.Effects": "Эффекты и глифы",
+    "Perf.Observer": "Камера и интерфейс",
+    "Perf.UpdateInterval": "Интервал обновления игры",
+    "Perf.ReadTable": "Загрузка реплик",
+    "Perf.Cache": "Попадания {0}   ·   Промахи {1}   ·   Память {2} КиБ/кадр",
+    "Perf.Path": "Отчёты в BepInEx/plugins/subtitle/user/diagnostics",
+    "Perf.Saved": "Сохранено",
+    "Perf.Error": "Ошибка экспорта. Проверьте права на папку и журнал игры.",
+    "Perf.Help": "Запись продолжается при закрытом F9. Замеры за последние 600 кадров или реплик. Время в основном потоке может пересекаться. Новая запись заменяет предыдущую.",
+    "Debug.OpenDiagnostics.Label": "События и диагностика ресурсов",
+    "Debug.OpenDiagnostics.Button": "Открыть",
+    "Debug.OpenDiagnostics.Tooltip": "Открывает инспектор голосовых событий и проверку ресурсов текущего языка.",
+    "Debug.ReloadLocale.Label": "Перезагрузить локализацию",
+    "Debug.ReloadLocale.Button": "Перезагрузить",
+    "Debug.ReloadLocale.Tooltip": "Очищает кэш реплик, ролей, слов режима стримера и объявлений, затем перечитывает файлы текущего языка.",
+    "Debug.Diagnostics.Title": "Диагностика субтитров",
+    "Debug.Diagnostics.Events": "События",
+    "Debug.Diagnostics.Resources": "Проверка ресурсов",
+    "Debug.Diagnostics.Clear": "Очистить",
+    "Debug.Diagnostics.Copy": "Копировать",
+    "Debug.Scan.Header": "Текущий язык: {0}",
+    "Debug.Scan.Directory": "Папка: {0}",
+    "Debug.Scan.Missing": "Файл не найден",
+    "Debug.Scan.NoVoiceFolder": "Для этого языка нет папки реплик персонажей; будет использован Default_Voice.",
+    "Debug.Scan.VoiceSummary": "Файлов персонажей: {0}; ошибок разбора: {1}; событий без General: {2}",
+    "Debug.Scan.Result": "Проверка завершена: ошибок — {0}.",
+    "Debug.World3DUnavailable": "Для проверки 3D-облаков войдите в убежище или рейд.",
+    "Debug.World3DPlaceholder": "Это проверочное 3D-облако.",
+    "Debug.RequiresGameWorld": "Для просмотра реплик войдите в убежище или рейд.",
+    "Debug.LocaleReloaded": "Ресурсы текущего языка перезагружены.",
+    "TestWorld3D.Label": "Случайная проверка 3D-облака",
+    "TestWorld3D.Button": "Показать",
+    "TestWorld3D.Tooltip": "Показывает случайное 3D-облако у локального игрока; требуется убежище или рейд.",
+    "Apply.Saved": "Готово",
+    "Apply.Done": "Готово",
+    "Apply.Failed": "Ошибка",
+    "Apply.SaveError": "Не удалось сохранить настройки. Проверьте журнал.",
+    "Apply.FontError": "Не удалось применить шрифт. Проверьте журнал.",
+    "BtnApply": "Применить",
+    "ToggleOn": "Вкл.",
+    "ToggleOff": "Выкл.",
+    "Speaker.Self": "Вы",
+    "Speaker.Teammate": "Напарник",
+    "Speaker.Unknown": "Неизвестный",
+    "Phrase.UnknownVoice": "(неизвестный голос)",
+    "Phrase.MissingText": "(непереведённая речь)",
+    "Category.Other": "Прочее",
+    "Settings.AdvancedTag": "ДОП",
+    "DialogueEffect.Replay": "Повторить",
+    "DialogueEffect.Whole": "Вся реплика",
+    "DialogueEffect.Phrase": "Слово или фраза",
+    "DialogueEffect.SelectHint": "Выделите текст и нажмите «Выбрать» или введите фразу ниже.",
+    "DialogueEffect.Use": "Выбрать",
+    "DialogueEffect.Target": "Введите слово или фразу",
+    "DialogueEffect.Variant": "Случайный вариант {0} / {1}",
+    "DialogueEffect.Draft": "Не сохранено",
+    "DialogueEffect.Try": "Только просмотр",
+    "DialogueEffect.Saved": "Сохранено",
+    "DialogueEffect.ShakeHint": "Текст слегка дрожит и постепенно замирает.",
+    "DialogueEffect.GarbleHint": "Вместо текста ненадолго появляются случайные символы.",
+    "DialogueEffect.BlurHint": "Текст остаётся размытым до исчезновения субтитра.",
+    "DialogueEffect.All": "Все совпадения",
+    "DialogueEffect.Nth": "Только совпадение № {0}",
+    "DialogueEffect.Hits": "Совпадений в реплике: {0}",
+    "DialogueEffect.Coverage": "Вариантов с эффектом: {0}/{1}",
+    "DialogueEffect.Confirm": "Удалить?",
+    "Studio.Extensions": "Расширения эффектов",
+    "Studio.Extension": "Выбор расширения",
+    "Studio.ExtensionEmpty": "Расширения эффектов не установлены.",
+    "Studio.ExtensionMatch": "Пустое поле выбирает всю реплику",
+    "Studio.ExtensionOccurrence": "Номер совпадения",
+    "Studio.ExtensionAll": "0 — все совпадения",
+    "Studio.ExtensionJson": "Параметры JSON",
+    "Studio.ExtensionMissing": "Расширение отсутствует. Его настройки можно оставить или удалить.",
+    "Studio.ExtensionHelp": "Параметры задаёт расширение. Включите его для предпросмотра.",
+    "Studio.ExtensionInvalid": "Введите объект JSON и неотрицательный номер совпадения.",
+    "Studio.Wave": "Волна",
+    "Studio.Jitter": "Дрожь букв",
+    "Studio.Pulse": "Пульсация",
+    "Studio.Breathe": "Затухание",
+    "Studio.WaveHint": "Буквы по очереди поднимаются и опускаются волной.",
+    "Studio.JitterHint": "Каждая буква дрожит в своём направлении.",
+    "Studio.PulseHint": "Буквы увеличиваются и возвращаются к исходному размеру. При сильном увеличении они могут перекрываться.",
+    "Studio.BreatheHint": "Текст плавно бледнеет и снова проявляется. Чем больше глубина, тем прозрачнее буквы.",
+    "Studio.Height": "Амплитуда волны",
+    "Studio.Scale": "Увеличение",
+    "Studio.Fade": "Глубина затухания",
+    "Studio.Cycles": "Частота цикла",
+    "Studio.Style": "Оформление",
+    "Studio.Once": "Кратко",
+    "Studio.Continuous": "До конца реплики",
+    "Studio.Bold": "Жирный",
+    "Studio.Italic": "Курсив",
+    "Studio.Original": "Исходный",
+    "Studio.Loop": "Повтор",
+    "Studio.Parameters": "Параметры эффекта",
+    "Studio.Incomplete": "Проверьте настройки",
+    "Studio.Empty": "Нет эффектов",
+    "Studio.Stack": "Эффекты  {0} / {1}",
+    "Studio.ShakeLoop": "Текст дрожит до конца реплики.",
+    "Studio.Noise": "Символы меняются с заданной частотой. Чем выше доля замен, тем сложнее читать текст.",
+    "Studio.StyleHint": "Сочетайте жирный шрифт, курсив и цвет. Исходный текст не изменится.",
+    "Studio.NeedStyle": "Выберите начертание или цвет.",
+    "Studio.GetStarted": "Включите переключатель или измените параметр, чтобы включить выбранный эффект.",
+    "Studio.Combine": "Сочетайте эффекты и задавайте для каждого свой фрагмент текста.",
+    "Studio.Clear": "Убрать все",
+    "Studio.Ratio": "Доля замен",
+    "Studio.Radius": "Радиус размытия",
+    "Studio.Strength": "Сила дрожания",
+    "Studio.Refresh": "Частота смены",
+    "Studio.Speed": "Частота дрожания",
+    "DialogueEffect.Button": "Эффекты",
+    "DialogueEffect.Editor": "Эффекты реплики",
+    "DialogueEffect.NoLine": "В текущем языке нет текста этой реплики",
+    "DialogueEffect.NoMatch": "В реплике нет такого фрагмента.",
+    "DialogueEffect.Remove": "Удалить правило",
+    "DialogueEffect.Garble": "Искажение",
+    "DialogueEffect.Blur": "Размытие",
+    "DialogueEffect.Shake": "Дрожание",
+    "Debug.Bot.Observe": "Наблюдать",
+    "Debug.Bot.Observing": "Наблюдение",
+    "Debug.Bot.Opacity": "Панель {0}%",
+    "Debug.Bot.ObservationHint": "Удерживайте Alt для курсора. Нажмите {0}, чтобы вернуться к управлению панелью.",
+    "Debug.Bot.ObservationHintWithoutAlt": "Нажмите {0}, чтобы вернуться к управлению панелью.",
+    "Debug.Bot.BackToPreview": "Вернуться к 2D-прослушиванию",
+    "Debug.Bot.Mode": "Реплика бота",
+    "Debug.Bot.Replay": "Повторить реплику",
+    "Debug.Bot.NoBots": "Нет ботов с загруженной речью. Войдите в рейд и обновите список после появления ботов.",
+    "Debug.Bot.Select": "Выберите бота слева, затем раскройте триггер и выберите реплику.",
+    "Debug.Bot.SelectLine": "Раскройте триггер справа и нажмите на реплику выбранного бота.",
+    "Debug.Bot.NoClips": "У этого бота нет загруженных реплик.",
+    "Debug.Bot.StaleTarget": "Бот больше недоступен. Обновите список.",
+    "Debug.Bot.ClipChanged": "Банк реплик изменился. Выберите бота и реплику заново.",
+    "Debug.Bot.NoEvent": "Запрошено воспроизведение {0}. Субтитры не получили соответствующее событие.",
+    "Debug.Bot.Result": "Субтитры {0} · Данмаку {1} · Облака {2}",
+    "Debug.Bot.Failed": "Ошибка воспроизведения реплики бота. Проверьте журнал.",
+    "Debug.Bot.Effects": "Эффекты реплики: {0}",
+    "Settings.DeveloperTag": "РАЗР",
+    "VoiceRange.BubbleRange": "3D-облака · Дальность показа (м)",
+    "VoiceRange.BubbleNear": "3D-облака · Скрывать вблизи (м)",
+    "VoiceRange.BubbleRangeHint": "Ползунки задают ближнюю и дальнюю границы. При нуле облака вблизи отображаются.",
+    "VoiceRange.BubbleNearHint": "Дальняя граница зависит от динамического слуха. Ноль отключает ближнее ограничение. Если дальняя граница меньше ближней, облака скрываются.",
+    "VoiceRange.BubbleRangeValues": "{0:0.#}–{1:0.#} м",
+    "VoiceRange.BubbleNearValue": "{0:0.#} м",
+    "VoiceRange.Group": "Максимальная дальность голоса",
+    "Bilingual.Group": "Двуязычные субтитры",
+    "Bilingual.CoverageHint": "Тексты оригинальной озвучки пока неполные. В комплекте есть тексты лишь для некоторых англоязычных персонажей.",
+    "VoiceRange.GroupHint": "Настройте дальность голоса отдельно для субтитров, данмаку и 3D-облаков.",
+    "VoiceRange.ChannelOverride": "{0} · Игнорировать динамический слух",
+    "VoiceRange.OverrideHint": "Канал всегда использует фиксированную дальность. Выключите, чтобы учитывать слух при отсчёте от персонажа.",
+    "VoiceRange.ChannelDistance": "{0} · Фиксированная дальность (м)",
+    "VoiceRange.FixedDistance": "Фиксированная дальность (м)",
+    "F12.SettingsWindow.Open": "Открыть графические настройки",
+    "F12.SettingsHotkey.Name": "Клавиша окна настроек",
+    "F12.SettingsHotkey.Desc": "Клавиша настроек по умолчанию — F9. Если окно субтитров закрывает обзор, нажмите Ctrl + Shift + F9, чтобы скрыть окна мода и вернуть управление.",
+    "InputPlaceholder": "Введите текст…",
+    "Unsupported": "Изменение этого значения в графическом интерфейсе не поддерживается",
+    "Reset.Option": "Сбросить",
+    "Reset.Category": "Сбросить раздел",
+    "Reset.CategoryConfirm": "Подтвердить сброс?",
+    "Reset.All": "Сбросить всё",
+    "Reset.AllConfirm": "Подтвердить полный сброс?",
+    "PhraseFilter.Title": "Правила показа · Фильтры",
+    "PhraseFilter.Save": "Сохранить",
+    "PhraseFilter.Saved": "Изменения сохранены.",
+    "PhraseFilter.SaveFailed": "Не удалось сохранить. Проверьте журнал.",
+    "PhraseFilter.Refresh": "Обновить",
+    "PhraseFilter.RefreshConfirm": "Подтвердить обновление?",
+    "PhraseFilter.RefreshWarning": "Нажмите «Обновить» ещё раз, чтобы отменить несохранённые изменения.",
+    "PhraseFilter.Refreshed": "Данные перечитаны из файла.",
+    "PhraseFilter.RefreshFailed": "Не удалось перечитать данные. Проверьте журнал.",
+    "PhraseFilter.Empty": "Выберите роль или голос слева.",
+    "PhraseFilter.NoVoices": "Голосовые ресурсы ещё не загружены. Повторите попытку позже.",
+    "PhraseFilter.NoMatchingVoices": "Нет голосов, соответствующих поиску или фильтру.",
+    "PhraseFilter.EditScope": "Область",
+    "PhraseFilter.ScopeCurrent": "Этот канал",
+    "PhraseFilter.ScopeAll": "Все 3 канала",
+    "PhraseFilter.Voices": "Роли и голоса",
+    "PhraseFilter.VoiceCount": "Роли и голоса — {0}/{1}",
+    "PhraseFilter.FilterAll": "Все",
+    "PhraseFilter.FilterEnabled": "Включённые",
+    "PhraseFilter.FilterDisabled": "Отключённые",
+    "PhraseFilter.ExpandAll": "Развернуть всё",
+    "PhraseFilter.CollapseAll": "Свернуть всё",
+    "PhraseFilter.SearchPlaceholder": "Поиск ролей или голосов",
+    "PhraseFilter.CurrentEdit": "Изменяется: {0}",
+    "PhraseFilter.NoSelection": "Голос не выбран",
+    "PhraseFilter.Channel.Subtitle": "Субтитры",
+    "PhraseFilter.Channel.Danmaku": "Данмаку",
+    "PhraseFilter.Channel.World3D": "3D-облака",
+    "PhraseFilter.VoiceEnabled": "Весь голос",
+    "PhraseFilter.NoTriggers": "Для этого голоса не найдено событий.",
+    "PhraseFilter.TriggerPrefix": "Голосовое событие: ",
+    "PhraseFilter.GeneralOnly": "Только общие реплики",
+    "PhraseFilter.StatusAllChannels": "Все три канала",
+    "PhraseFilter.StatusCurrentChannel": "Только этот канал",
+    "PhraseFilter.StatusUnsaved": "Несохранённых изменений: {0}",
+    "PhraseFilter.StatusSaved": "Сохранено",
+    "PhraseFilter.DefaultVoice": "Общие реплики по умолчанию",
+    "PhraseFilter.DefaultLine": "Общая реплика",
+    "PhraseFilter.TooltipEmpty": "(пусто)",
+    "PhraseFilter.Trigger.None": "Нет",
+    "PhraseFilter.Trigger.Mooing": "Мычание",
+    "PhraseFilter.Trigger.Look": "Тревога",
+    "PhraseFilter.Trigger.PhraseNone": "Нет события",
+    "PhraseFilter.Trigger.OnAgony": "Агония/смерть (не рекомендуется: может мешать обычным репликам)",
+    "PhraseFilter.Trigger.OnGoodWork": "Хорошая командная работа",
+    "PhraseFilter.Trigger.OnEnemyGrenade": "Граната противника",
+    "PhraseFilter.Trigger.OnFirstContact": "Первый контакт",
+    "PhraseFilter.Trigger.OnLostVisual": "Потеря визуального контакта",
+    "PhraseFilter.Trigger.OnFriendlyDown": "Союзник погиб",
+    "PhraseFilter.Trigger.OnBeingHurt": "Реакция на боль (не рекомендуется: может мешать обычным репликам)",
+    "PhraseFilter.Trigger.OnBeingHurtDissapoinment": "Ранение",
+    "PhraseFilter.Trigger.OnEnemyConversation": "Противник замечен",
+    "PhraseFilter.Trigger.OnEnemyDown": "Противник уничтожен",
+    "PhraseFilter.Trigger.OnEnemyShot": "Попадание по противнику",
+    "PhraseFilter.Trigger.OnOutOfAmmo": "Кончились патроны",
+    "PhraseFilter.Trigger.OnRepeatedContact": "Повторный контакт",
+    "PhraseFilter.Trigger.OnGrenade": "Бросок гранаты",
+    "PhraseFilter.Trigger.OnWeaponReload": "Перезарядка",
+    "PhraseFilter.Trigger.OnWeaponJammed": "Оружие заклинило",
+    "PhraseFilter.Trigger.OnWeaponMisfired": "Осечка оружия",
+    "PhraseFilter.Trigger.OnCough": "Кашель",
+    "PhraseFilter.Trigger.OnTearGasCough": "Кашель от слезоточивого газа",
+    "PhraseFilter.Trigger.Frozen": "Переохлаждение",
+    "PhraseFilter.Trigger.OnDeath": "Предсмертная реплика",
+    "PhraseFilter.Trigger.OnFight": "Боевая насмешка",
+    "PhraseFilter.Trigger.OnMutter": "Бормотание",
+    "PhraseFilter.Trigger.OnBreath": "Дыхание (не рекомендуется: может мешать обычным репликам)",
+    "PhraseFilter.Trigger.CoverMe": "Прикрой меня",
+    "PhraseFilter.Trigger.FollowMe": "За мной",
+    "PhraseFilter.Trigger.GetBack": "Отступить",
+    "PhraseFilter.Trigger.GoForward": "Вперёд",
+    "PhraseFilter.Trigger.Gogogo": "Вперёд, вперёд",
+    "PhraseFilter.Trigger.Attention": "Внимание",
+    "PhraseFilter.Trigger.HoldPosition": "Удерживать позицию",
+    "PhraseFilter.Trigger.GoLoot": "Обыскать",
+    "PhraseFilter.Trigger.Stop": "Стой",
+    "PhraseFilter.Trigger.LocateHostiles": "Найти противника",
+    "PhraseFilter.Trigger.OnSwitchToMeleeWeapon": "Переход на холодное оружие",
+    "PhraseFilter.Trigger.Silence": "Тише",
+    "PhraseFilter.Trigger.OnYourOwn": "Действовать самостоятельно",
+    "PhraseFilter.Trigger.Fire": "Огонь",
+    "PhraseFilter.Trigger.HoldFire": "Не стрелять",
+    "PhraseFilter.Trigger.Suppress": "Подавить огнём",
+    "PhraseFilter.Trigger.Spreadout": "Рассредоточиться",
+    "PhraseFilter.Trigger.GetInCover": "В укрытие",
+    "PhraseFilter.Trigger.KnifesOnly": "Только ножи",
+    "PhraseFilter.Trigger.Regroup": "Перегруппироваться",
+    "PhraseFilter.Trigger.HandBroken": "Сломана рука",
+    "PhraseFilter.Trigger.LegBroken": "Сломана нога",
+    "PhraseFilter.Trigger.Bleeding": "Кровотечение",
+    "PhraseFilter.Trigger.Dehydrated": "Обезвоживание",
+    "PhraseFilter.Trigger.Exhausted": "Истощение",
+    "PhraseFilter.Trigger.HurtLight": "Лёгкое ранение",
+    "PhraseFilter.Trigger.HurtMedium": "Среднее ранение",
+    "PhraseFilter.Trigger.HurtHeavy": "Тяжёлое ранение",
+    "PhraseFilter.Trigger.HurtNearDeath": "При смерти",
+    "PhraseFilter.Trigger.StartHeal": "Начало лечения",
+    "PhraseFilter.Trigger.DontKnow": "Не знаю",
+    "PhraseFilter.Trigger.Clear": "Чисто",
+    "PhraseFilter.Trigger.Going": "Выдвигаюсь",
+    "PhraseFilter.Trigger.Covering": "Прикрываю",
+    "PhraseFilter.Trigger.BadWork": "Плохая командная работа",
+    "PhraseFilter.Trigger.Negative": "Отказ",
+    "PhraseFilter.Trigger.Ready": "Готов",
+    "PhraseFilter.Trigger.OnPosition": "На позиции",
+    "PhraseFilter.Trigger.OnLoot": "Обыскиваю",
+    "PhraseFilter.Trigger.GoodWork": "Хорошая работа",
+    "PhraseFilter.Trigger.Roger": "Принято",
+    "PhraseFilter.Trigger.Repeat": "Повторить запрос",
+    "PhraseFilter.Trigger.Toxic": "Оскорбление",
+    "PhraseFilter.Trigger.Greetings": "Приветствие",
+    "PhraseFilter.Trigger.Warning": "Предупреждение",
+    "PhraseFilter.Trigger.Mine": "Растяжка",
+    "PhraseFilter.Trigger.LeftFlank": "Левый фланг",
+    "PhraseFilter.Trigger.Scav": "Обращение к дикому",
+    "PhraseFilter.Trigger.SniperPhrase": "Снайпер",
+    "PhraseFilter.Trigger.RightFlank": "Правый фланг",
+    "PhraseFilter.Trigger.InTheFront": "Спереди",
+    "PhraseFilter.Trigger.OnSix": "Сзади",
+    "PhraseFilter.Trigger.UnderFire": "Под огнём",
+    "PhraseFilter.Trigger.EnemyDown": "Противник уничтожен",
+    "PhraseFilter.Trigger.ScavDown": "Дикий уничтожен",
+    "PhraseFilter.Trigger.LostVisual": "Потеря визуального контакта",
+    "PhraseFilter.Trigger.EnemyHit": "Попадание по противнику",
+    "PhraseFilter.Trigger.KnifeKill": "Убийство в ближнем бою",
+    "PhraseFilter.Trigger.NoisePhrase": "Тише",
+    "PhraseFilter.Trigger.LowKarmaAttack": "Нападение при низкой карме",
+    "PhraseFilter.Trigger.Provocation": "Провокация",
+    "PhraseFilter.Trigger.FriendlyFire": "Огонь по своим",
+    "PhraseFilter.Trigger.Rat": "Предатель",
+    "PhraseFilter.Trigger.Down": "Цель уничтожена",
+    "PhraseFilter.Trigger.Hit": "Цель поражена",
+    "PhraseFilter.Trigger.NeedFrag": "Нужна граната",
+    "PhraseFilter.Trigger.NeedSniper": "Нужна поддержка снайпера",
+    "PhraseFilter.Trigger.NeedAmmo": "Нужны патроны",
+    "PhraseFilter.Trigger.NeedHelp": "Нужна помощь",
+    "PhraseFilter.Trigger.NeedWeapon": "Нужно оружие",
+    "PhraseFilter.Trigger.NeedMedkit": "Нужна аптечка",
+    "PhraseFilter.Trigger.ExitLocated": "Выход найден",
+    "PhraseFilter.Trigger.LootKey": "Найден ключ",
+    "PhraseFilter.Trigger.LockedDoor": "Дверь заперта",
+    "PhraseFilter.Trigger.LootBody": "Обыск тела",
+    "PhraseFilter.Trigger.LootContainer": "Обыск контейнера",
+    "PhraseFilter.Trigger.LootGeneric": "Обыск",
+    "PhraseFilter.Trigger.LootMoney": "Найдены деньги",
+    "PhraseFilter.Trigger.LootWeapon": "Найдено оружие",
+    "PhraseFilter.Trigger.Cooperation": "Предложение сотрудничества",
+    "PhraseFilter.Trigger.LootNothing": "Ничего не найдено",
+    "PhraseFilter.Trigger.WeaponBroken": "Оружие сломано",
+    "PhraseFilter.Trigger.OpenDoor": "Открыть дверь",
+    "PhraseFilter.Trigger.CheckHim": "Обыскать его",
+    "PhraseFilter.Trigger.MumblePhrase": "Бормотание",
+    "Debug.Title": "Отладка реплик (2D)",
+    "Debug.Hint": "Выберите VoiceKey, затем справа выберите событие/netId для воспроизведения.",
+    "Debug.EmptyVoices": "Список PhraseSounds.Voices пуст.",
+    "Debug.SceneSpeakers": "Говорящие в текущей сцене",
+    "Debug.NoSpeakers": "PhraseSounds не найден, и сейчас нет доступного Speaker. Войдите в убежище или офлайн-рейд.",
+    "Debug.SpeakerCount": "Найдено говорящих: {0}",
+    "Debug.InvalidSpeaker": "Недопустимый Speaker.",
+    "Debug.NoSpeakerMap": "Не удалось прочитать таблицу реплик этого Speaker.",
+    "Debug.NoClipsForTrigger": "(Для этого события нет аудиоклипов)",
+    "Debug.NoPhraseSounds": "Голосовые ресурсы PhraseSounds не найдены.",
+    "Debug.NoTagBank": "Для этого VoiceKey не найден подходящий TagBank.",
+    "Debug.NoAudioClip": "  (Нет AudioClip) №{0}",
+    "PresetPicker.Label": "Предустановка стиля текста",
+    "PresetPicker.Tooltip": "Загружает JSON и JSONC из presets/styles. Применяются параметры, указанные в файле.",
+    "PresetPicker.Empty": "(нет предустановок)",
+    "SavePreset.Label": "Сохранить текущие настройки как предустановку",
+    "SavePreset.Tooltip": "Сохраняет текущий стиль в presets/styles. Названия на других языках можно добавить в поле name.",
+    "SavePreset.Placeholder": "Имя новой предустановки…",
+    "SavePreset.Button": "Сохранить предустановку",
+    "SavePreset.HintEmpty": "Введите имя предустановки.",
+    "SavePreset.HintFail": "Не удалось сохранить. Проверьте журнал.",
+    "PhraseFilterPanel.Label": "Фильтр реплик",
+    "PhraseFilterPanel.Button": "Открыть панель",
+    "PhraseFilterPanel.Tooltip": "Открывает фильтр реплик для настройки правил отображения по голосу, событию и NetId.",
+    "TestSubtitle.Label": "Случайный тест субтитров",
+    "TestSubtitle.Button": "Воспроизвести",
+    "TestSubtitle.Tooltip": "Показывает одну случайную тестовую реплику. Доступно в любой сцене.",
+    "TestDanmaku.Label": "Случайный тест данмаку",
+    "TestDanmaku.Button": "Воспроизвести 3",
+    "TestDanmaku.Tooltip": "Показывает три случайные тестовые строки данмаку. Доступно в любой сцене.",
+    "FontBundle.Tooltip": "Выберите шрифт из этих папок. Пустое значение использует шрифт по умолчанию.\nМод субтитров: BepInEx\\plugins\\subtitle\\Fonts\nVolcano Font Replacer: BepInEx\\plugins\\FontReplace\\Font\nCustom UI Fonts: Fonts рядом с DLL (обычно BepInEx\\plugins\\CustomUIFonts\\Fonts), файлы .bundle.\nПервые две папки также поддерживают TTF и OTF.",
+    "FontBundle.RawTooltip": "Выберите шрифт из этих папок. Пустое значение использует шрифт по умолчанию.\nМод субтитров: BepInEx\\plugins\\subtitle\\Fonts\nVolcano Font Replacer: BepInEx\\plugins\\FontReplace\\Font\nCustom UI Fonts: Fonts рядом с DLL (обычно BepInEx\\plugins\\CustomUIFonts\\Fonts), файлы .bundle.\nПервые две папки также поддерживают TTF и OTF.",
+    "FontBundle.LegacyTooltip": "Для этого режима отрисовки нужен пакет шрифтов Unity.\nМод субтитров: BepInEx\\plugins\\subtitle\\Fonts\nVolcano Font Replacer: BepInEx\\plugins\\FontReplace\\Font\nCustom UI Fonts: Fonts рядом с DLL (обычно BepInEx\\plugins\\CustomUIFonts\\Fonts), файлы .bundle.",
+    "FontBundle.NoOverride": "(Не переопределять)",
+    "FontBundle.Empty": "(нет шрифта)",
+    "FontList.TitleSuffix": " (сначала наивысший приоритет)",
+    "FontList.HintPrefix": "Шрифты проверяются сверху вниз. Если ни один недоступен, используется Arial.\nДля встроенного игрового шрифта укажите game:ИмяШрифта; имена без префикса ищутся среди системных шрифтов.\nВыбранный пакет шрифтов имеет приоритет, а этот список используется, только если пакет не удалось загрузить.\n",
+    "FontList.Empty": "(пустой список; будет использован встроенный Arial)",
+    "FontList.GameFonts": "Игровые шрифты",
+    "FontList.SystemFonts": "Системные шрифты",
+    "FontList.Add": "Добавить",
+    "FontList.None": "(доступных шрифтов нет)",
+    "FontList.AlreadyInList": "{0} уже есть в списке.",
+    "Preview.CaptionSubtitle": "Субтитры",
+    "Preview.CaptionDanmaku": "Данмаку",
+    "Preview.CaptionWorld3D": "3D-облака",
+    "Preview.Note": "Положение примерное. Анимацию и безопасную зону проверяйте в игре. В примерах есть брань для проверки режима стримера.",
+    "Preview.Role": "Роль",
+    "Preview.Line": "Реплика",
+    "Preview.LinePlaceholder": "Оставьте пустым, чтобы использовать стандартный пример",
+    "Preview.Random": "Случайно",
+    "Preview.SampleSubtitle": "Чёрт, контакт! На два часа, в укрытие!",
+    "Preview.SampleDanmaku": "Есть кто? Чёрт, шаги за дверью!",
+    "Preview.SampleWorld3D": "Это моя территория. Проваливай отсюда!",
+    "Preview.Kind.Player": "Игрок",
+    "Preview.Kind.Teammate": "Напарник",
+    "Preview.Kind.PmcBear": "ЧВК — BEAR",
+    "Preview.Kind.PmcUsec": "ЧВК — USEC",
+    "Preview.Kind.Scav": "Дикий",
+    "Preview.Kind.Raider": "Рейдер",
+    "Preview.Kind.Rogue": "Отступник",
+    "Preview.Kind.Cultist": "Сектант",
+    "Preview.Kind.BossFollower": "Охранник босса",
+    "Preview.Kind.Zombie": "Заражённый",
+    "Preview.Kind.Goons": "Головорезы",
+    "Preview.Kind.Bosses": "Босс",
+    "Enum.StreamerMaskStyle.Asterisks": "Звёздочки (***)",
+    "Enum.StreamerMaskStyle.Blocks": "Блоки (■■■)",
+    "Enum.StreamerMaskStyle.Grawlix": "Символы (%&*￥%)",
+    "Enum.SelfPronounOption.略称": "Краткая подпись",
+    "Enum.SelfPronounOption.玩家名": "Имя игрока",
+    "Enum.SelfPronounOption.声线名": "Имя голоса",
+    "Enum.TextAnchorOption.None": "Не переопределять",
+    "Enum.TextAnchorOption.UpperLeft": "Сверху слева",
+    "Enum.TextAnchorOption.UpperCenter": "Сверху по центру",
+    "Enum.TextAnchorOption.UpperRight": "Сверху справа",
+    "Enum.TextAnchorOption.MiddleLeft": "Посередине слева",
+    "Enum.TextAnchorOption.MiddleCenter": "По центру",
+    "Enum.TextAnchorOption.MiddleRight": "Посередине справа",
+    "Enum.TextAnchorOption.LowerLeft": "Снизу слева",
+    "Enum.TextAnchorOption.LowerCenter": "Снизу по центру",
+    "Enum.TextAnchorOption.LowerRight": "Снизу справа",
+    "Debug.Error.CaptureUnavailable": "Захват звука недоступен.",
+    "Debug.Error.NoPcm": "Звуковой обработчик не получил данные PCM.",
+    "Debug.Error.NoPhraseSounds": "Объект PhraseSounds не найден.",
+    "Debug.Error.NoTagBank": "Для этого VoiceKey нет доступного TagBank.",
+    "Debug.Error.NoPhraseMap": "Не удалось прочитать таблицу реплик Speaker.",
+    "Debug.Error.NullClip": "AudioClip отсутствует.",
+    "Debug.Error.Streaming": "GetData недоступен для потокового AudioClip.",
+    "Debug.Error.AudioParameters": "Некорректные параметры звука.",
+    "Debug.Error.GetData": "Ошибка AudioClip.GetData: потоковые или сжатые данные могут быть недоступны для чтения.",
+    "Debug.Error.EmptyPcm": "Нет отсчётов PCM.",
+    "Debug.Error.PcmParameters": "Некорректные параметры PCM.",
+    "Toast.PresetsRefreshed": "Обновлено пресетов: {0}.",
+    "Toast.PresetApplied": "Применён пресет: {0}",
+    "Toast.PresetSaved": "Пресет сохранён: {0}",
+    "TestSubtitle.Placeholder": "Это тестовые субтитры.",
+    "TestDanmaku.Placeholder": "Это тестовая бегущая строка.",
+    "Debug.Error.CaptureTimeout": "Время воспроизведения истекло. Получено отсчётов: {0}",
+    "Debug.Error.AudioNotLoaded": "Звук не загружен; состояние={0}",
+    "Speaker.Voice": "Голос",
+    "Speaker.Generic": "Говорящий",
+    "Speaker.Player": "Игрок",
+    "Diagnostic.ReportTitle": "Volcano Subtitle — последние голосовые события",
+    "Diagnostic.Language": "Язык: {0}",
+    "Diagnostic.Runtime": "Строк субтитров: {0}; строк в очереди: {1}; 3D-персонажей: {2}",
+    "Diagnostic.NoManager": "Менеджер субтитров недоступен.",
+    "Diagnostic.LogSuppressed": "Подавлено сообщений журнала за сеанс: {0}",
+    "Diagnostic.AcceptedNote": "Принято означает создание или постановку в очередь; приоритет или смена сцены могут удалить запись.",
+    "Diagnostic.ACCEPTED": "Принято",
+    "Diagnostic.QUEUED": "В очереди",
+    "Diagnostic.PENDING": "Ожидает отправки",
+    "Diagnostic.FILTER": "Отфильтровано",
+    "Diagnostic.FILTER: channel disabled": "Отфильтровано: канал выключен",
+    "Diagnostic.FILTER: duplicate voice event": "Отфильтровано: повторное событие",
+    "Diagnostic.FILTER: local player hidden": "Отфильтровано: локальный игрок скрыт",
+    "Diagnostic.FILTER: infected phrases disabled": "Отфильтровано: реплики заражённых выключены",
+    "Diagnostic.FILTER: infected cooldown": "Отфильтровано: задержка реплик заражённых",
+    "Diagnostic.FILTER: PhraseFilter": "Отфильтровано: правила реплик",
+    "Diagnostic.FILTER: Default_Voice disabled": "Отфильтровано: общие реплики выключены",
+    "Diagnostic.DROP: manager unavailable": "Отклонено: менеджер недоступен",
+    "Diagnostic.DROP: subtitle capacity or panel": "Отклонено: приоритет, лимит строк или панель недоступна",
+    "Diagnostic.DROP: danmaku layer": "Отклонено: слой бегущей строки недоступен",
+    "Diagnostic.DROP: speaker unresolved": "Отклонено: говорящий не определён",
+    "Diagnostic.DROP: world anchor or capacity": "Отклонено: 3D-якорь недоступен или достигнут лимит",
+    "Diagnostic.ERROR: dispatch": "Ошибка отправки в канал (см. журнал)",
+    "Diagnostic.MISSING: current locale": "В текущем языке нет подходящего текста",
+    "Diagnostic.Distance": "Отфильтровано: расстояние ",
+    "Diagnostic.Voice": "Голос: ",
+    "Diagnostic.VoiceGeneral": "Общие реплики голоса: ",
+    "Diagnostic.Default": "Общие реплики: ",
+    "Diagnostic.DefaultGeneral": "Общие варианты: ",
+    "Debug.ExportReport": "VoiceKey: {0}\nЭкспортировано: {1}\nПропущено: {2}\nОшибок: {3}\nОтменено: {4}\n",
+    "Debug.ExportFailureDetails": "Подробности ошибок",
+    "Debug.Error.ExportPreparation": "Не удалось подготовить экспорт ({0})",
+    "Debug.Error.MissingNetId": "Не удалось прочитать NetId.",
+    "Debug.Error.ExportMethods": "Прямой экспорт={0} | Захват звука={1}",
+    "Bool.Off": "Нет",
+    "Bool.On": "Да",
+    "Preview.Channel.Danmaku": "Бегущая строка",
+    "Preview.Channel.Subtitle": "Субтитры",
+    "Preview.Channel.World3D": "3D-реплики",
+    "Preset.塔科夫战术": "Тактический",
+    "Preset.影院字幕": "Киносубтитры",
+    "Preset.极简纯白": "Минималистичный белый",
+    "Preset.赛博朋克": "Киберпанк"
+  },
+  "Categories": {
+    "1. 通用": "Общие",
+    "1.1 界面": "Интерфейс",
+    "1.2 兼容性": "Совместимость",
+    "2 字幕 - 通用": "Субтитры — общие",
+    "2.1 字幕 - 进阶": "Субтитры — расширенные",
+    "2.2 字幕 - 角色颜色": "Субтитры — цвета ролей",
+    "2.3 字幕 - 角色文本颜色": "Субтитры — цвета текста",
+    "3 弹幕 - 通用": "Данмаку — общие",
+    "3.1 弹幕 - 进阶": "Данмаку — расширенные",
+    "3.2 弹幕 - 角色颜色": "Данмаку — цвета ролей",
+    "3.3 弹幕 - 角色文本颜色": "Данмаку — цвета текста",
+    "4 3D气泡 - 通用": "3D-облака — общие",
+    "4.1 3D气泡 - 进阶": "3D-облака — расширенные",
+    "4.2 3D气泡 - 角色颜色": "3D-облака — цвета ролей",
+    "4.3 3D气泡 - 角色文本颜色": "3D-облака — цвета текста",
+    "99. 测试": "Тестирование и отладка"
+  },
+  "Settings": {
+    "字幕 自定义位置 X": { "Name": "Положение по горизонтали (X)", "Desc": "Действует в режиме «Вручную». 0% — левый край безопасной зоны, 100% — правый." },
+    "字幕 自定义位置 Y": { "Name": "Положение по вертикали (Y)", "Desc": "Действует в режиме «Вручную». 0% — нижний край безопасной зоны, 100% — верхний." },
+    "字幕 无视动态听力限制": { "Name": "Фиксированная дальность для субтитров", "Desc": "Всегда использовать фиксированную дальность для обычных субтитров. Если выключено, дальность зависит от слуха персонажа." },
+    "弹幕 无视动态听力限制": { "Name": "Фиксированная дальность для бегущих субтитров", "Desc": "Всегда использовать фиксированную дальность для бегущих субтитров. Если выключено, дальность зависит от слуха персонажа." },
+    "3D气泡 无视动态听力限制": { "Name": "Фиксированная дальность для 3D-реплик", "Desc": "Всегда использовать фиксированную дальность для 3D-реплик. Если выключено, дальность зависит от слуха персонажа." },
+    "AI 角色显示 Scav": {"Name": "Дикие", "Desc": "Показывать реплики этого типа ботов в данном канале."},
+    "AI 角色显示 BossFollower": {"Name": "Свита боссов", "Desc": "Показывать реплики этого типа ботов в данном канале."},
+    "AI 角色显示 Bosses": {"Name": "Боссы", "Desc": "Показывать реплики этого типа ботов в данном канале."},
+    "AI 角色显示 Goons": {"Name": "Головорезы", "Desc": "Показывать реплики этого типа ботов в данном канале."},
+    "AI 角色显示 Raider": {"Name": "Рейдеры", "Desc": "Показывать реплики этого типа ботов в данном канале."},
+    "AI 角色显示 Rogue": {"Name": "Отступники", "Desc": "Показывать реплики этого типа ботов в данном канале."},
+    "AI 角色显示 Cultist": {"Name": "Сектанты", "Desc": "Показывать реплики этого типа ботов в данном канале."},
+    "AI 角色显示 Zombie": {"Name": "Заражённые", "Desc": "Показывать реплики этого типа ботов в данном канале."},
+    "AI 角色显示 PmcBear": {"Name": "PMC BEAR", "Desc": "Показывать реплики этого типа ботов в данном канале."},
+    "AI 角色显示 PmcUsec": {"Name": "PMC USEC", "Desc": "Показывать реплики этого типа ботов в данном канале."},
+    "字幕 双语字幕": { "Name": "Двуязычие · Субтитры", "Desc": "Показывать точную английскую или русскую реплику мелким шрифтом под основным текстом." },
+    "弹幕 双语字幕": { "Name": "Двуязычие · Бегущая строка", "Desc": "Показывать точную английскую или русскую реплику мелким шрифтом под бегущей строкой." },
+    "3D气泡 双语字幕": { "Name": "Двуязычие · 3D-реплики", "Desc": "Показывать точную английскую или русскую реплику мелким шрифтом под основной 3D-репликой." },
+    "瞄准与连射简化": { "Name": "Скрывать субтитры при стрельбе и прицеливании", "Desc": "Скрывать или приглушать выбранные каналы, когда игрок прицеливается или непрерывно стреляет." },
+    "瞄准简化 字幕": { "Name": "Субтитры", "Desc": "Оставлять обычные субтитры видимыми, плавно скрывать их или снижать их непрозрачность." },
+    "瞄准简化 弹幕": { "Name": "Бегущие субтитры", "Desc": "Оставлять бегущие субтитры видимыми, плавно скрывать их или снижать их непрозрачность." },
+    "瞄准简化 3D 气泡": { "Name": "3D-реплики", "Desc": "Оставлять 3D-реплики видимыми, плавно скрывать их или снижать их непрозрачность." },
+    "瞄准简化 淡出时长（秒）": { "Name": "Время затухания (с)", "Desc": "Время до скрытия или достижения заданной непрозрачности. При 0 переход мгновенный." },
+    "瞄准简化 保留透明度（%）": { "Name": "Оставшаяся непрозрачность (%)", "Desc": "Доля обычной непрозрачности в режиме её снижения. При 0% текст скрыт, при 100% виден как обычно." },
+    "瞄准简化 恢复时长（秒）": { "Name": "Время восстановления (с)", "Desc": "Время восстановления после окончания прицеливания и непрерывной стрельбы. При 0 переход мгновенный." },
+    "持续开火也触发简化": { "Name": "Также при непрерывной стрельбе", "Desc": "Серия выстрелов включает упрощение даже при стрельбе от бедра." },
+    "瞄准简化 连射触发时长（秒）": { "Name": "Задержка при непрерывной стрельбе (с)", "Desc": "Отсчёт от первого выстрела в серии. Пауза более 0,35 секунды сбрасывает таймер." },
+    "跟随战局 HUD 隐藏": { "Name": "Скрывать вместе с интерфейсом рейда", "Desc": "Скрывать субтитры, бегущие строки и 3D-реплики при отключении интерфейса рейда. Отключите эту опцию, чтобы показывать их независимо." },
+    "接管游戏原生字幕": { "Name": "Заменить субтитры игры", "Desc": "Показывает сюжетные реплики и голос за кадром в отдельной области в стиле мода. Язык, показ и время остаются под управлением игры." },
+    "旁白 角色颜色": { "Name": "Цвет имени рассказчика", "Desc": "Цвет метки рассказчика в субтитрах игры." },
+    "剧情与磁带角色 角色颜色": { "Name": "Персонажи сюжета и записей", "Desc": "Цвет имён в заставке, сюжетных сценах и аудиозаписях." },
+    "商人与剧情设备 角色颜色": { "Name": "Торговцы и сюжетные устройства", "Desc": "Цвет имён в диалогах с торговцами и при связи по радио, домофону и ноутбуку." },
+    "旁白 文本颜色": { "Name": "Цвет текста рассказчика", "Desc": "Цвет текста сюжетных реплик и голоса за кадром." },
+    "字幕 中文字体": { "Name": "Китайский шрифт", "Desc": "Для иероглифов и китайской пунктуации." },
+    "字幕 俄文字体": { "Name": "Русский шрифт", "Desc": "Для кириллицы. Если не выбран, используется западный шрифт." },
+    "字幕 西文字体": { "Name": "Западный шрифт", "Desc": "Для латиницы, цифр и пунктуации. Используется и для кириллицы, если русский шрифт не выбран." },
+    "弹幕 中文字体": { "Name": "Китайский шрифт", "Desc": "Для иероглифов и китайской пунктуации." },
+    "弹幕 俄文字体": { "Name": "Русский шрифт", "Desc": "Для кириллицы. Если не выбран, используется западный шрифт." },
+    "弹幕 西文字体": { "Name": "Западный шрифт", "Desc": "Для латиницы, цифр и пунктуации. Используется и для кириллицы, если русский шрифт не выбран." },
+    "3D气泡 中文字体": { "Name": "Китайский шрифт", "Desc": "Для иероглифов и китайской пунктуации." },
+    "3D气泡 俄文字体": { "Name": "Русский шрифт", "Desc": "Для кириллицы. Если не выбран, используется западный шрифт." },
+    "3D气泡 西文字体": { "Name": "Западный шрифт", "Desc": "Для латиницы, цифр и пунктуации. Используется и для кириллицы, если русский шрифт не выбран." },
+    "ShortWorld3DBubbleFades": { "Name": "Перенос длительности затухания 3D-реплик завершён", "Desc": "Отмечает перенос прежних значений по умолчанию. Отключите, чтобы при следующем запуске повторить проверку и обновить только значения, совпадающие с прежними." },
+    "文本样式预设": {
+      "Name": "Предустановка стиля текста",
+      "Desc": "Загружает предустановки .jsonc из папки presets. Кнопка «Применить» импортирует все параметры выбранной предустановки."
+    },
+    "界面 语言": {
+      "Name": "Язык",
+      "Desc": "Папка языка в locales для интерфейса и локализованных ресурсов. Изменение применяется сразу. Если у персонажа нет реплики, используется Default_Voice выбранного языка. Текст объявлений также берётся из выбранного языка."
+    },
+    "字幕启用": {
+      "Name": "Включить субтитры",
+      "Desc": "Включает обычные субтитры."
+    },
+    "弹幕启动": {
+      "Name": "Включить данмаку",
+      "Desc": "Включает бегущие субтитры данмаку."
+    },
+    "3D气泡启用": {
+      "Name": "Включить 3D-облака",
+      "Desc": "Включает пространственные 3D-облака реплик."
+    },
+    "距离计算基准": { "Name": "Откуда измерять расстояние", "Desc": "В автоматическом режиме отсчёт идёт от камеры при наблюдении или свободном полёте, в остальных случаях — от персонажа. Для камеры действуют фиксированные дальности каналов без учёта слуха. Если камера недоступна, используется позиция персонажа." },
+    "开启动态听力范围": {
+      "Name": "Включить динамическую дальность слуха",
+      "Desc": "Дальность субтитров, данмаку и 3D-облаков зависит от базовой дальности реплики, навыка слуха, текущей гарнитуры и действующих эффектов слуха. Для каждого канала можно выбрать фиксированную дальность в разделе «Максимальная дальность голоса». При отсчёте от камеры используются фиксированные значения."
+    },
+    "动态听力范围修正": {
+      "Name": "Поправка к динамической дальности (м)",
+      "Desc": "Прибавляет или вычитает указанное число метров до применения эффектов слуха. Диапазон от −30 до +100 м. По умолчанию 0 м."
+    },
+    "动态听力 应用状态效果": {
+      "Name": "Учитывать эффекты слуха",
+      "Desc": "Звон в ушах и зомби-инфекция уменьшают динамическую дальность. Гарнитура и игровые бонусы слуха продолжают действовать."
+    },
+    "动态听力 耳鸣最低范围（%）": {
+      "Name": "Мин. дальность при звоне (%)",
+      "Desc": "Доля динамической дальности в самый сильный момент звона. Дальность восстанавливается по мере его затихания. По умолчанию 35%. При 100% штраф отключён."
+    },
+    "动态听力 感染削弱强度（%）": {
+      "Name": "Множитель штрафа инфекции (%)",
+      "Desc": "Масштабирует текущий игровой штраф слуха от инфекции. При 100% игровой штраф в 20% оставляет 80% дальности после накопления. 0% отключает штраф, а 200% удваивает его."
+    },
+    "主播模式启用": {
+      "Name": "Включить режим стримера",
+      "Desc": "Маскирует нецензурные слова в субтитрах, данмаку, 3D-облаках и объявлениях карты. Список берётся из locales/<language>/StreamerWords.jsonc; при его отсутствии используется en."
+    },
+    "主播模式 打码样式": {
+      "Name": "Стиль маскировки",
+      "Desc": "Выбирает замену для режима стримера: звёздочки, блоки равной длины или набор символов на всё слово."
+    },
+    "图形化设置界面": {
+      "Name": "Графические настройки",
+      "Desc": "Открывает графическое окно настроек. В F12 остаются только этот пункт и назначение клавиши ниже."
+    },
+    "设置界面 打开热键": {
+      "Name": "Клавиша окна настроек",
+      "Desc": "Клавиша настроек по умолчанию — F9. Если окно субтитров закрывает обзор, нажмите Ctrl + Shift + F9, чтобы скрыть окна мода и вернуть управление."
+    },
+    "台词显示控制面板": {
+      "Name": "Фильтр реплик",
+      "Desc": "Открывает фильтр правил отображения по голосу, событию и NetId."
+    },
+    "显示进阶选项": {
+      "Name": "Показать расширенные настройки",
+      "Desc": "Показывает расширенные настройки во всех разделах окна. Скрытые настройки продолжают действовать."
+    },
+    "开发者模式": {
+      "Name": "Режим разработчика",
+      "Desc": "Показывает средства тестирования, диагностику и настройки эффектов слуха. Скрытые настройки продолжают действовать."
+    },
+    "界面与文字缩放": {
+      "Name": "Масштаб интерфейса и текста",
+      "Desc": "Общий масштаб окна настроек и фильтра реплик (0,75–1,30), включая текст, кнопки и интервалы."
+    },
+    "设置界面 不透明度": {
+      "Name": "Прозрачность интерфейса",
+      "Desc": "Общая прозрачность окна настроек и фильтра реплик (0,2–1,0)."
+    },
+    "▶ 随机测试字幕": {
+      "Name": "> Случайный тест субтитров",
+      "Desc": "Настраивает параметр «> Случайный тест субтитров»."
+    },
+    "▶ 随机测试弹幕（3条）": {
+      "Name": "> Случайный тест данмаку (3 строки)",
+      "Desc": "Настраивает параметр «> Случайный тест данмаку (3 строки)»."
+    },
+    "展开/收缩 字幕 选项设置": {
+      "Name": "Развернуть/свернуть параметры субтитров",
+      "Desc": "Настраивает параметр «Развернуть/свернуть параметры субтитров»."
+    },
+    "展开/收缩 弹幕 选项设置": {
+      "Name": "Развернуть/свернуть параметры данмаку",
+      "Desc": "Настраивает параметр «Развернуть/свернуть параметры данмаку»."
+    },
+    "展开/收缩 3D气泡 选项设置": {
+      "Name": "Развернуть/свернуть параметры 3D-облаков",
+      "Desc": "Настраивает параметр «Развернуть/свернуть параметры 3D-облаков»."
+    },
+    "字幕 显示说话者": {
+      "Name": "Показывать говорящего",
+      "Desc": "Показывает подпись говорящего вместе с репликой."
+    },
+    "字幕 显示PMC名字": {
+      "Name": "Показывать имя ЧВК",
+      "Desc": "Показывает игровое имя ЧВК."
+    },
+    "字幕 显示Scav名字": {
+      "Name": "Показывать имя дикого",
+      "Desc": "Показывает игровое имя дикого. Длинные имена могут ухудшать читаемость."
+    },
+    "字幕 玩家说话代称": {
+      "Name": "Подпись локального игрока",
+      "Desc": "Выбирает подпись локального игрока: краткую, имя игрока или имя голоса."
+    },
+    "字幕 队友说话代称": {
+      "Name": "Подпись напарника",
+      "Desc": "Выбирает подпись напарника: краткую, имя игрока или имя голоса."
+    },
+    "字幕 启用台词特效": {"Name":"Эффекты реплик","Desc":"Эффекты реплик работают в субтитрах, бегущих строках и 3D-облачках. Состояние игрока влияет только на субтитры."},
+    "字幕 手抖状态特效": {"Name":"Эффект дрожания рук","Desc":"Субтитры дрожат вместе с руками и плавно успокаиваются после окончания эффекта."},
+    "字幕 眩晕状态特效": {"Name":"Эффект оглушения","Desc":"Во время оглушения субтитры двоятся. Двоение плавно исчезает в последние три секунды."},
+    "字幕 手抖幅度倍率": {"Name":"Множитель дрожания субтитров","Desc":"Масштаб перемещения субтитров при дрожании рук. 1 возвращает прежнюю амплитуду, 0 отключает смещение."},
+    "字幕 眩晕重影晃动（像素）": {"Name":"Дрожание двоения при оглушении (пкс)","Desc":"Максимальное случайное смещение каждой копии текста при оглушении. Ноль отключает дрожание."},
+    "字幕 脑震荡重影晃动（像素）": {"Name":"Дрожание двоения при контузии (пкс)","Desc":"Максимальное случайное смещение каждой копии текста при контузии или звоне в ушах. Ноль отключает дрожание."},
+    "字幕 重影晃动速度（赫兹）": {"Name":"Частота дрожания двоения (Гц)","Desc":"Число новых случайных точек в секунду с плавным переходом между ними. Общий параметр для оглушения и контузии."},
+    "字幕 脑震荡整体摇晃倍率": {"Name":"Множитель покачивания при контузии","Desc":"Масштаб покачивания всей строки при контузии или звоне в ушах. Ноль отключает покачивание."},
+    "字幕 脑震荡扭曲幅度（像素）": {"Name":"Амплитуда искажения при контузии (пкс)","Desc":"Амплитуда волны, искажающей форму букв. Ноль отключает искажение."},
+    "字幕 脑震荡扭曲速度（赫兹）": {"Name":"Частота искажения при контузии (Гц)","Desc":"Скорость движения волны во время контузии или звона в ушах."},
+    "字幕 耳鸣模糊": {"Name":"Эффекты контузии и звона в ушах","Desc":"При контузии или звоне в ушах субтитры размываются, двоятся и слегка покачиваются."},
+    "字幕 最大语音接收距离（米）": {
+      "Name": "Максимальная дальность голоса (м)",
+      "Desc": "Не показывает реплики источников дальше указанного расстояния."
+    },
+    "字幕 显示距离": {
+      "Name": "Показывать расстояние",
+      "Desc": "Добавляет расстояние до источника, например « — 10 м»."
+    },
+    "字幕 台词显示延迟（秒）": {
+      "Name": "Дополнительное время показа (с)",
+      "Desc": "Оставляет реплику видимой ещё некоторое время после окончания звука."
+    },
+    "字幕 启用淡入淡出动画": {
+      "Name": "Включить плавное появление и исчезновение",
+      "Desc": "Плавно изменяет прозрачность и размер строки при появлении и исчезновении."
+    },
+    "字幕 淡入时长（秒）": {
+      "Name": "Длительность появления (с)",
+      "Desc": "Настраивает параметр «Длительность появления (с)»."
+    },
+    "字幕 淡出时长（秒）": {
+      "Name": "Длительность исчезновения (с)",
+      "Desc": "Настраивает параметр «Длительность исчезновения (с)»."
+    },
+    "字幕 启用阅读时间补偿": {
+      "Name": "Компенсировать время чтения",
+      "Desc": "Продлевает показ в зависимости от длины текста, чтобы длинные реплики не исчезали слишком рано."
+    },
+    "字幕 最短阅读时长（秒）": {
+      "Name": "Минимальное время чтения (с)",
+      "Desc": "Настраивает параметр «Минимальное время чтения (с)»."
+    },
+    "字幕 阅读固定补偿（秒）": {
+      "Name": "Постоянная добавка времени чтения (с)",
+      "Desc": "Настраивает параметр «Постоянная добавка времени чтения (с)»."
+    },
+    "字幕 阅读速度（字符/秒）": {
+      "Name": "Скорость чтения (символов/с)",
+      "Desc": "Меньшее значение увеличивает расчётное время показа реплики."
+    },
+    "字幕 阅读补偿最长时长（秒）": {
+      "Name": "Максимальное компенсированное время (с)",
+      "Desc": "Настраивает параметр «Максимальное компенсированное время (с)»."
+    },
+    "字幕 普通滚动速度（字符/秒）": {
+      "Name": "Обычная скорость бегущей строки (символов/с)",
+      "Desc": "Скорость прокрутки одной строки, если длительность озвучки неизвестна. Скорость в пикселях зависит от размера шрифта."
+    },
+    "字幕 普通滚动句尾停留（秒）": {
+      "Name": "Пауза в конце бегущей строки (с)",
+      "Desc": "Настраивает параметр «Пауза в конце бегущей строки (с)»."
+    },
+    "字幕 同时显示最大条数": {
+      "Name": "Максимум видимых строк",
+      "Desc": "Ограничивает число одновременно видимых строк."
+    },
+    "字幕 启用角色显示优先级": {
+      "Name": "Включить приоритет ролей",
+      "Desc": "При превышении лимита сохраняет реплики ролей с более высоким приоритетом."
+    },
+    "字幕 优先级 玩家": {
+      "Name": "Приоритет — игрок",
+      "Desc": "Настраивает параметр «Приоритет — игрок»."
+    },
+    "字幕 优先级 队友": {
+      "Name": "Приоритет — напарник",
+      "Desc": "Настраивает параметр «Приоритет — напарник»."
+    },
+    "字幕 优先级 PMC": {
+      "Name": "Приоритет — ЧВК",
+      "Desc": "Настраивает параметр «Приоритет — ЧВК»."
+    },
+    "字幕 优先级 Scav": {
+      "Name": "Приоритет — дикий",
+      "Desc": "Настраивает параметр «Приоритет — дикий»."
+    },
+    "字幕 优先级 Raider与Rogue": {
+      "Name": "Приоритет — рейдеры и отступники",
+      "Desc": "Настраивает параметр «Приоритет — рейдеры и отступники»."
+    },
+    "字幕 优先级 邪教徒": {
+      "Name": "Приоритет — сектанты",
+      "Desc": "Настраивает параметр «Приоритет — сектанты»."
+    },
+    "字幕 优先级 Boss小弟": {
+      "Name": "Приоритет — охранники боссов",
+      "Desc": "Настраивает параметр «Приоритет — охранники боссов»."
+    },
+    "字幕 优先级 丧尸": {
+      "Name": "Приоритет — заражённые",
+      "Desc": "Настраивает параметр «Приоритет — заражённые»."
+    },
+    "字幕 优先级 三狗": {
+      "Name": "Приоритет — Головорезы",
+      "Desc": "Настраивает параметр «Приоритет — Головорезы»."
+    },
+    "字幕 优先级 Boss": {
+      "Name": "Приоритет — боссы",
+      "Desc": "Настраивает параметр «Приоритет — боссы»."
+    },
+    "字幕 优先级 其他角色": {
+      "Name": "Приоритет — прочие",
+      "Desc": "Настраивает параметр «Приоритет — прочие»."
+    },
+    "字幕 启动实验室广播": {
+      "Name": "Включить объявления Лаборатории",
+      "Desc": "Показывает общекартовые объявления о переключателях и выходах Лаборатории."
+    },
+    "字幕 丧尸显示台词（除 丧尸Tagilla）": {
+      "Name": "Показывать реплики заражённых (кроме заражённого Тагиллы)",
+      "Desc": "Показывает реплики обычных заражённых; на заражённого Тагиллу не влияет."
+    },
+    "字幕 丧尸台词间隔（秒）": {
+      "Name": "Интервал реплик заражённых (с)",
+      "Desc": "Минимальный интервал между репликами заражённых. 0 отключает ограничение; рекомендуется не менее 5–10 секунд."
+    },
+    "字幕 字体资源包": {
+      "Name": "Пакет шрифтов",
+      "Desc": "Выберите шрифт из этих папок. Пустое значение использует шрифт по умолчанию.\nМод субтитров: BepInEx\\plugins\\subtitle\\Fonts\nVolcano Font Replacer: BepInEx\\plugins\\FontReplace\\Font\nCustom UI Fonts: Fonts рядом с DLL (обычно BepInEx\\plugins\\CustomUIFonts\\Fonts), файлы .bundle.\nПервые две папки также поддерживают TTF и OTF."
+    },
+    "字幕 字体类型": {
+      "Name": "Семейства шрифтов",
+      "Desc": "Упорядоченный резервный список через запятую или точку с запятой. Для встроенного шрифта используйте game:ИмяШрифта."
+    },
+    "字幕 字体尺寸（px）": {
+      "Name": "Размер шрифта (пкс)",
+      "Desc": "Настраивает параметр «Размер шрифта (пкс)»."
+    },
+    "字幕 字体加粗": {
+      "Name": "Полужирный",
+      "Desc": "Настраивает параметр «Полужирный»."
+    },
+    "字幕 字体斜体": {
+      "Name": "Курсив",
+      "Desc": "Настраивает параметр «Курсив»."
+    },
+    "字幕 文本对齐": {
+      "Name": "Выравнивание текста",
+      "Desc": "Настраивает параметр «Выравнивание текста»."
+    },
+    "字幕 自动换行": {
+      "Name": "Перенос строк",
+      "Desc": "Переносит текст в соответствии с указанными ниже ограничениями."
+    },
+    "字幕 自动换行长度阈值": {
+      "Name": "Порог переноса строки",
+      "Desc": "Принудительно переносит строку после указанного числа видимых символов. 0 отключает порог."
+    },
+    "字幕 台词长度上限": {
+      "Name": "Ограничение длины реплики",
+      "Desc": "Максимум видимых символов в строке. 0 означает отсутствие ограничения."
+    },
+    "字幕 超长滚动显示": {
+      "Name": "Прокручивать длинные строки",
+      "Desc": "При отключённом переносе прокручивает строки, которые выходят за пределы доступной ширины или ограничения длины реплики. Если ограничение равно 0, учитывается ширина области субтитров."
+    },
+    "字幕 自动处理超长台词": {
+      "Name": "Автоматически обрабатывать очень длинные реплики",
+      "Desc": "Для очень длинной реплики фиксирует высоту строки и прокручивает полный текст в окне заданной ширины."
+    },
+    "字幕 超长台词触发字数": {
+      "Name": "Порог очень длинной реплики",
+      "Desc": "Настраивает параметр «Порог очень длинной реплики»."
+    },
+    "字幕 超长台词窗口字数": {
+      "Name": "Ширина окна длинной реплики",
+      "Desc": "Настраивает параметр «Ширина окна длинной реплики»."
+    },
+    "字幕 超长台词滚动速度": {
+      "Name": "Скорость прокрутки длинной реплики",
+      "Desc": "Если длительность озвучки известна, прокрутка синхронизируется с ней. Иначе используется заданная скорость (2–20 символов в секунду)."
+    },
+    "字幕 超长台词句尾停留": {
+      "Name": "Пауза в конце длинной реплики",
+      "Desc": "Настраивает параметр «Пауза в конце длинной реплики»."
+    },
+    "字幕 字体描边": {
+      "Name": "Обводка",
+      "Desc": "Включает обводку текста."
+    },
+    "字幕 字体描边颜色": {
+      "Name": "Цвет обводки",
+      "Desc": "Настраивает параметр «Цвет обводки»."
+    },
+    "字幕 字体描边位移（X轴）": {
+      "Name": "Смещение обводки X",
+      "Desc": "Настраивает параметр «Смещение обводки X»."
+    },
+    "字幕 字体描边位移（Y轴）": {
+      "Name": "Смещение обводки Y",
+      "Desc": "Настраивает параметр «Смещение обводки Y»."
+    },
+    "字幕 字体阴影": {
+      "Name": "Тень",
+      "Desc": "Включает тень текста."
+    },
+    "字幕 字体阴影颜色": {
+      "Name": "Цвет тени",
+      "Desc": "Настраивает параметр «Цвет тени»."
+    },
+    "字幕 字体阴影位移（X轴）": {
+      "Name": "Смещение тени X",
+      "Desc": "Настраивает параметр «Смещение тени X»."
+    },
+    "字幕 字体阴影位移（Y轴）": {
+      "Name": "Смещение тени Y",
+      "Desc": "Настраивает параметр «Смещение тени Y»."
+    },
+    "字幕 字体阴影叠乘文本透明度": {
+      "Name": "Умножать прозрачность тени на прозрачность текста",
+      "Desc": "Умножает прозрачность тени на прозрачность текста."
+    },
+    "字幕 布局锚点": {
+      "Name": "Привязка макета",
+      "Desc": "Настраивает параметр «Привязка макета»."
+    },
+    "字幕 布局锚点位移（X轴）": {
+      "Name": "Смещение привязки X",
+      "Desc": "Настраивает параметр «Смещение привязки X»."
+    },
+    "字幕 布局锚点位移（Y轴）": {
+      "Name": "Смещение привязки Y",
+      "Desc": "Настраивает параметр «Смещение привязки Y»."
+    },
+    "字幕 布局安全区": {
+      "Name": "Учитывать безопасную зону",
+      "Desc": "Удерживает макет внутри безопасной области экрана."
+    },
+    "字幕 布局最大宽度占比": {
+      "Name": "Максимальная доля ширины",
+      "Desc": "Настраивает параметр «Максимальная доля ширины»."
+    },
+    "字幕 布局行距": {
+      "Name": "Межстрочный интервал",
+      "Desc": "Настраивает параметр «Межстрочный интервал»."
+    },
+    "字幕 布局覆盖文本对齐": {
+      "Name": "Переопределить выравнивание текста",
+      "Desc": "При необходимости принудительно меняет выравнивание; «не переопределять» сохраняет обычную настройку."
+    },
+    "字幕 布局底部堆叠上移": {
+      "Name": "Смещение нижнего стека",
+      "Desc": "Настраивает параметр «Смещение нижнего стека»."
+    },
+    "字幕 文本背景": {
+      "Name": "Фон текста",
+      "Desc": "Включает полосовой фон субтитров."
+    },
+    "字幕 文本背景贴合": {
+      "Name": "Режим подгонки фона",
+      "Desc": "Режим text подгоняет фон к тексту, fullRow использует строку фиксированной ширины."
+    },
+    "字幕 文本背景颜色": {
+      "Name": "Цвет фона",
+      "Desc": "Настраивает параметр «Цвет фона»."
+    },
+    "字幕 文本背景内边距 X": {
+      "Name": "Внутренний отступ фона X",
+      "Desc": "Настраивает параметр «Внутренний отступ фона X»."
+    },
+    "字幕 文本背景内边距 Y": {
+      "Name": "Внутренний отступ фона Y",
+      "Desc": "Настраивает параметр «Внутренний отступ фона Y»."
+    },
+    "字幕 文本背景外边距 Y": {
+      "Name": "Внешний отступ фона Y",
+      "Desc": "Настраивает параметр «Внешний отступ фона Y»."
+    },
+    "字幕 文本背景九宫格名": {
+      "Name": "Имя девятисегментного спрайта фона",
+      "Desc": "Необязательное имя ресурса девятисегментного спрайта фона."
+    },
+    "字幕 背景阴影": {
+      "Name": "Тень фона",
+      "Desc": "Включает отбрасываемую тень фона."
+    },
+    "字幕 背景阴影颜色": {
+      "Name": "Цвет тени фона",
+      "Desc": "Настраивает параметр «Цвет тени фона»."
+    },
+    "字幕 背景阴影水平偏移 X": {
+      "Name": "Смещение тени фона X",
+      "Desc": "Настраивает параметр «Смещение тени фона X»."
+    },
+    "字幕 背景阴影垂直偏移 Y": {
+      "Name": "Смещение тени фона Y",
+      "Desc": "Настраивает параметр «Смещение тени фона Y»."
+    },
+    "字幕 背景阴影叠乘文字透明度": {
+      "Name": "Умножать прозрачность тени фона на прозрачность текста",
+      "Desc": "Настраивает параметр «Умножать прозрачность тени фона на прозрачность текста»."
+    },
+    "弹幕 显示说话者": {
+      "Name": "Показывать говорящего",
+      "Desc": "Показывает подпись говорящего вместе с репликой."
+    },
+    "弹幕 显示PMC名字": {
+      "Name": "Показывать имя ЧВК",
+      "Desc": "Показывает игровое имя ЧВК."
+    },
+    "弹幕 显示Scav名字": {
+      "Name": "Показывать имя дикого",
+      "Desc": "Показывает игровое имя дикого. Длинные имена могут ухудшать читаемость."
+    },
+    "弹幕 玩家说话代称": {
+      "Name": "Подпись локального игрока",
+      "Desc": "Выбирает подпись локального игрока: краткую, имя игрока или имя голоса."
+    },
+    "弹幕 队友说话代称": {
+      "Name": "Подпись напарника",
+      "Desc": "Выбирает подпись напарника: краткую, имя игрока или имя голоса."
+    },
+    "弹幕 最大语音接收距离（米）": {
+      "Name": "Максимальная дальность голоса (м)",
+      "Desc": "Не показывает реплики источников дальше указанного расстояния."
+    },
+    "弹幕 显示距离": {
+      "Name": "Показывать расстояние",
+      "Desc": "Добавляет расстояние до источника, например « — 10 м»."
+    },
+    "弹幕 启动实验室广播": {
+      "Name": "Включить объявления Лаборатории",
+      "Desc": "Показывает общекартовые объявления о переключателях и выходах Лаборатории."
+    },
+    "弹幕 丧尸显示台词（除 丧尸Tagilla）": {
+      "Name": "Показывать реплики заражённых (кроме заражённого Тагиллы)",
+      "Desc": "Показывает реплики обычных заражённых; на заражённого Тагиллу не влияет."
+    },
+    "弹幕 丧尸台词间隔（秒）": {
+      "Name": "Интервал реплик заражённых (с)",
+      "Desc": "Минимальный интервал между репликами заражённых. 0 отключает ограничение; рекомендуется не менее 5–10 секунд."
+    },
+    "弹幕 字体资源包": {
+      "Name": "Пакет шрифтов",
+      "Desc": "Выберите шрифт из этих папок. Пустое значение использует шрифт по умолчанию.\nМод субтитров: BepInEx\\plugins\\subtitle\\Fonts\nVolcano Font Replacer: BepInEx\\plugins\\FontReplace\\Font\nCustom UI Fonts: Fonts рядом с DLL (обычно BepInEx\\plugins\\CustomUIFonts\\Fonts), файлы .bundle.\nПервые две папки также поддерживают TTF и OTF."
+    },
+    "弹幕 字体类型": {
+      "Name": "Семейства шрифтов",
+      "Desc": "Упорядоченный резервный список через запятую или точку с запятой. Для встроенного шрифта используйте game:ИмяШрифта."
+    },
+    "弹幕 字体尺寸": {
+      "Name": "Размер шрифта",
+      "Desc": "Настраивает параметр «Размер шрифта»."
+    },
+    "弹幕 字体加粗": {
+      "Name": "Полужирный",
+      "Desc": "Настраивает параметр «Полужирный»."
+    },
+    "弹幕 字体斜体": {
+      "Name": "Курсив",
+      "Desc": "Настраивает параметр «Курсив»."
+    },
+    "弹幕 字体描边": {
+      "Name": "Обводка",
+      "Desc": "Включает обводку текста."
+    },
+    "弹幕 字体描边颜色": {
+      "Name": "Цвет обводки",
+      "Desc": "Настраивает параметр «Цвет обводки»."
+    },
+    "弹幕 字体描边水平位移（X轴）": {
+      "Name": "Смещение обводки X",
+      "Desc": "Настраивает параметр «Смещение обводки X»."
+    },
+    "弹幕 字体描边水平位移（Y轴）": {
+      "Name": "Смещение обводки Y",
+      "Desc": "Настраивает параметр «Смещение обводки Y»."
+    },
+    "弹幕 字体阴影": {
+      "Name": "Тень",
+      "Desc": "Включает тень текста."
+    },
+    "弹幕 字体阴影颜色": {
+      "Name": "Цвет тени",
+      "Desc": "Настраивает параметр «Цвет тени»."
+    },
+    "弹幕 字体阴影水平位移（X轴）": {
+      "Name": "Смещение тени X",
+      "Desc": "Настраивает параметр «Смещение тени X»."
+    },
+    "弹幕 字体阴影水平位移（Y轴）": {
+      "Name": "Смещение тени Y",
+      "Desc": "Настраивает параметр «Смещение тени Y»."
+    },
+    "弹幕 字体阴影叠乘文本透明度": {
+      "Name": "Умножать прозрачность тени на прозрачность текста",
+      "Desc": "Умножает прозрачность тени на прозрачность текста."
+    },
+    "弹幕 车道数量": {
+      "Name": "Количество дорожек",
+      "Desc": "Настраивает параметр «Количество дорожек»."
+    },
+    "弹幕 密度倍率": {
+      "Name": "Множитель плотности",
+      "Desc": "Общая плотность данмаку (0,25–3,0). Большее значение сокращает интервалы, но число дорожек и область экрана остаются жёсткими ограничениями."
+    },
+    "弹幕 不透明度": {
+      "Name": "Прозрачность",
+      "Desc": "Прозрачность всей строки, включая текст, подпись роли, обводку и тень."
+    },
+    "弹幕 速度（px/s）": {
+      "Name": "Скорость (пкс/с)",
+      "Desc": "Базовая скорость движения в пикселях в секунду."
+    },
+    "弹幕 按台词长度加速": {
+      "Name": "Ускорять длинные реплики",
+      "Desc": "Ускоряет движение с ростом длины реплики, чтобы длинный текст не занимал экран слишком долго."
+    },
+    "弹幕 长度加速倍率": {
+      "Name": "Множитель ускорения по длине",
+      "Desc": "Настраивает параметр «Множитель ускорения по длине»."
+    },
+    "弹幕 长度加速起始字数": {
+      "Name": "Длина начала ускорения",
+      "Desc": "Настраивает параметр «Длина начала ускорения»."
+    },
+    "弹幕 每级加速字数": {
+      "Name": "Символов на ступень ускорения",
+      "Desc": "Настраивает параметр «Символов на ступень ускорения»."
+    },
+    "弹幕 长度加速上限倍率": {
+      "Name": "Максимальная ускоренная скорость",
+      "Desc": "Настраивает параметр «Максимальная ускоренная скорость»."
+    },
+    "弹幕 车道垂直间距（px）": {
+      "Name": "Вертикальный интервал дорожек (пкс)",
+      "Desc": "Настраивает параметр «Вертикальный интервал дорожек (пкс)»."
+    },
+    "弹幕 同车道最小间隔": {
+      "Name": "Минимальный интервал на одной дорожке",
+      "Desc": "Настраивает параметр «Минимальный интервал на одной дорожке»."
+    },
+    "弹幕 新弹幕输出间隔（秒）": {
+      "Name": "Интервал появления (с)",
+      "Desc": "Настраивает параметр «Интервал появления (с)»."
+    },
+    "弹幕 顶部起始位置（相对）": {
+      "Name": "Верхняя начальная позиция",
+      "Desc": "Настраивает параметр «Верхняя начальная позиция»."
+    },
+    "弹幕 最大垂直占比": {
+      "Name": "Максимальная доля высоты",
+      "Desc": "Настраивает параметр «Максимальная доля высоты»."
+    },
+    "3D气泡 显示说话者": {
+      "Name": "Показывать говорящего",
+      "Desc": "Показывает подпись говорящего вместе с репликой."
+    },
+    "3D气泡 显示PMC名字": {
+      "Name": "Показывать имя ЧВК",
+      "Desc": "Показывает игровое имя ЧВК."
+    },
+    "3D气泡 显示Scav名字": {
+      "Name": "Показывать имя дикого",
+      "Desc": "Показывает игровое имя дикого. Длинные имена могут ухудшать читаемость."
+    },
+    "3D气泡 玩家说话代称": {
+      "Name": "Подпись локального игрока",
+      "Desc": "Выбирает подпись локального игрока: краткую, имя игрока или имя голоса."
+    },
+    "3D气泡 队友说话代称": {
+      "Name": "Подпись напарника",
+      "Desc": "Выбирает подпись напарника: краткую, имя игрока или имя голоса."
+    },
+    "3D气泡 最大语音接收距离（米）": {
+      "Name": "Максимальная дальность голоса (м)",
+      "Desc": "Не показывает реплики источников дальше указанного расстояния."
+    },
+    "3D气泡 同时显示最大角色数": {
+      "Name": "Максимум видимых персонажей",
+      "Desc": "Ограничивает число персонажей с активными 3D-облаками; ближайшие к камере имеют преимущество. 0 — без ограничения."
+    },
+    "3D气泡 显示距离": {
+      "Name": "Показывать расстояние",
+      "Desc": "Добавляет расстояние до источника, например « — 10 м»."
+    },
+    "3D气泡 台词显示延迟（秒）": {
+      "Name": "Дополнительное время показа (с)",
+      "Desc": "Оставляет реплику видимой ещё некоторое время после окончания звука."
+    },
+    "3D气泡 垂直偏移（米）": {
+      "Name": "Вертикальное смещение (м)",
+      "Desc": "Сдвигает всё облако вверх или вниз в мировом пространстве; положительное значение — вверх."
+    },
+    "3D气泡 高清渲染": {
+      "Name": "Повышенная чёткость",
+      "Desc": "Рисует облака над персонажами на слое интерфейса. Выключите, чтобы вернуться к отрисовке в сцене."
+    },
+    "3D气泡 朝向玩家": {
+      "Name": "Поворачивать к игроку",
+      "Desc": "Поворачивает облака к камере игрока при отрисовке в сцене."
+    },
+    "3D气泡 背景": {
+      "Name": "Фон",
+      "Desc": "Настраивает параметр «Фон»."
+    },
+    "3D气泡 背景颜色": {
+      "Name": "Цвет фона",
+      "Desc": "Настраивает параметр «Цвет фона»."
+    },
+    "3D气泡 显示自己": {
+      "Name": "Показывать локального игрока",
+      "Desc": "Показывает 3D-облако, когда говорит локальный игрок."
+    },
+    "3D气泡 丧尸显示台词（除 丧尸Tagilla）": {
+      "Name": "Показывать реплики заражённых (кроме заражённого Тагиллы)",
+      "Desc": "Показывает реплики обычных заражённых; на заражённого Тагиллу не влияет."
+    },
+    "3D气泡 丧尸台词间隔（秒）": {
+      "Name": "Интервал реплик заражённых (с)",
+      "Desc": "Минимальный интервал между репликами заражённых. 0 отключает ограничение; рекомендуется не менее 5–10 секунд."
+    },
+    "3D气泡 字体资源包": {
+      "Name": "Пакет шрифтов",
+      "Desc": "Выберите шрифт из этих папок. Пустое значение использует шрифт по умолчанию.\nМод субтитров: BepInEx\\plugins\\subtitle\\Fonts\nVolcano Font Replacer: BepInEx\\plugins\\FontReplace\\Font\nCustom UI Fonts: Fonts рядом с DLL (обычно BepInEx\\plugins\\CustomUIFonts\\Fonts), файлы .bundle.\nПервые две папки также поддерживают TTF и OTF."
+    },
+    "3D气泡 字体类型": {
+      "Name": "Семейства шрифтов",
+      "Desc": "Упорядоченный резервный список через запятую или точку с запятой. Для встроенного шрифта используйте game:ИмяШрифта."
+    },
+    "3D气泡 字体尺寸（px）": {
+      "Name": "Размер шрифта (пкс)",
+      "Desc": "Настраивает параметр «Размер шрифта (пкс)»."
+    },
+    "3D气泡 优先使用SDF字体": {
+      "Name": "Предпочитать шрифт SDF",
+      "Desc": "Предпочитает SDF-шрифт TextMeshPro из выбранного пакета; при несовместимости автоматически используется обычный Text."
+    },
+    "3D气泡 字体加粗": {
+      "Name": "Полужирный",
+      "Desc": "Настраивает параметр «Полужирный»."
+    },
+    "3D气泡 字体斜体": {
+      "Name": "Курсив",
+      "Desc": "Настраивает параметр «Курсив»."
+    },
+    "3D气泡 文本对齐": {
+      "Name": "Выравнивание текста",
+      "Desc": "Настраивает параметр «Выравнивание текста»."
+    },
+    "3D气泡 自动换行": {
+      "Name": "Перенос строк",
+      "Desc": "Переносит текст в соответствии с указанными ниже ограничениями."
+    },
+    "3D气泡 自动换行长度阈值": {
+      "Name": "Порог переноса строки",
+      "Desc": "Принудительно переносит строку после указанного числа видимых символов. 0 отключает порог."
+    },
+    "3D气泡 字体描边": {
+      "Name": "Обводка",
+      "Desc": "Включает обводку текста."
+    },
+    "3D气泡 字体描边颜色": {
+      "Name": "Цвет обводки",
+      "Desc": "Настраивает параметр «Цвет обводки»."
+    },
+    "3D气泡 字体描边位移（X轴）": {
+      "Name": "Смещение обводки X",
+      "Desc": "Настраивает параметр «Смещение обводки X»."
+    },
+    "3D气泡 字体描边位移（Y轴）": {
+      "Name": "Смещение обводки Y",
+      "Desc": "Настраивает параметр «Смещение обводки Y»."
+    },
+    "3D气泡 字体阴影": {
+      "Name": "Тень",
+      "Desc": "Включает тень текста."
+    },
+    "3D气泡 字体阴影颜色": {
+      "Name": "Цвет тени",
+      "Desc": "Настраивает параметр «Цвет тени»."
+    },
+    "3D气泡 字体阴影位移（X轴）": {
+      "Name": "Смещение тени X",
+      "Desc": "Настраивает параметр «Смещение тени X»."
+    },
+    "3D气泡 字体阴影位移（Y轴）": {
+      "Name": "Смещение тени Y",
+      "Desc": "Настраивает параметр «Смещение тени Y»."
+    },
+    "3D气泡 字体阴影叠乘文本透明度": {
+      "Name": "Умножать прозрачность тени на прозрачность текста",
+      "Desc": "Умножает прозрачность тени на прозрачность текста."
+    },
+    "3D气泡 近距离隐藏（米）": {"Name":"Скрывать вблизи (м)","Desc":"Скрывает облака от источников ближе указанного расстояния. Ноль отключает ограничение."},
+    "3D气泡 远距离缩小": {"Name":"Уменьшать дальние облака","Desc":"Уменьшает облака с заданного расстояния до минимального размера. Этот режим имеет приоритет над компенсацией масштаба."},
+    "3D气泡 开始缩小距离（米）": {"Name":"Начало уменьшения (м)","Desc":"Начинает уменьшать облака за указанным расстоянием."},
+    "3D气泡 最小显示比例（%）": {"Name":"Минимальный размер (%)","Desc":"Минимальный размер дальнего облака в процентах от исходного размера."},
+    "3D气泡 启用距离尺寸补偿": {
+      "Name": "Компенсировать размер по расстоянию",
+      "Desc": "Меняет масштаб по расстоянию: ближние облака уменьшаются, дальние увеличиваются для более стабильного экранного размера."
+    },
+    "3D气泡 距离补偿基准（米）": {
+      "Name": "Опорное расстояние (м)",
+      "Desc": "Расстояние, на котором используется исходный мировой масштаб."
+    },
+    "3D气泡 距离补偿最小倍率": {
+      "Name": "Минимальный множитель расстояния",
+      "Desc": "Настраивает параметр «Минимальный множитель расстояния»."
+    },
+    "3D气泡 距离补偿最大倍率": {
+      "Name": "Максимальный множитель расстояния",
+      "Desc": "Настраивает параметр «Максимальный множитель расстояния»."
+    },
+    "3D气泡 世界缩放": {
+      "Name": "Масштаб в мире",
+      "Desc": "Множитель масштаба в мировом пространстве. Значение по умолчанию: 0,01."
+    },
+    "3D气泡 动态像素密度": {
+      "Name": "Динамическая плотность пикселей",
+      "Desc": "Значение CanvasScaler.dynamicPixelsPerUnit. Большее значение улучшает чёткость ценой производительности."
+    },
+    "3D气泡 朝向更新间隔（秒）": {
+      "Name": "Интервал обновления поворота (с)",
+      "Desc": "0 обновляет поворот к камере каждый кадр; больший интервал снижает дрожание и размытие."
+    },
+    "3D气泡 叠加最大行数": {
+      "Name": "Максимум строк в стеке",
+      "Desc": "Настраивает параметр «Максимум строк в стеке»."
+    },
+    "3D气泡 叠加上移间距": {
+      "Name": "Вертикальный интервал стека",
+      "Desc": "Настраивает параметр «Вертикальный интервал стека»."
+    },
+    "3D气泡 淡入时长（秒）": {
+      "Name": "Длительность появления (с)",
+      "Desc": "Настраивает параметр «Длительность появления (с)»."
+    },
+    "3D气泡 淡出时长（秒）": {
+      "Name": "Длительность исчезновения (с)",
+      "Desc": "Настраивает параметр «Длительность исчезновения (с)»."
+    },
+    "3D气泡 最大文本宽度（px）": {
+      "Name": "Максимальная ширина текста (пкс)",
+      "Desc": "Настраивает параметр «Максимальная ширина текста (пкс)»."
+    },
+    "3D气泡 水平内边距（px）": {
+      "Name": "Горизонтальный внутренний отступ (пкс)",
+      "Desc": "Настраивает параметр «Горизонтальный внутренний отступ (пкс)»."
+    },
+    "3D气泡 垂直内边距（px）": {
+      "Name": "Вертикальный внутренний отступ (пкс)",
+      "Desc": "Настраивает параметр «Вертикальный внутренний отступ (пкс)»."
+    },
+    "3D气泡 最长显示时长（秒）": {
+      "Name": "Максимальное время жизни (с)",
+      "Desc": "Настраивает параметр «Максимальное время жизни (с)»."
+    },
+    "3D气泡 启用跟随平滑": {
+      "Name": "Включить плавное следование",
+      "Desc": "Сглаживает положение и поворот облака, уменьшая дрожание кости; отключите для мгновенного следования."
+    },
+    "3D气泡 位置跟随速度": {
+      "Name": "Скорость следования позиции",
+      "Desc": "Настраивает параметр «Скорость следования позиции»."
+    },
+    "3D气泡 朝向跟随速度": {
+      "Name": "Скорость следования поворота",
+      "Desc": "Настраивает параметр «Скорость следования поворота»."
+    },
+    "玩家 角色颜色": {
+      "Name": "Цвет роли игрока",
+      "Desc": "Настраивает параметр «Цвет роли игрока»."
+    },
+    "队友 角色颜色": {
+      "Name": "Цвет роли напарника",
+      "Desc": "Настраивает параметр «Цвет роли напарника»."
+    },
+    "Bear 角色颜色": {
+      "Name": "Цвет роли BEAR",
+      "Desc": "Настраивает параметр «Цвет роли BEAR»."
+    },
+    "Usec 角色颜色": {
+      "Name": "Цвет роли USEC",
+      "Desc": "Настраивает параметр «Цвет роли USEC»."
+    },
+    "Scav 角色颜色": {
+      "Name": "Цвет роли дикого",
+      "Desc": "Настраивает параметр «Цвет роли дикого»."
+    },
+    "Raider 角色颜色": {
+      "Name": "Цвет роли рейдера",
+      "Desc": "Настраивает параметр «Цвет роли рейдера»."
+    },
+    "Rogue 角色颜色": {
+      "Name": "Цвет роли отступника",
+      "Desc": "Настраивает параметр «Цвет роли отступника»."
+    },
+    "邪教徒 角色颜色": {
+      "Name": "Цвет роли сектанта",
+      "Desc": "Настраивает параметр «Цвет роли сектанта»."
+    },
+    "Boss小弟 角色颜色": {
+      "Name": "Цвет роли охранника босса",
+      "Desc": "Настраивает параметр «Цвет роли охранника босса»."
+    },
+    "丧尸 角色颜色": {
+      "Name": "Цвет роли заражённого",
+      "Desc": "Настраивает параметр «Цвет роли заражённого»."
+    },
+    "三狗 角色颜色": {
+      "Name": "Цвет роли Головорезов",
+      "Desc": "Настраивает параметр «Цвет роли Головорезов»."
+    },
+    "Boss 角色颜色": {
+      "Name": "Цвет роли босса",
+      "Desc": "Настраивает параметр «Цвет роли босса»."
+    },
+    "实验室广播 角色颜色": {
+      "Name": "Цвет роли объявления Лаборатории",
+      "Desc": "Настраивает параметр «Цвет роли объявления Лаборатории»."
+    },
+    "玩家 文本颜色": {
+      "Name": "Цвет текста игрока",
+      "Desc": "Настраивает параметр «Цвет текста игрока»."
+    },
+    "队友 文本颜色": {
+      "Name": "Цвет текста напарника",
+      "Desc": "Настраивает параметр «Цвет текста напарника»."
+    },
+    "Bear 文本颜色": {
+      "Name": "Цвет текста BEAR",
+      "Desc": "Настраивает параметр «Цвет текста BEAR»."
+    },
+    "Usec 文本颜色": {
+      "Name": "Цвет текста USEC",
+      "Desc": "Настраивает параметр «Цвет текста USEC»."
+    },
+    "Scav 文本颜色": {
+      "Name": "Цвет текста дикого",
+      "Desc": "Настраивает параметр «Цвет текста дикого»."
+    },
+    "Raider 文本颜色": {
+      "Name": "Цвет текста рейдера",
+      "Desc": "Настраивает параметр «Цвет текста рейдера»."
+    },
+    "Rogue 文本颜色": {
+      "Name": "Цвет текста отступника",
+      "Desc": "Настраивает параметр «Цвет текста отступника»."
+    },
+    "邪教徒 文本颜色": {
+      "Name": "Цвет текста сектанта",
+      "Desc": "Настраивает параметр «Цвет текста сектанта»."
+    },
+    "Boss小弟 文本颜色": {
+      "Name": "Цвет текста охранника босса",
+      "Desc": "Настраивает параметр «Цвет текста охранника босса»."
+    },
+    "丧尸 文本颜色": {
+      "Name": "Цвет текста заражённого",
+      "Desc": "Настраивает параметр «Цвет текста заражённого»."
+    },
+    "三狗 文本颜色": {
+      "Name": "Цвет текста Головорезов",
+      "Desc": "Настраивает параметр «Цвет текста Головорезов»."
+    },
+    "Boss 文本颜色": {
+      "Name": "Цвет текста босса",
+      "Desc": "Настраивает параметр «Цвет текста босса»."
+    },
+    "实验室广播 文本颜色": {
+      "Name": "Цвет текста объявления Лаборатории",
+      "Desc": "Настраивает параметр «Цвет текста объявления Лаборатории»."
+    },
+    "按住 Alt 呼出光标": {
+      "Name": "Курсор при удержании Alt",
+      "Desc": "Удерживайте левый или правый Alt, чтобы временно пользоваться мышью в любом открытом окне субтитров. В режиме наблюдения отпустите Alt, чтобы вернуться к управлению игрой."
+    },
+    "启动调试工具": {
+      "Name": "Включить инструменты разработчика",
+      "Desc": "Включает просмотр реплик и диагностику субтитров для разработки, расшифровки и поиска неполадок. При отключении отладочный интерфейс не создаётся."
+    },
+    "短句调试面板 快捷键": {
+      "Name": "Клавиша панели отладки реплик",
+      "Desc": "Настраивает параметр «Клавиша панели отладки реплик»."
+    },
+    "实时语音事件日志": {
+      "Name": "Журнал голосовых событий",
+      "Desc": "Записывает VoiceKey, Trigger, NetId, говорящего и результаты обработки каналов в журнал BepInEx. Не зависит от отладочных панелей."
+    },
+    "弹幕：详细调试日志": {
+      "Name": "Подробный журнал вывода",
+      "Desc": "Подробно записывает очереди данмаку, устранение повторов голоса и доставку вывода. Включайте только временно."
+    },
+    "地图广播：调试日志": {
+      "Name": "Журнал объявлений карты",
+      "Desc": "Записывает захват объявлений карты, сопоставление последовательностей и перехват. Включайте только временно."
+    },
+    "Bot 播放窗口不透明度（%）": { "Name": "Непрозрачность панели ботов (%)", "Desc": "Настройте непрозрачность панели реплик ботов. Верхняя кнопка переключает готовые значения." },
+    "语音去重窗口（秒）": {
+      "Name": "Окно устранения повторов голоса (с)",
+      "Desc": "В течение этого времени одинаковое голосовое событие одного говорящего показывается лишь один раз. 0 отключает устранение повторов."
+    }
+  }
+}

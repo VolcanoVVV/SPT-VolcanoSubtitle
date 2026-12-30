@@ -8,4 +8,4 @@ A custom boss or bot can play existing voice recordings and display its own dial
 2. Match the role visible to the client. Add a reserved nickname if the role is shared, or bind the actor for this raid with `SubtitleApi.TryRegisterCharacter` once your client plugin has its `ProfileId`.
 3. Fill in the lines by `VoiceKey → Trigger → NetId`. Reload localization in F9 and use **Play as Bot** in F8 during a raid. A `CHARACTER` result confirms the match.
 
-Start with the [BlackGoons example](../examples/BlackGoons-CharacterDialogue/README.en.md). The [AI workflow](ai-character-dialogue/GUIDE.en.md) and [detailed reference](ai-character-dialogue/REFERENCE.en.md) cover file format, fallback rules, and actor binding.
+Start with the [BlackGoons example](../Subtitle/examples/BlackGoons-CharacterDialogue/README.en.md). The [AI workflow](ai-character-dialogue/GUIDE.en.md) and [detailed reference](ai-character-dialogue/REFERENCE.en.md) cover file format, fallback rules, and actor binding.

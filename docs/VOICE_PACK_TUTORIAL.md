@@ -14,7 +14,7 @@
 2. 进入藏身处或战局，按 **F8** 打开「语音浏览与导出」。在左侧选中想做的声线，点「导出声线」。遇到流式录音时，等实时捕获结束再离开场景。
 3. 在游戏目录下的 `BepInEx/plugins/subtitle/VoiceExports/<声线目录>/` 找 WAV 和 `VoiceExportReport.txt`。报告列出导出和跳过数量，以及每个失败项的 Trigger、NetId 和原因。已有的 WAV 会被跳过。保留原始文件名，例如 `维尔薇_Roger_0.wav`。
 
-下文的 PowerShell 命令在仓库根目录运行，使用这里的 [批处理脚本](../examples/VoiceExport-ToJsonc/convert_voice_export.py)。先把 `D:\SPT` 换成你的游戏目录，把 `维尔薇` 换成你导出的声线目录名。每次处理一条声线。
+下文的 PowerShell 命令在仓库根目录运行，使用这里的 [批处理脚本](../Subtitle/examples/VoiceExport-ToJsonc/convert_voice_export.py)。先把 `D:\SPT` 换成你的游戏目录，把 `维尔薇` 换成你导出的声线目录名。每次处理一条声线。
 
 ```powershell
 $voiceDir = 'D:\SPT\BepInEx\plugins\subtitle\VoiceExports\维尔薇'
@@ -67,7 +67,7 @@ python $scriptPath $voiceDir --transcripts $voiceDir --output '.\draft\维尔薇
 
 ## 3. 为自制角色手写 JSONC
 
-**文件名用实际播放事件里的 VoiceKey。** 在 F8 查看声线，再用「实时事件」确认 VoiceKey、Trigger 和 NetId。以 HeadVoiceSelector 的维尔薇示例为例，注册声线名是 `维尔薇`，因此中文表叫 `维尔薇.jsonc`。 [完整声线注册与索引示例](../examples/HeadVoiceSelector-VillV/README.md)
+**文件名用实际播放事件里的 VoiceKey。** 在 F8 查看声线，再用「实时事件」确认 VoiceKey、Trigger 和 NetId。以 HeadVoiceSelector 的维尔薇示例为例，注册声线名是 `维尔薇`，因此中文表叫 `维尔薇.jsonc`。 [完整声线注册与索引示例](../Subtitle/examples/HeadVoiceSelector-VillV/README.md)
 
 将文件直接放在 `BepInEx/plugins/subtitle/locales/ch/voices/维尔薇.jsonc`。`voices` 下可以放多个声线文件，加载器在该层查找各声线自己的文件。如果已有同名文件，按触发器和 NetId 合并。英文、俄文表用相同文件名，分别放到 `locales/en/voices/`、`locales/ru/voices/`。
 
@@ -87,4 +87,4 @@ python $scriptPath $voiceDir --transcripts $voiceDir --output '.\draft\维尔薇
 - 用 UTF-8 保存。每个 Trigger 写一次，同一个 Trigger 中每个 NetId 写一次。正文里的英文双引号用 `\"` 转义，换行用 `\n`。
 - 如果是自己制作音频包，升级时尽量保留已发布录音的 Trigger 和 NetId，方便沿用已有字幕。用于联机时，在需要看到字幕的客户端也安装同一份台词资源。
 
-剧情脚本自行播放音频时，可参考[剧情对白示例](../examples/ScriptedDialogue.md)。为字幕加抖动、乱码或模糊，见[关键词特效示例](../examples/DialogueEffects.md)。
+剧情脚本自行播放音频时，可参考[剧情对白示例](../Subtitle/examples/ScriptedDialogue.md)。为字幕加抖动、乱码或模糊，见[关键词特效示例](../Subtitle/examples/DialogueEffects.md)。

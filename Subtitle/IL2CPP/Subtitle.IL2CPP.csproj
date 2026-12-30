@@ -1,0 +1,101 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>Subtitle</AssemblyName>
+    <Version>2.4.4</Version>
+    <SptGamePath Condition="'$(SptGamePath)' == ''">V:\EFToffline\EFToffline - 5.0debug</SptGamePath>
+    <BepInExPath>$(SptGamePath)\BepInEx</BepInExPath>
+    <ManagedJsonPath Condition="'$(ManagedJsonPath)' == ''">$(PkgNewtonsoft_Json)\lib\netstandard2.0\Newtonsoft.Json.dll</ManagedJsonPath>
+    <PackageRoot Condition="'$(PackageRoot)' == '' And '$(PackagePath)' == ''">$(MSBuildProjectDirectory)\..\..\ReleasePackages\$(Configuration)-5.0-IL2CPP</PackageRoot>
+    <PackagePath Condition="'$(PackagePath)' == ''">$(PackageRoot)\BepInEx\plugins\subtitle</PackagePath>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(SubtitleInitialLanguage)' == 'ch'">
+    <DefineConstants>$(DefineConstants);SUBTITLE_INITIAL_CHINESE</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Only the build needs Cecil. The game owns the simple name Newtonsoft.Json. -->
+    <PackageReference Include="Mono.Cecil" Version="0.11.6" GeneratePathProperty="true" PrivateAssets="all" ExcludeAssets="all" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" GeneratePathProperty="true" PrivateAssets="all" ExcludeAssets="all" />
+    <EmbeddedResource Include="..\Icon\Rendered\*.png">
+      <LogicalName>Volcano.Subtitle.Icon.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\docs\assets\volcano-subtitle-avatar.png" LogicalName="Volcano.Subtitle.Icon.brand.png" />
+    <EmbeddedResource Include="..\SettingsUI\HudWarehouse.jpg" LogicalName="Volcano.Subtitle.HudWarehouse.jpg" />
+    <EmbeddedResource Include="..\SettingsUI\PreviewYard.png" LogicalName="Volcano.Subtitle.PreviewYard.png" />
+    <EmbeddedResource Include="..\presets\styles\built-in\塔科夫战术.jsonc" LogicalName="Volcano.Subtitle.DefaultTextPreset.jsonc" />
+    <Compile Include="..\Plugin.cs;..\Config\*.cs;..\Debug\*.cs;..\Patch\*.cs;..\SettingsUI\*.cs;..\SubtitleUI\*.cs;..\Utils\*.cs;..\World3D\*.cs" />
+    <Reference Include="$(BepInExPath)\core\0Harmony.dll;$(BepInExPath)\core\BepInEx.Core.dll;$(BepInExPath)\core\BepInEx.Unity.IL2CPP.dll;$(BepInExPath)\core\Il2CppInterop.Runtime.dll;$(BepInExPath)\core\Il2CppInterop.Common.dll" Private="false" />
+    <Reference Include="$(BepInExPath)\plugins\sptushonka\SPTushonka.Reflection.dll" Private="false" />
+    <Reference Include="$(BepInExPath)\interop\Assembly-CSharp.dll;$(BepInExPath)\interop\BitPacking.dll;$(BepInExPath)\interop\PlayerEnums.dll;$(BepInExPath)\interop\RenderStack.dll;$(BepInExPath)\interop\Il2Cppmscorlib.dll;$(BepInExPath)\interop\Il2CppSystem.dll;$(BepInExPath)\interop\Il2CppSystem.Core.dll;$(BepInExPath)\interop\Comfort.dll;$(BepInExPath)\interop\Comfort.Unity.dll;$(BepInExPath)\interop\CoreServices.dll;$(BepInExPath)\interop\DOTween.dll;$(BepInExPath)\interop\DissonanceVoip.dll;$(BepInExPath)\interop\Diz.Binding.dll;$(BepInExPath)\interop\Sirenix.Serialization.dll;$(BepInExPath)\interop\Unity.TextMeshPro.dll;$(BepInExPath)\interop\UnityEngine*.dll" Private="false" />
+    <PackageResource Include="..\locales\**\*">
+      <RelativePath>locales\%(RecursiveDir)%(Filename)%(Extension)</RelativePath>
+    </PackageResource>
+    <PackageResource Include="..\presets\**\*">
+      <RelativePath>presets\%(RecursiveDir)%(Filename)%(Extension)</RelativePath>
+    </PackageResource>
+    <PackageDoc Include="..\..\README.md;..\..\README.en.md;..\..\BUILDING.md;..\..\BUILDING.en.md;..\..\CHANGELOG.md;..\..\LICENSE.txt" />
+    <PackageResource Include="..\PhraseFilter.jsonc">
+      <RelativePath>PhraseFilter.jsonc</RelativePath>
+    </PackageResource>
+  </ItemGroup>
+
+  <Target Name="CheckSptReferences" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(BepInExPath)\core\BepInEx.Unity.IL2CPP.dll') Or !Exists('$(BepInExPath)\plugins\sptushonka\SPTushonka.Reflection.dll')" Text="Set SptGamePath to an SPT 5.0 installation containing BepInEx IL2CPP and SPTushonka.Reflection." />
+    <Error Condition="!Exists('$(BepInExPath)\interop\Assembly-CSharp.dll')" Text="Missing $(BepInExPath)\interop\Assembly-CSharp.dll. Run the game through the SPT launcher once to generate matching interop assemblies." />
+    <Error Condition="!Exists('$(ManagedJsonPath)')" Text="Restore NuGet packages or set ManagedJsonPath to a managed Newtonsoft.Json 13.x assembly." />
+    <GetAssemblyIdentity AssemblyFiles="$(ManagedJsonPath)">
+      <Output TaskParameter="Assemblies" ItemName="_JsonIdentity" />
+    </GetAssemblyIdentity>
+    <Error Condition="'%(_JsonIdentity.Name)' != 'Newtonsoft.Json' Or '%(_JsonIdentity.PublicKeyToken)' != '30ad4fe6b2a6aeed' Or !$([System.String]::Copy('%(_JsonIdentity.Version)').StartsWith('13.'))"
+           Text="ManagedJsonPath must point to the signed managed Newtonsoft.Json 13.x library. The game interop DLL is incompatible." />
+  </Target>
+
+  <!-- BepInXDX resolves plugins before interop. A shared Newtonsoft.Json breaks
+       EFT's own JsonConverter subclasses, even if Subtitle never calls them. -->
+  <UsingTask TaskName="BuildSubtitleJson" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Source ParameterType="System.String" Required="true" />
+      <Destination ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Reference Include="$(PkgMono_Cecil)\lib\netstandard2.0\Mono.Cecil.dll" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        using (var library = Mono.Cecil.AssemblyDefinition.ReadAssembly(Source))
+        {
+            library.Name.Name = System.IO.Path.GetFileNameWithoutExtension(Destination);
+            library.MainModule.Name = System.IO.Path.GetFileName(Destination);
+            // This private build has a new identity. Never modify the NuGet input.
+            library.Name.PublicKey = new byte[0];
+            library.MainModule.Attributes &= ~Mono.Cecil.ModuleAttributes.StrongNameSigned;
+            library.Write(Destination, new Mono.Cecil.WriterParameters { DeterministicMvid = true });
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="ResolveSubtitleJson" BeforeTargets="ResolveAssemblyReferences" DependsOnTargets="CheckSptReferences">
+    <PropertyGroup>
+      <_SubtitleJson>$(IntermediateOutputPath)Volcano.Subtitle.Json.dll</_SubtitleJson>
+    </PropertyGroup>
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <BuildSubtitleJson Source="$(ManagedJsonPath)" Destination="$(_SubtitleJson)" />
+    <ItemGroup>
+      <Reference Include="$(_SubtitleJson)" Private="true" />
+      <FileWrites Include="$(_SubtitleJson)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="Package" DependsOnTargets="Build">
+    <Error Condition="Exists('$(PackagePath)\Volcano.Subtitle.Fika.dll')" Text="Use a clean core PackageRoot. Build the Fika add-on separately." />
+    <Error Condition="Exists('$(PackagePath)\..\Newtonsoft.Json.dll') Or Exists('$(PackagePath)\Newtonsoft.Json.dll')"
+           Text="A shared Newtonsoft.Json.dll conflicts with SPT 5.0 interop. Use a fresh PackageRoot for this build." />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(PackagePath)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(_SubtitleJson)" DestinationFolder="$(PackagePath)" />
+    <Copy SourceFiles="$(PkgNewtonsoft_Json)\LICENSE.md" DestinationFiles="$(PackagePath)\Newtonsoft.Json.LICENSE.txt" />
+    <Copy SourceFiles="..\..\LICENSE.txt" DestinationFolder="$(PackagePath)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(PackageDoc)" DestinationFolder="$(PackageRoot)" SkipUnchangedFiles="true" Condition="'$(PackageRoot)' != ''" />
+    <Copy SourceFiles="..\..\docs\FIKA.md" DestinationFolder="$(PackageRoot)\docs" Condition="'$(PackageRoot)' != ''" />
+    <Copy SourceFiles="@(PackageResource)" DestinationFiles="@(PackageResource->'$(PackagePath)\%(RelativePath)')" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

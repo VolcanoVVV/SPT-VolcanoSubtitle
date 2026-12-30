@@ -19,15 +19,15 @@ mono_crash.*
 # Build results
 [Dd]ebug/
 # 本项目的源码目录也叫 Debug；默认继续忽略构建输出，只显式纳入新增源码。
-!Debug/
-Debug/*
-!Debug/DebugDiagnostics.cs
-!Debug/SubtitlePerformance.cs
-!Debug/DebugPhrasePanel.BotPlayback.cs
-!Debug/DebugPhrasePanel.Viewing.cs
+!Subtitle/Debug/
+Subtitle/Debug/*
+!Subtitle/Debug/*.cs
 [Dd]ebugPublic/
 [Rr]elease/
 [Rr]eleases/
+!/docs/releases/
+/docs/releases/*
+!/docs/releases/*.md
 x64/
 x86/
 [Ww][Ii][Nn]32/

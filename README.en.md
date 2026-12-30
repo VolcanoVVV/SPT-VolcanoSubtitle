@@ -8,9 +8,20 @@
 
 Read player speech, AI dialogue, and Lab announcements in SPT. The mod matches each voice clip to a local dialogue table. Character lines can appear as screen subtitles, scrolling comments, or overhead 3D bubbles. The UI supports Chinese, English, and Russian. Dialogue coverage varies by language and voice bank.
 
-Version **2.4.3** for SPT 5.0.0 starts in English on a fresh installation. Change the language in F9.
+Version **2.4.4** for SPT 5.0.0 starts in English on a fresh installation. Change the language in F9.
 
 The `main` branch targets SPT 5.0 IL2CPP. Use [4.1-legacy](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/tree/4.1-legacy) for maintenance of earlier Mono builds.
+
+## Two development tracks
+
+| Project | Responsibility | Installation |
+| --- | --- | --- |
+| [Subtitle · Core 2.4.4](Subtitle/) | Voice lookup, captions, scrolling text, 3D bubbles, F9, effects and localizations | Everyone installs the [core](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/download/2.4.4/VolcanoSubtitle-2.4.4-SPT-5.0.zip) |
+| [FikaAddons · Add-on 1.0.0](FikaAddons/) | Fika player events, replicated roles, spectator and free camera integration | Fika users can install the [add-on](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/download/2.4.4/VolcanoSubtitle-Fika-Addons-1.0.0-SPT-5.0.zip) on top of the core |
+
+The two projects have independent versions. Contribute caption features and translations under `Subtitle/` and public Fika API integration under `FikaAddons/`. The core builds and runs on its own. See the [build guide](BUILDING.en.md) and [compatibility notes](docs/FIKA.md).
+
+> The newly filled lines have not all been checked against the original audio. When reporting a transcription or translation error, please include the language, voice, event and line ID.
 
 ## Install and start
 
@@ -27,6 +38,8 @@ If a settings or debug panel blocks your view, press **Ctrl + Shift + F9** to hi
 Personal data lives in BepInEx/plugins/subtitle/user/. The dialogue and effects folders store custom lines and effect rules. On first launch, known files are migrated from BepInEx/subtitle/ and then from config. Existing files take priority. Conflicting copies go to user/archive/. The main CFG stays in BepInEx/config/.
 
 FontReplace provides optional fonts. Back up your user folder, presets and modified resources before removing BepInEx/plugins/subtitle/. See the [change log](CHANGELOG.md) for release history.
+
+**Fika users** install Fika and the core first, then merge the add-on’s `BepInEx` folder into each game client that needs integration. Official Fika 3.0.0 passed offline checks. Compatible stable 3.x releases pass the version check. Live co-op testing is still pending. [Installation and troubleshooting](docs/FIKA.md)
 
 ## Common tasks
 

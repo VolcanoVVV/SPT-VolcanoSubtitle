@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Compile the actual adapter, role mapping, cache, visibility and camera logic.
+         Only the engine, game, BepInEx and Fika boundaries are simulated. -->
+    <Compile Include="../FikaSession.cs;../FikaPlugin.cs" />
+    <Compile Include="../../Subtitle/Utils/SpeakerIdentity.cs;../../Subtitle/Utils/SpeakerIndex.cs;../../Subtitle/Utils/SpeakerLookup.cs" />
+    <Compile Include="../../Subtitle/Utils/FriendlyUtils.cs;../../Subtitle/Utils/VoiceEventGate.cs;../../Subtitle/Utils/LogThrottle.cs" />
+    <Compile Include="../../Subtitle/Utils/SubtitleObserver.cs;../../Subtitle/Utils/DistanceOrigin.cs;../../Subtitle/Config/Settings.SpeakerRoles.cs" />
+    <Content Include="../../Subtitle/locales/**/RoleType.jsonc" Link="locales/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(FikaSource)' != ''">
+    <DefineConstants>$(DefineConstants);FIKA_SOURCE</DefineConstants>
+    <_Core>$(FikaSource)/Fika.Core</_Core>
+    <_Packets>$(_Core)/Networking/Packets/Player/Common</_Packets>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(FikaSource)' != ''">
+    <!-- Optional integration check. These files stay in the upstream checkout. -->
+    <Compile Include="$(_Core)/Modding/FikaEventDispatcher.cs" />
+    <Compile Include="$(_Core)/Modding/Events/FikaEvent.cs;$(_Core)/Modding/Events/GameWorldStartedEvent.cs" />
+    <Compile Include="$(_Core)/Modding/Events/FikaGameEndedEvent.cs;$(_Core)/Modding/Events/FikaNetworkManagerDestroyedEvent.cs" />
+    <Compile Include="$(_Packets)/IPlayerPacket.cs;$(_Packets)/EPlayerPacketType.cs;$(_Packets)/SubPackets/PhrasePacket.cs" />
+  </ItemGroup>
+</Project>

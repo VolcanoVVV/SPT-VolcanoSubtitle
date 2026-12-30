@@ -8,7 +8,7 @@ Use a standard voice pack when the same subtitles should apply to every speaker 
 
 1. In F9 enable Developer Mode and the developer tools under Test/Debug. Enter the hideout or a raid, press **F8**, select a voice, and click **Export Voice**. Wait for any real-time capture to finish.
 2. Find the WAV files and `VoiceExportReport.txt` under `BepInEx/plugins/subtitle/VoiceExports/<voice folder>/`. Keep the original filenames. The files encode the bank, trigger, and clip ID.
-3. Use the helper in [examples/VoiceExport-ToJsonc](../examples/VoiceExport-ToJsonc/convert_voice_export.py) to produce a UTF-8 dialogue table and a review TSV.
+3. Use the helper in [examples/VoiceExport-ToJsonc](../Subtitle/examples/VoiceExport-ToJsonc/convert_voice_export.py) to produce a UTF-8 dialogue table and a review TSV.
 
 From the repository root, replace the example paths and voice name:
 
@@ -46,4 +46,4 @@ Use the event name as the first key and the clip's string `NetId` as the second.
 
 After installing, select the locale and use **Reload Localization Resources** in F9. Audition individual clips in F8 and use **Play as Bot** in a raid to verify matching and filters. Check the event report for `VOICE`, `VOICE GENERAL`, `DEFAULT`, or `CUSTOM`. Personal edits from the dialogue editor live in `BepInEx/plugins/subtitle/user/dialogue/Volcano.Subtitle.Dialogue.<lang>.json`. [Diagnostics guide](DIAGNOSTICS.en.md)
 
-For captions timed by your own script, see the [story cue example](../examples/ScriptedDialogue.md). To shake, garble, or blur text, see the [keyword effect example](../examples/DialogueEffects.md).
+For captions timed by your own script, see the [story cue example](../Subtitle/examples/ScriptedDialogue.md). To shake, garble, or blur text, see the [keyword effect example](../Subtitle/examples/DialogueEffects.md).

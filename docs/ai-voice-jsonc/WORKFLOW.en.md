@@ -28,7 +28,7 @@ by default. Deliver JSONC, the review table, and separate file and in-game resul
 
 ## 2. Transcribe and review
 
-Prefer user-reviewed transcripts. Use the [repository converter](../../examples/VoiceExport-ToJsonc/convert_voice_export.py) with local Whisper or matching UTF-8 TXT/SRT. Both paths use the WAV directory and a fresh output filename. Choose one command:
+Prefer user-reviewed transcripts. Use the [repository converter](../../Subtitle/examples/VoiceExport-ToJsonc/convert_voice_export.py) with local Whisper or matching UTF-8 TXT/SRT. Both paths use the WAV directory and a fresh output filename. Choose one command:
 
 ```powershell
 $voiceDir = 'D:\SPT\BepInEx\plugins\subtitle\VoiceExports\MyVoice'
