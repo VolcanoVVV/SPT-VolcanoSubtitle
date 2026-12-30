@@ -18,7 +18,7 @@ The 5.0 loader searches plugins before interop. At build time Mono.Cecil creates
 
 Merge the generated package's `BepInEx` into the matching test game, preserving personal resources and settings. See the [2.4.4 release notes](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/tag/2.4.4) for the tested scope.
 
-### Building Fika Addons separately
+### Building Volcano's subtitle fika addons separately
 
 The solution builds the subtitle core by default. The `Subtitle/` and `FikaAddons/` projects package to separate roots. The add-on normally references the core project. Pass `-p:SubtitleCorePath=...` to build against a released Subtitle.dll. When publishing the add-on, compile against the minimum supported core and official Fika.Core.dll. Validate API compatibility separately from the declared version ranges. See [installation and limitations](docs/FIKA.md).
 

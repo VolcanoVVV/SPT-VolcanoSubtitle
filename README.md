@@ -17,7 +17,7 @@
 | 项目 | 负责内容 | 如何安装 |
 | --- | --- | --- |
 | [Subtitle · 本体 2.4.4](Subtitle/) | 语音查找、字幕、弹幕、3D 气泡、F9、特效和语言资源 | 所有玩家安装[本体](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/download/2.4.4/VolcanoSubtitle-2.4.4-SPT-5.0.zip) |
-| [FikaAddons · 扩展 1.0.0](FikaAddons/) | Fika 角色同步信息、玩家事件、观战和自由视角 | Fika 玩家在本体上加装[扩展](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/download/2.4.4/VolcanoSubtitle-Fika-Addons-1.0.0-SPT-5.0.zip) |
+| [Volcano's subtitle fika addons 1.0.0](FikaAddons/) | Fika 角色同步信息、玩家事件、观战和自由视角 | Fika 玩家在本体上加装[扩展](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/download/2.4.4/VolcanoSubtitle-Fika-Addons-1.0.0-SPT-5.0.zip) |
 
 两条开发线独立维护版本号。贡献字幕功能或台词请修改 `Subtitle/`，适配 Fika 公开接口请修改 `FikaAddons/`。本体可以独立编译和使用。详见[开发手册](BUILDING.md)与[兼容说明](docs/FIKA.md)。
 

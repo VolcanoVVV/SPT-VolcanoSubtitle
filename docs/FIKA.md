@@ -1,8 +1,8 @@
-# Fika Addons 1.0.0 · SPT 5.0
+# Volcano's subtitle fika addons 1.0.0 · SPT 5.0
 
 ## 安装
 
-需要联机字幕的玩家，包括在本机游玩的房主，先安装 [Fika](https://github.com/project-fika/Fika-Plugin/releases) 和 [字幕本体 2.4.4](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/download/2.4.4/VolcanoSubtitle-2.4.4-SPT-5.0.zip)，再安装 [Fika Addons 1.0.0](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/download/2.4.4/VolcanoSubtitle-Fika-Addons-1.0.0-SPT-5.0.zip)。单机玩家只需本体。SPT 服务端和没有画面的专用主机无需安装字幕。请遵守服务器的模组校验规则。
+需要联机字幕的玩家，包括在本机游玩的房主，先安装 [Fika](https://github.com/project-fika/Fika-Plugin/releases) 和 [字幕本体 2.4.4](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/download/2.4.4/VolcanoSubtitle-2.4.4-SPT-5.0.zip)，再安装 [Volcano's subtitle fika addons 1.0.0](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/download/2.4.4/VolcanoSubtitle-Fika-Addons-1.0.0-SPT-5.0.zip)。单机玩家只需本体。SPT 服务端和没有画面的专用主机无需安装字幕。请遵守服务器的模组校验规则。
 
 1. 退出游戏，备份配置、`user/`、预设和直接改过的语言文件。分别将两个压缩包的 `BepInEx` 合并到游戏根目录。
 2. 确认 `BepInEx/plugins/subtitle/` 下有本体的 `Subtitle.dll`、`Volcano.Subtitle.Json.dll` 和扩展的 `Volcano.Subtitle.Fika.dll`。扩展包只提供最后一个文件。
@@ -29,7 +29,7 @@
 
 ## English
 
-Install [Fika](https://github.com/project-fika/Fika-Plugin/releases) separately. Each player who wants co-op integration, including a playing host, installs [Volcano Subtitle 2.4.4](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/download/2.4.4/VolcanoSubtitle-2.4.4-SPT-5.0.zip) first and [Fika Addons 1.0.0](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/download/2.4.4/VolcanoSubtitle-Fika-Addons-1.0.0-SPT-5.0.zip) second. Back up edited resources and user data before merging the two `BepInEx` folders into the game directory. Solo players need only the core. The SPT server and headless host need no subtitle files. Respect server mod validation rules.
+Install [Fika](https://github.com/project-fika/Fika-Plugin/releases) separately. Each player who wants co-op integration, including a playing host, installs [Volcano Subtitle 2.4.4](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/download/2.4.4/VolcanoSubtitle-2.4.4-SPT-5.0.zip) first and [Volcano's subtitle fika addons 1.0.0](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/download/2.4.4/VolcanoSubtitle-Fika-Addons-1.0.0-SPT-5.0.zip) second. Back up edited resources and user data before merging the two `BepInEx` folders into the game directory. Solo players need only the core. The SPT server and headless host need no subtitle files. Respect server mod validation rules.
 
 The add-on supplies only `BepInEx/plugins/subtitle/Volcano.Subtitle.Fika.dll`. Place it beside `Subtitle.dll` and `Volcano.Subtitle.Json.dll`. Look for `Fika client enabled` in the client log. To return to solo play, close the game and move only the add-on DLL outside the plugins directory.
 

@@ -17,7 +17,7 @@ The `main` branch targets SPT 5.0 IL2CPP. Use [4.1-legacy](https://github.com/Vo
 | Project | Responsibility | Installation |
 | --- | --- | --- |
 | [Subtitle · Core 2.4.4](Subtitle/) | Voice lookup, captions, scrolling text, 3D bubbles, F9, effects and localizations | Everyone installs the [core](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/download/2.4.4/VolcanoSubtitle-2.4.4-SPT-5.0.zip) |
-| [FikaAddons · Add-on 1.0.0](FikaAddons/) | Fika player events, replicated roles, spectator and free camera integration | Fika users can install the [add-on](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/download/2.4.4/VolcanoSubtitle-Fika-Addons-1.0.0-SPT-5.0.zip) on top of the core |
+| [Volcano's subtitle fika addons 1.0.0](FikaAddons/) | Fika player events, replicated roles, spectator and free camera integration | Fika users can install the [add-on](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/download/2.4.4/VolcanoSubtitle-Fika-Addons-1.0.0-SPT-5.0.zip) on top of the core |
 
 The two projects have independent versions. Contribute caption features and translations under `Subtitle/` and public Fika API integration under `FikaAddons/`. The core builds and runs on its own. See the [build guide](BUILDING.en.md) and [compatibility notes](docs/FIKA.md).
 

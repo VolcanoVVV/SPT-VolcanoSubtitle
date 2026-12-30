@@ -18,7 +18,7 @@ dotnet build Subtitle/IL2CPP/Subtitle.IL2CPP.csproj -c Release
 
 5.0 打包后将包内 `BepInEx` 合并到测试游戏目录，保留已有语言资源、预设及过滤规则。2.4.4 的验证范围见 [发布说明](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/tag/2.4.4)。
 
-### Fika Addons 独立构建
+### 独立构建 Volcano's subtitle fika addons
 
 本体与扩展分别使用 `Subtitle/` 和 `FikaAddons/`，输出到两个独立目录。默认解决方案只构建本体。扩展默认引用本体工程，也可以使用 `-p:SubtitleCorePath=...` 指向独立发布的 Subtitle.dll。发布扩展时以声明支持的最低本体版本和官方 Fika.Core.dll 编译。版本范围只决定是否允许加载，仍需验证公开接口。参阅[安装与限制](docs/FIKA.md)。
 
