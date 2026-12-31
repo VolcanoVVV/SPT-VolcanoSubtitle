@@ -26,6 +26,7 @@
     <Compile Include="../Utils/MerchantOriginals.cs" />
     <Compile Include="../Utils/VoiceGate.cs" />
     <Compile Include="../Utils/WarmupPacing.cs" />
+    <Compile Include="../Utils/FontLanguage.cs" />
     <Compile Include="../Utils/SpeakerIndex.cs" />
     <Compile Include="SpeakerStubs.cs" />
     <Compile Include="../Utils/DynamicHearingRange.cs" />

@@ -59,6 +59,8 @@ namespace Subtitle.Config
         public static Entry<bool> EnableWorld3D = new Entry<bool>(true);
         public static System.Func<Channel, string> ChineseSelection;
         public static string GetChannelChineseFont(Channel channel) => ChineseSelection == null ? "east" : ChineseSelection(channel);
+        public static string RussianSelection;
+        public static string GetChannelRussianFont(Channel channel) => RussianSelection;
         public static string GetChannelWesternFont(Channel channel) => "west";
         public static SubtitleSystem.FontSpec GetLegacyChannelFontSpec(Channel channel) => null;
         public static Entry<bool> EnableSubtitle = new Entry<bool>(true), EnableDanmaku = new Entry<bool>(true),

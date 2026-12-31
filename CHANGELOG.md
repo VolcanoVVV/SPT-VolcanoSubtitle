@@ -1,5 +1,21 @@
 # 更新记录
 
+## [2.4.4 · SPT 4.1.x 专用适配 / SPT 4.1.x only](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/tag/2.4.4-spt-4.1.x)
+
+- 增加可选的 [Volcano's subtitle fika addons 1.0.0](docs/FIKA.md)，使用 Fika 2.4.x 公开接口区分 AI、Boss 随从、队友与玩家 Scav。支持观战视角与重连后的发声者更新。单机本体保持独立。
+- 普通字幕、弹幕和 3D 气泡共用发声者判断。去重时核对发声对象、语音事件和录音编号，避免同编号的不同角色互相吞掉台词。
+- 按 4.1 录音核对中、英、俄声线，补入 575 条、修正 83 条，完善 110 个语音事件的默认文本和 7 个声线别名。文本数量按语言分别计算，尚未逐句听译校对。
+- 感谢 **CafeinSquirrel** 指出 Tagilla 喊自己名字时英文字幕误显为 “TOGETHER!” 的问题，已改为 “TAGILLA!”。
+- 俄语界面支持为三个显示频道分别选择俄文字体，未选择时沿用西文字体。
+
+### English
+
+- [Volcano's subtitle fika addons 1.0.0](docs/FIKA.md) is an optional client download for Fika 2.4.x. It uses public player data for AI, guards, teammates and player Scavs, follows spectator mode and updates speaker bindings on reconnect.
+- All three channels share one speaker identity. Duplicate detection includes the speaker, trigger and clip so that two actors can say the same line.
+- Added 575 lines and corrected 83 across Chinese, English and Russian. Covered 110 fallback events and seven voice aliases using the 4.1 recording inventory. The new text still needs a line-by-line review against the original audio.
+- Thanks to **CafeinSquirrel** for reporting that Tagilla's shout was captioned “TOGETHER!” in English. It now reads “TAGILLA!”.
+- Each channel can use its own Russian font when Russian is selected. Leaving it blank keeps your Western font.
+
 ## 2.4.3 · SPT 4.1.7
 
 - 维护 SPT 4.1.7 的 Mono 版本。5.0.0 使用单独的 IL2CPP 安装包。

@@ -28,6 +28,7 @@
     "SubtitleZombieCooldownSec": 10,
     "SubtitleFontBundleName": "",
     "SubtitleChineseFont": "",
+    "SubtitleRussianFont": "",
     "SubtitleWesternFont": "",
     "SubtitleFontFamilyCsv": [
       "SimSun",
@@ -110,6 +111,7 @@
     "DanmakuZombieCooldownSec": 5,
     "DanmakuFontBundleName": "",
     "DanmakuChineseFont": "",
+    "DanmakuRussianFont": "",
     "DanmakuWesternFont": "",
     "DanmakuFontFamilyCsv": [
       "SimSun",
@@ -176,6 +178,7 @@
     ],
     "World3DFontBundleName": "",
     "World3DChineseFont": "",
+    "World3DRussianFont": "",
     "World3DWesternFont": "",
     "World3DFontFamilyCsv": [
       "SimSun",

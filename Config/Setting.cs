@@ -18,22 +18,6 @@ namespace Subtitle.Config
 {
     internal partial class Settings
     {
-        internal const string AiRoleVisibilityKeyPrefix = "AI 角色显示 ";
-        // Channel and role are dense enums. Store the entries, never a snapshot
-        // of their values, so changing visibility still takes effect immediately.
-        private const int RoleSlots = (int)RoleKind.Bosses + 1;
-        private static readonly ConfigEntry<bool>[] s_AiRoleVisibility =
-            new ConfigEntry<bool>[((int)Channel.World3D + 1) * RoleSlots];
-        private static readonly RoleKind[] s_AiDisplayRoles =
-        {
-            RoleKind.Scav, RoleKind.BossFollower, RoleKind.Bosses, RoleKind.Goons,
-            RoleKind.Raider, RoleKind.Rogue, RoleKind.Cultist, RoleKind.Zombie, RoleKind.PmcBear, RoleKind.PmcUsec
-        };
-
-        internal static bool IsAiRoleVisible(Channel channel, RoleKind role) =>
-            (uint)channel > (uint)Channel.World3D || (uint)role >= RoleSlots ||
-            s_AiRoleVisibility[(int)channel * RoleSlots + (int)role]?.Value != false;
-
         public enum TextAnchorOption
         {
             None = -1,
@@ -59,8 +43,6 @@ namespace Subtitle.Config
         private static bool s_PresetListLoaded = false;
         private static Dictionary<string, string> s_UserRoleMapExact;
         private static List<KeyValuePair<string, string>> s_UserRoleMapPrefix; // 前缀匹配（小写）
-        private static Dictionary<string, RoleKind> s_UserRoleKindMapExact;
-        private static List<KeyValuePair<string, RoleKind>> s_UserRoleKindMapPrefix;
         private static List<string> s_AllAiTypeKeysCache;
         private static bool s_RoleTypeLoaded;
 
@@ -178,7 +160,7 @@ namespace Subtitle.Config
         // —— Subtitle - Advanced ——//
         // 字体
         public static ConfigEntry<string> SubtitleFontBundleName;
-        internal static ConfigEntry<string> SubtitleChineseFont, SubtitleWesternFont;
+        internal static ConfigEntry<string> SubtitleChineseFont, SubtitleRussianFont, SubtitleWesternFont;
         public static ConfigEntry<string> SubtitleFontFamilyCsv;   // 逗号分隔：SimHei, Microsoft YaHei, game:MainUIFontCN
         public static ConfigEntry<int> SubtitleFontSize;
         public static ConfigEntry<bool> SubtitleFontBold;
@@ -266,7 +248,7 @@ namespace Subtitle.Config
         public static ConfigEntry<int> DanmakuZombieCooldownSec;
         // —— Danmaku-Advanced —— //
         public static ConfigEntry<string> DanmakuFontBundleName;
-        internal static ConfigEntry<string> DanmakuChineseFont, DanmakuWesternFont;
+        internal static ConfigEntry<string> DanmakuChineseFont, DanmakuRussianFont, DanmakuWesternFont;
         public static ConfigEntry<string> DanmakuFontFamilyCsv;
         public static ConfigEntry<bool> DanmakuFontBold;
         public static ConfigEntry<bool> DanmakuFontItalic;
@@ -304,7 +286,7 @@ namespace Subtitle.Config
         public static ConfigEntry<int> World3DZombieCooldownSec;
         // —— World3D-Advanced —— //
         public static ConfigEntry<string> World3DFontBundleName;
-        internal static ConfigEntry<string> World3DChineseFont, World3DWesternFont;
+        internal static ConfigEntry<string> World3DChineseFont, World3DRussianFont, World3DWesternFont;
         public static ConfigEntry<string> World3DFontFamilyCsv;
         public static ConfigEntry<int> World3DFontSize;
         public static ConfigEntry<bool> World3DPreferSdfText;
@@ -1120,6 +1102,8 @@ namespace Subtitle.Config
                 "SubtitleFontBundleName", refreshSubtitleStyle);
             SubtitleChineseFont = Reg(SubtitleGeneralSection, "字幕 中文字体", "",
                 NewFontChoiceDescription(), "SubtitleChineseFont", refreshSubtitleStyle);
+            SubtitleRussianFont = Reg(SubtitleGeneralSection, "字幕 俄文字体", "",
+                NewFontChoiceDescription(), "SubtitleRussianFont", refreshSubtitleStyle);
             SubtitleWesternFont = Reg(SubtitleGeneralSection, "字幕 西文字体", "",
                 NewFontChoiceDescription(), "SubtitleWesternFont", refreshSubtitleStyle);
 
@@ -1545,6 +1529,8 @@ namespace Subtitle.Config
                 "DanmakuFontBundleName", refreshDanmakuStyle);
             DanmakuChineseFont = Reg(DanmakuGeneralSection, "弹幕 中文字体", "",
                 NewFontChoiceDescription(), "DanmakuChineseFont", refreshDanmakuStyle);
+            DanmakuRussianFont = Reg(DanmakuGeneralSection, "弹幕 俄文字体", "",
+                NewFontChoiceDescription(), "DanmakuRussianFont", refreshDanmakuStyle);
             DanmakuWesternFont = Reg(DanmakuGeneralSection, "弹幕 西文字体", "",
                 NewFontChoiceDescription(), "DanmakuWesternFont", refreshDanmakuStyle);
 
@@ -1982,6 +1968,8 @@ namespace Subtitle.Config
                 "World3DFontBundleName", refreshWorld3DStyle);
             World3DChineseFont = Reg(World3DGeneralSection, "3D气泡 中文字体", "",
                 NewFontChoiceDescription(), "World3DChineseFont", refreshWorld3DStyle);
+            World3DRussianFont = Reg(World3DGeneralSection, "3D气泡 俄文字体", "",
+                NewFontChoiceDescription(), "World3DRussianFont", refreshWorld3DStyle);
             World3DWesternFont = Reg(World3DGeneralSection, "3D气泡 西文字体", "",
                 NewFontChoiceDescription(), "World3DWesternFont", refreshWorld3DStyle);
 

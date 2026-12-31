@@ -1,6 +1,10 @@
 {
   //这里是全局默认台词语音
   //即 当有角色缺少台词文本时，会默认按照以下内容中的随机一条进行播放
+  "None": { "General": ["（听不清的声音）"] },
+  "Mooing": { "General": ["（哞叫声）"] },
+  "PhraseNone": { "General": ["（听不清的声音）"] },
+  "MumblePhrase": { "General": ["（含糊的低语）"] },
   "OnCough": { "General": ["（咳嗽声）"] },
   "OnTearGasCough": { "General": ["（咳嗽声）"] },
   "OnDeath": {
@@ -199,7 +203,7 @@
     "General": ["我被压制了！","他们正在朝我开火！","他们在压制我！"]
   },
   "OnEnemyShot": {
-    "General": ["发现敌人！","看见敌人了！","我发现他了！","看见他了！"]
+    "General": ["打中了！", "目标中弹！", "他受伤了！"]
   },
   "OnAgony":{
     "General":["(痛苦喊叫声)"]

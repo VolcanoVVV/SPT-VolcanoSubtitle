@@ -26,6 +26,7 @@ namespace Subtitle
     [BepInDependency(CustomUiFontsCompatibility.PluginGuid, BepInDependency.DependencyFlags.SoftDependency)]
 #endif
 #if GAME_4_1 && !GAME_IL2CPP
+    [BepInDependency("com.fika.core", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(MonoCompatibility.VisitApiSubtitles.PluginGuid, BepInDependency.DependencyFlags.SoftDependency)]
 #endif
 #if GAME_IL2CPP
@@ -35,7 +36,7 @@ namespace Subtitle
 #endif
     {
         public const string PluginGuid = "com.volcano.subtitle";
-        internal const string PluginVersion = "2.4.3";
+        internal const string PluginVersion = "2.4.4";
         public static Plugin Instance { get; private set; }
 #if GAME_IL2CPP
         public new static ManualLogSource Log => ((BasePlugin)Instance)?.Log;
@@ -62,6 +63,44 @@ namespace Subtitle
         public override void Load()
 #else
         private void Awake()
+#if GAME_4_1
+        {
+            // All BepInEx 5 plugins run Awake before the first Unity Start.
+            // Only wait when Fika is present so the add-on can register first.
+            if (BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey("com.fika.core"))
+            {
+                _waitingForCoop = true;
+                return;
+            }
+            StartClient();
+        }
+
+        private bool _waitingForCoop;
+        private void Start()
+        {
+            if (!_waitingForCoop) return;
+            _waitingForCoop = false;
+            try
+            {
+                if (SpeakerIdentity.Coop == null)
+                    Logger.LogWarning("[Subtitle] Fika detected without an active Volcano.Subtitle.Fika.dll. Using EFT player data only.");
+                else if (SpeakerIdentity.Coop.Headless)
+                {
+                    Logger.LogInfo("[Subtitle] Headless host. Skipping UI, input and playback patches.");
+                    enabled = false;
+                    return;
+                }
+            }
+            catch (Exception error)
+            {
+                SpeakerIdentity.Coop = null;
+                Logger.LogWarning("[Subtitle] Fika integration unavailable. Using EFT player data: " + error.Message);
+            }
+            StartClient();
+        }
+
+        private void StartClient()
+#endif
 #endif
         {
 #if GAME_IL2CPP
@@ -160,7 +199,11 @@ namespace Subtitle
                 screen.gameObject.AddComponent<UIStateListener>();
             if (!screen.gameObject.activeInHierarchy) return;
 
-            var world = Singleton<GameWorld>.Instance;
+            BindBattleView(Singleton<GameWorld>.Instance, screen);
+        }
+
+        private void BindBattleView(GameWorld world, EftBattleUIScreen screen)
+        {
             if (SpeakerIndex.BeginWorld(world)) ClearRaidBindings();
             if (!UnityCompat.SameObject(_subtitleWorld, world))
             {
@@ -170,8 +213,8 @@ namespace Subtitle
                 if (_battleScreen != null) DestroySubtitleView();
                 _subtitleWorld = world;
             }
-            _battleScreenHidden = false;
-            if (UnityCompat.SameObject(_battleScreen, screen) && SubtitleComponent != null) return;
+            _battleScreenHidden = screen == null;
+            if (UnityCompat.SameObject(_battleScreen, screen) && SubtitleComponent != null && screen != null) return;
 
             // The screen owns the session only. Never parent our Canvas under BattleUIScreen.
             _battleScreen = screen;
@@ -227,20 +270,35 @@ namespace Subtitle
 
         private void UpdateBattleObserver()
         {
-            if (ReferenceEquals(_battleScreen, null) && ReferenceEquals(_subtitleWorld, null))
-            {
-                if (SpeakerIndex.HasWorld && SpeakerIndex.EndIfDetached(Singleton<GameWorld>.Instance))
-                {
-                    OverlaySafety.LeaveWorld();
-                    ClearRaidBindings();
-                }
-                return;
-            }
+            bool detached = ReferenceEquals(_battleScreen, null) && ReferenceEquals(_subtitleWorld, null);
+            if (detached && !SpeakerIndex.HasWorld) return;
             var world = Singleton<GameWorld>.Instance;
             if (!ReferenceEquals(_subtitleWorld, null) && !UnityCompat.SameObject(world, _subtitleWorld))
             {
                 if (SpeakerIndex.EndWorld(_subtitleWorld)) ClearRaidBindings();
                 DestroySubtitle();
+                return;
+            }
+
+            // On death/extraction Fika can deactivate BattleUI before enabling
+            // its camera. Keep the independent canvas for the lifetime of this
+            // raid. A spectator may also join without ever opening BattleUI.
+            if (SpeakerIdentity.InCoopRaid(world))
+            {
+                if (_battleScreen == null && (SubtitleComponent == null || _subtitleWorld == null) &&
+                    SubtitleObserver.Read().Spectating)
+                    BindBattleView(world, null);
+                else if (_battleScreen != null && _subtitleWorld == null)
+                    _subtitleWorld = world;
+                return;
+            }
+            if (detached)
+            {
+                if (SpeakerIndex.EndIfDetached(world))
+                {
+                    OverlaySafety.LeaveWorld();
+                    ClearRaidBindings();
+                }
                 return;
             }
             if (ReferenceEquals(_battleScreen, null)) return;
@@ -255,6 +313,13 @@ namespace Subtitle
             if (!_battleScreenHidden || observer.Spectating) return;
             _battleScreen = null;
             DestroySubtitleView();
+        }
+
+        internal static void EndCoopWorld(GameWorld world)
+        {
+            if (SpeakerIndex.EndWorld(world)) ClearRaidBindings();
+            if (Instance != null && UnityCompat.SameObject(Instance._subtitleWorld, world))
+                Instance.DestroySubtitle();
         }
 
         internal void DestroySubtitle()
@@ -289,16 +354,21 @@ namespace Subtitle
         }
 
 #if !GAME_IL2CPP
-        private void OnDisable() => OverlaySafety.Recover("plugin disabled");
+        private void OnDisable()
+        {
+            if (ReferenceEquals(Instance, this)) OverlaySafety.Recover("plugin disabled");
+        }
 
         private void OnDestroy()
         {
+            if (!ReferenceEquals(Instance, this)) return;
             SpeakerIndex.Clear();
             ClearRaidBindings();
             DestroySubtitleView();
 #if GAME_4_1
             MonoCompatibility.NativeSubtitleCompatibility.Shutdown();
 #endif
+            Instance = null;
         }
 #endif
 

@@ -34,7 +34,7 @@
     "3": "Ugh!",
     "4": "Wow.",
     "5": "Gah!",
-    "6": "Cool!",
+    "6": "(Cry of pain)",
     "7": "Gah!"
   },
   "HurtNearDeath": {
@@ -106,7 +106,8 @@
     "10": "Oh",
     "11": "uh",
     "12": "Hnngh!",
-    "9": "(death rattle)"
+    "9": "(death rattle)",
+    "6": "(Groaning in pain)"
   },
   "OnBeingHurt": {
     "0": "(panting)",

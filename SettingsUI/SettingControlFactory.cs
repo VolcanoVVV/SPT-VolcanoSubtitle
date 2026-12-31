@@ -39,6 +39,8 @@ namespace Subtitle.SettingsUI
         internal static bool ShouldSkip(ConfigEntryBase entry)
         {
             if (entry == null || entry.Definition == null) return true;
+            var font = Settings.ChannelFontSlot(entry);
+            if (font.HasValue && !FontLanguage.Visible(font.Value, I18n.CurrentLanguage)) return true;
             // 图形化设置入口仍是 F12 的 IMGUI 按钮，不在设置窗口内重复生成。
             // 注意："99. 测试" 调试区不再整体跳过，作为普通分类进 GUI。
             var attrs = GetCmAttributes(entry);

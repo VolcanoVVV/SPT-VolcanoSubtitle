@@ -211,6 +211,7 @@
     <EmbeddedResource Include="docs\assets\volcano-subtitle-avatar.png" LogicalName="Volcano.Subtitle.Icon.brand.png" />
     <EmbeddedResource Include="presets\styles\built-in\塔科夫战术.jsonc" LogicalName="Volcano.Subtitle.DefaultTextPreset.jsonc" />
     <Compile Include="Config\Setting.cs" />
+    <Compile Include="Config\Settings.SpeakerRoles.cs" />
     <Compile Include="Config\Settings.Methods.cs" />
     <Compile Include="Config\PhraseFilterManager.cs" />
     <Compile Include="Config\TriggerFilter.cs" />
@@ -266,6 +267,7 @@
     <Compile Include="SubtitleUI\CustomUiFontsCompatibility.cs" />
     <Compile Include="SubtitleUI\SubtitleChannelFonts.cs" />
     <Compile Include="SubtitleUI\SubtitleMonoFont.cs" />
+    <Compile Include="Utils\FontLanguage.cs" />
     <Compile Include="Utils\FriendlyUtils.cs" />
     <Compile Include="Utils\DynamicHearingRange.cs" />
     <Compile Include="Utils\DistanceOrigin.cs" />
@@ -291,6 +293,9 @@
     <Compile Include="Utils\DiagnosticText.cs" />
     <Compile Include="Utils\JsoncUtils.cs" />
     <Compile Include="Utils\SpeakerIndex.cs" />
+    <Compile Include="Utils\SpeakerIdentity.cs" />
+    <Compile Include="Utils\SpeakerLookup.cs" />
+    <Compile Include="Utils\VoiceEventGate.cs" />
     <Compile Include="Utils\SubtitleEnum.cs" />
     <Compile Include="Utils\StreamerFilter.cs" />
     <Compile Include="Utils\BilingualSubtitles.cs" />
@@ -339,6 +344,7 @@
           Condition="!Exists('%(SubtitleInstallResource.Destination)')" />
   </Target>
   <Target Name="Package" DependsOnTargets="Build;CollectSubtitleData">
+    <Error Condition="Exists('$(PackagePluginPath)\Volcano.Subtitle.Fika.dll')" Text="Choose a separate PackageRoot for the standalone core and Fika add-on." />
     <MakeDir Directories="$(PackagePluginPath)" />
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(PackagePluginPath)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(MSBuildProjectDirectory)\LICENSE.txt" DestinationFolder="$(PackagePluginPath)" SkipUnchangedFiles="true" />

@@ -203,7 +203,8 @@
     "0": "I broke my arm.",
     "1": "We need a tire!",
     "2": "Okay, I broke my arm.",
-    "3": "Oh, my God!"
+    "3": "Oh, my God!",
+    "4": "Fuck, I think my arm's fucked!"
   },
   "Hit": {
     "0": "One of ours got hit!",
@@ -274,7 +275,8 @@
   "LegBroken": {
     "0": "We need a tire!",
     "1": "My leg is broken.",
-    "2": "I think I broke my leg."
+    "2": "I think I broke my leg.",
+    "3": "Shit, my leg's fucked!"
   },
   "LockedDoor": {
     "0": "It's closed.",
@@ -609,7 +611,8 @@
     "21": "No, of course I don't like it here.",
     "22": "Fuck, man.",
     "19": "Well, fuck, back to work. Fucking work, work, work.",
-    "23": "Ah, I'm so fucking sick of all this. Phew. What a fucking shitshow of a day."
+    "23": "Ah, I'm so fucking sick of all this. Phew. What a fucking shitshow of a day.",
+    "24": "Look at that bastard! You piece of shit! You filthy scumbag!"
   },
   "OnOutOfAmmo": {
     "0": "Give me some ammo!",
@@ -779,5 +782,41 @@
     "1": "I fucking shot myself!",
     "2": "The gun's broken!",
     "3": "I'm broke!"
+  },
+  "OnAgony": {
+    "0": "(Groaning in pain)",
+    "1": "(Groaning in pain)",
+    "2": "(Groaning in pain)",
+    "3": "(Groaning in pain)"
+  },
+  "OnBeingHurt": {
+    "0": "(Cry of pain)",
+    "1": "(Cry of pain)",
+    "2": "(Cry of pain)",
+    "3": "(Cry of pain)",
+    "4": "(Cry of pain)",
+    "5": "(Cry of pain)",
+    "6": "(Cry of pain)",
+    "7": "(Cry of pain)",
+    "8": "(Cry of pain)",
+    "9": "(Cry of pain)",
+    "10": "(Cry of pain)",
+    "11": "(Cry of pain)",
+    "12": "(Cry of pain)"
+  },
+  "OnBreath": {
+    "0": "(Heavy breathing)",
+    "1": "(Heavy breathing)",
+    "2": "(Heavy breathing)",
+    "3": "(Heavy breathing)"
+  },
+  "OnDeath": {
+    "0": "(Dying groan)",
+    "1": "(Dying groan)",
+    "2": "(Dying groan)",
+    "3": "(Dying groan)",
+    "4": "(Dying groan)",
+    "5": "(Dying groan)",
+    "6": "(Dying groan)"
   }
 }

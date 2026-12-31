@@ -268,6 +268,26 @@ namespace SubtitleSystem
             return (sub == best ? text : null, dm == best ? text : null, bubble == best ? text : null);
         }
 
+        // Voice.Name in these EFT banks differs from the customization key used by the
+        // locale files. A directly installed bank or edited line still takes precedence.
+        private static readonly Dictionary<string, string> AssetVoices =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["Bear_Vitaly"] = "Bear_4", ["Usec_Rob"] = "Usec_7",
+                ["BigPipe"] = "BossBigPipe", ["BirdEye"] = "BossBirdEye",
+                ["Killa"] = "BossKilla", ["Knight"] = "BossKnight", ["Tagilla"] = "BossTagilla"
+            };
+
+        internal static string PlaybackVoice(string voice, string trigger, string id)
+        {
+            if (voice == null || !AssetVoices.TryGetValue(voice, out var canonical)) return voice;
+            string language = BilingualSubtitles.PrimaryLanguage;
+            EnsureLoaded(voice);
+            return Library(language).Tables.ContainsKey(voice) ||
+                EditedText(language, voice, trigger, id) != null || EditedText(language, voice, trigger, "General") != null
+                ? voice : canonical;
+        }
+
         private static string NormalizeVoice(string key) =>
             string.IsNullOrWhiteSpace(key) ? DefaultVoice : key.Trim().ToLowerInvariant();
 
@@ -293,6 +313,11 @@ namespace SubtitleSystem
                 if (!exact && !general) return LineSource.DefaultFiltered;
                 if (exact && _fallback.Read(DefaultVoice, trigger, netId, false, out lines)) return LineSource.DefaultExact;
                 if (general && _fallback.Read(DefaultVoice, trigger, "General", true, out lines)) return LineSource.DefaultGeneral;
+                // Stock defaults contain General, not every possible clip number. An
+                // existing line vetoed by a channel is not an untranslated recording.
+                if ((!general && _fallback.Read(DefaultVoice, trigger, "General", true, out _)) ||
+                    (!exact && _fallback.Read(DefaultVoice, trigger, netId, false, out _)))
+                    return LineSource.DefaultFiltered;
                 return LineSource.Missing;
             }
 
@@ -339,8 +364,14 @@ namespace SubtitleSystem
             if (source == LineSource.Missing)
             {
                 if (LogThrottle.Allow("voice.missing", 30))
-                    Debug.LogWarning($"[SubtitleSystem] Miss voice='{voice}' phrase='{trigger}' netId='{netId}'.");
-                return I18n.Text("Phrase.MissingText", "(嘀咕声)");
+                    Debug.LogWarning($"[SubtitleSystem] Miss voice='{voice}' phrase='{trigger}' netId='{netId}' locale='{BilingualSubtitles.PrimaryLanguage}'.");
+                // If the locale itself is incomplete, retain Missing in diagnostics.
+                // UI descriptions with configuration advice are unsuitable as captions.
+                var label = I18n.Text("PhraseFilter.Trigger." + trigger, null);
+                if (!string.IsNullOrWhiteSpace(label) && trigger != "OnAgony" && trigger != "OnBeingHurt" &&
+                    trigger != "OnBreath" && trigger != "None" && trigger != "PhraseNone")
+                    return "[" + SafeCustomDialogue(label) + "]";
+                return I18n.Text("Phrase.MissingText", "(indistinct speech)");
             }
             bool general = source == LineSource.CharacterGeneral || source == LineSource.VoiceGeneral ||
                 source == LineSource.DefaultGeneral;

@@ -4,7 +4,7 @@
 
 [Mono 构建与部署](#mono-构建与部署) · [5.0 构建与依赖](#50-构建与依赖) · [自动回归](#自动回归) · [游戏内验证](#游戏内验证) · [打包与发布](#打包与发布)
 
-Mono 和 IL2CPP 共用字幕、弹幕、3D 气泡、设置和语言资源。各版本按目标安装引用游戏程序集，5.0 的专用工程和补丁在 `IL2CPP/`。
+本分支维护 3.11、4.0 和 4.1 的 Mono 本体。`FikaAddons/` 仅适配 SPT 4.1。当前 5.0 维护工作在 [main 分支](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/tree/main)，下方 5.0 章节为历史构建说明。
 
 ## Mono 构建与部署
 
@@ -19,6 +19,29 @@ dotnet build Subtitle.csproj -c Debug-4.1
 ```
 
 部署更新 `BepInEx/plugins/subtitle/Subtitle.dll`，语言资源、预设和过滤表只在目标缺失时补齐。对需要手动更新的资源，先备份本地修改，再从对应构建的包中合并。
+
+## SPT 4.1 的 Fika 扩展
+
+默认解决方案只构建本体。扩展需要 BepInEx 5、SPT 4.1 的游戏引用和官方 Fika 2.4.x 的 `Fika.Core.dll`。推荐用 2.4.0 编译，再用其他小版本逐个核对。可以直接指定解压后的文件，不必修改游戏环境。`SubtitleCorePath` 可指定已构建的 4.1 本体，不传则自动构建本分支的 Release-4.1，禁止自动部署。两个包请使用不同的空输出目录。
+
+```powershell
+$spt = 'D:\Games\SPT-4.1'
+$fika = 'D:\Reference\Fika-2.4.0\BepInEx\plugins\Fika\Fika.Core.dll'
+$coreRoot = Join-Path $PWD 'ReleasePackages\core-41'
+$addonRoot = Join-Path $PWD 'ReleasePackages\addon-41'
+$core = Join-Path $coreRoot 'BepInEx\plugins\subtitle\Subtitle.dll'
+$addon = Join-Path $addonRoot 'BepInEx\plugins\subtitle\Volcano.Subtitle.Fika.dll'
+
+dotnet build Subtitle.csproj -c Release-4.1 -t:Package -p:DeployToGame=false "-p:GameVersionPath=$spt" "-p:PackageRoot=$coreRoot"
+dotnet build FikaAddons/Subtitle.Fika.csproj -c Release -t:Package "-p:SptGamePath=$spt" "-p:FikaCorePath=$fika" "-p:SubtitleCorePath=$core" "-p:PackageRoot=$addonRoot"
+
+dotnet run --project Tests/Regression.csproj -c Release
+dotnet run --project FikaAddons/Tests/Coop.csproj -c Release
+dotnet run --project FikaAddons/Tests/Coop.csproj -c Release "-p:FikaSource=D:\Reference\Fika-Plugin-2.4.7"
+dotnet run --project FikaAddons/Verification/ApiCheck.csproj -c Release "-p:SptGamePath=$spt" -- "$spt" "$core" "$addon" "$fika"
+```
+
+`Coop` 和 `ApiCheck` 使用 .NET 8。可选参数 `FikaSource` 指向官方源码根目录，直接编译其事件分发和语音包代码，游戏对象与网络边界由测试替身提供。`ApiCheck` 使用本机 BepInEx 读取插件元数据，检查实际引用的 Fika 公开成员、EFT 补丁签名与扩展方法加载。不同版本请在独立进程中分别运行。发布扩展时只打包扩展输出中的 `BepInEx` 目录，不分发游戏或 Fika 的程序集。[安装与联机验证](docs/FIKA.md)
 
 ## 5.0 构建与依赖
 

@@ -16,12 +16,12 @@ public static partial class SubtitlePatch
     internal static IEnumerable<MethodInfo> VoiceMethods()
     {
         foreach (var method in VoiceMethodWarmup.Select(typeof(SubtitlePatch),
-            nameof(OnPlayed), nameof(ResolveSpeaker), nameof(EmitPhrase), nameof(SuppressDuplicate),
-            nameof(PrepareVoiceGate), nameof(NeedsVoiceProcessing),
-            nameof(GetDynamicHearingRange), nameof(GetRoleTagFromPlayer), nameof(GetAITypeOrPlayer), nameof(MapAITypeLabel), nameof(GetSelfPronounOption),
-            nameof(GetDisplayName), nameof(ResolveCharacter), nameof(ResolveVoiceKey), nameof(TryVoiceKeyFromSpeaker),
-            nameof(TryVoiceKeyFromProfile), nameof(SafeGetSpeakerIdFromObj), nameof(GetDupWindowSec),
-            nameof(GetBotOwnerByPlayer), nameof(TryGetAccountId), nameof(TryResolveByProfileMap), nameof(MapVoiceKeyLabel)))
+            nameof(OnPlayed), nameof(EmitPhrase), nameof(SuppressDuplicate),
+            nameof(PrepareVoiceGate), nameof(NeedsVoiceProcessing), nameof(GetDynamicHearingRange),
+            nameof(GetRoleTagFromPlayer), nameof(GetSelfPronounOption), nameof(GetDisplayName),
+            nameof(ResolveCharacter), nameof(ResolveVoiceKey), nameof(GetDupWindowSec), nameof(MapVoiceKeyLabel)))
+            yield return method;
+        foreach (var method in VoiceMethodWarmup.Bodies(typeof(SpeakerIdentity), typeof(SpeakerIndex), typeof(VoiceEventGate)))
             yield return method;
         foreach (var method in VoiceMethodWarmup.Select(typeof(Subtitle_PlayDirectPatch), nameof(Subtitle_PlayDirectPatch.OnDirect)))
             yield return method;

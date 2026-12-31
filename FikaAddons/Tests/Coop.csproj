@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <DefineConstants>$(DefineConstants);GAME_4_1</DefineConstants>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Compile the actual adapter, role mapping, cache, visibility and camera logic.
+         Only the engine, game, BepInEx and Fika boundaries are simulated. -->
+    <Compile Include="../FikaSession.cs;../FikaPlugin.cs" />
+    <Compile Include="../../Utils/SpeakerIdentity.cs;../../Utils/SpeakerIndex.cs;../../Utils/SpeakerLookup.cs" />
+    <Compile Include="../../Utils/FriendlyUtils.cs;../../Utils/VoiceEventGate.cs;../../Utils/LogThrottle.cs" />
+    <Compile Include="../../Utils/SubtitleObserver.cs;../../Utils/DistanceOrigin.cs;../../Config/Settings.SpeakerRoles.cs" />
+    <Content Include="../../locales/**/RoleType.jsonc" Link="locales/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(FikaSource)' != ''">
+    <DefineConstants>$(DefineConstants);FIKA_SOURCE</DefineConstants>
+    <_Core>$(FikaSource)/Fika.Core</_Core>
+    <_Packets>$(_Core)/Networking/Packets/Player/Common</_Packets>
+    <DefineConstants Condition="!Exists('$(_Packets)/IPlayerPacket.cs')">$(DefineConstants);FIKA_POOLED</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(FikaSource)' != ''">
+    <!-- Optional integration check. These files stay in the upstream checkout. -->
+    <Compile Include="$(_Core)/Modding/FikaEventDispatcher.cs" />
+    <Compile Include="$(_Core)/Modding/Events/FikaEvent.cs;$(_Core)/Modding/Events/GameWorldStartedEvent.cs" />
+    <Compile Include="$(_Core)/Modding/Events/FikaGameEndedEvent.cs;$(_Core)/Modding/Events/FikaNetworkManagerDestroyedEvent.cs" />
+    <Compile Include="$(_Packets)/SubPackets/PhrasePacket.cs" />
+    <Compile Condition="Exists('$(_Packets)/IPlayerPacket.cs')" Include="$(_Packets)/IPlayerPacket.cs;$(_Packets)/EPlayerPacketType.cs" />
+  </ItemGroup>
+</Project>

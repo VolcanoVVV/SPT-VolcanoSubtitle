@@ -1363,6 +1363,7 @@ namespace Subtitle.Config
                 { "OnWeaponReload", "装填弹药" },
                 { "OnWeaponJammed", "武器卡壳" },
                 { "OnWeaponMisfired", "武器失火" },
+                { "Frozen", "受冻" },
                 { "OnDeath", "濒死留言" },
                 { "OnFight", "激情对喷" },
                 { "OnMutter", "自言自语" },

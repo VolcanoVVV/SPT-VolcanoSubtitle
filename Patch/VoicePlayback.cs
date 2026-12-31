@@ -46,9 +46,9 @@ public static partial class SubtitlePatch
         private float limitSub, limitDm, limitW3d, nearW3d;
         private bool mixedLimits, subInRange, dmInRange, worldInRange, hideSelfBubble;
         private bool subEnabled, dmEnabled, worldEnabled, hideSubtitle, hideDanmaku, hideWorld3D;
-        private bool speakerIsAi, isFriendly, resolveLine, isZombieNonTagilla;
-        private string aiTypeRaw, triggerText, voiceKey, nameForShow;
-        private Settings.RoleKind kind;
+        private bool resolveLine, isZombieNonTagilla;
+        private string triggerText, voiceKey, nameForShow;
+        private SpeakerIdentity identity;
         private CharacterDialogue character;
         private PhraseSubtitle.RecentLine recent;
         private PhraseSubtitle.EventSources sources;
@@ -104,7 +104,7 @@ public static partial class SubtitlePatch
                 if (!localPlayPath && !distMeters.HasValue) { trace?.Outcome(VoiceResult.MissingDistance); return false; }
             }
             trace?.Mark(VoicePoint.Observer);
-            duplicateSuppressed = localPlayPath && SuppressDuplicate(speakerInstance, netIdStr, trigger);
+            duplicateSuppressed = localPlayPath && SuppressDuplicate(speakerInstance, clip.NetId, trigger);
             diagnosticsOn = (Settings.EnableDebugTools != null && Settings.EnableDebugTools.Value) ||
                 (Settings.VoiceEventDebugLog != null && Settings.VoiceEventDebugLog.Value);
             botPlayback = Subtitle.DebugTools.DebugPhrasePanel.IsBotPlayback(speakerInstance, trigger, netIdStr);
@@ -163,14 +163,11 @@ public static partial class SubtitlePatch
             using (SubtitlePerformance.Measure(PerfPart.Speaker))
             {
                 // A single snapshot per callback, never retained across players or raids.
-                speakerIsAi = speakerPlayer?.IsAI == true;
-                aiTypeRaw = GetAITypeOrPlayer(speakerPlayer, speakerIsAi);
+                identity = SpeakerIdentity.Read(speakerPlayer, isLocalSpeaker);
             }
-            kind = Settings.GuessRoleKindFromAiType(aiTypeRaw);
-            bool isAi = !isLocalSpeaker && speakerIsAi;
-            hideSubtitle = isAi && !Settings.IsAiRoleVisible(Settings.Channel.Subtitle, kind);
-            hideDanmaku = isAi && !Settings.IsAiRoleVisible(Settings.Channel.Danmaku, kind);
-            hideWorld3D = isAi && !Settings.IsAiRoleVisible(Settings.Channel.World3D, kind);
+            hideSubtitle = !identity.Visible(Settings.Channel.Subtitle);
+            hideDanmaku = !identity.Visible(Settings.Channel.Danmaku);
+            hideWorld3D = !identity.Visible(Settings.Channel.World3D);
 
             subEnabled &= !hideSubtitle;
             dmEnabled &= !hideDanmaku;
@@ -189,11 +186,9 @@ public static partial class SubtitlePatch
             triggerText = trigger.ToString();
             using (SubtitlePerformance.Measure(PerfPart.Speaker))
             {
-                voiceKey = ResolveVoiceKey(speakerPlayer, speakerInstance);
-                character = resolveLine && speakerIsAi ? ResolveCharacter(speakerPlayer, aiTypeRaw) : null;
-                try { isFriendly = !isLocalSpeaker && speakerPlayer != null && speakerPlayer.IsFriendlyToMain(); }
-                catch { /* A replicated player can still be initializing. */ }
-                nameForShow = GetDisplayName(speakerPlayer, speakerIsAi);
+                voiceKey = PhraseSubtitle.PlaybackVoice(ResolveVoiceKey(speakerInstance), triggerText, netIdStr);
+                character = resolveLine && identity.IsAi ? ResolveCharacter(speakerPlayer, identity.Role, identity.RoleId) : null;
+                nameForShow = GetDisplayName(speakerPlayer, identity.IsAi);
             }
             if (Settings.VoiceEventDebugLog?.Value == true && LogThrottle.Allow("voice.events", .2))
             {
@@ -201,7 +196,7 @@ public static partial class SubtitlePatch
                 {
                     var source = localPlayPath ? "[SubtitleDbg]" : "[SubtitleNet]";
                     string meta = localPlayPath ? $" tags={tags} len={clip.Length:F2}s bank={bank.name}" : "";
-                    s_Log.LogInfo($"{source} voiceKey={voiceKey} trigger={trigger} netId={netIdStr}{meta} aiType={aiTypeRaw} name={nameForShow} friendly={(isFriendly ? 1 : 0)}");
+                    s_Log.LogInfo($"{source} voiceKey={voiceKey} trigger={trigger} netId={netIdStr}{meta} actor={identity.Source} aiType={identity.Role} kind={identity.Kind} name={nameForShow} friendly={(identity.Friendly ? 1 : 0)}");
                 }
                 catch (Exception e)
                 {
@@ -210,8 +205,6 @@ public static partial class SubtitlePatch
             }
 
             trace?.Mark(VoicePoint.Identity);
-            if (isLocalSpeaker) kind = Settings.RoleKind.Player;
-            else if (isFriendly) kind = Settings.RoleKind.Teammate;
         }
 
         private void ResolveDialogue()
@@ -269,8 +262,8 @@ public static partial class SubtitlePatch
                     catch { }
                 }
             }
-            isZombieNonTagilla = kind == Settings.RoleKind.Zombie &&
-                (aiTypeRaw ?? "").IndexOf("tagilla", StringComparison.OrdinalIgnoreCase) < 0;
+            isZombieNonTagilla = identity.Kind == Settings.RoleKind.Zombie &&
+                (identity.Role ?? "").IndexOf("tagilla", StringComparison.OrdinalIgnoreCase) < 0;
             if (isZombieNonTagilla)
             {
                 float now = Time.unscaledTime;
@@ -314,28 +307,14 @@ public static partial class SubtitlePatch
                     ? dispatch.FirstAttempt(subStatus == Pending, dmStatus == Pending, w3dStatus == Pending)
                     : null;
                 if (sample != null) sample.Start = System.Diagnostics.Stopwatch.GetTimestamp();
-                Color colorSub = subStatus != Pending ? default : Settings.GetTextColor(kind, Settings.Channel.Subtitle);
-                Color colorDm = dmStatus != Pending ? default : Settings.GetTextColor(kind, Settings.Channel.Danmaku);
-                Color colorW3d = w3dStatus != Pending ? default : Settings.GetTextColor(kind, Settings.Channel.World3D);
+                Color colorSub = subStatus != Pending ? default : Settings.GetTextColor(identity.Kind, Settings.Channel.Subtitle);
+                Color colorDm = dmStatus != Pending ? default : Settings.GetTextColor(identity.Kind, Settings.Channel.Danmaku);
+                Color colorW3d = w3dStatus != Pending ? default : Settings.GetTextColor(identity.Kind, Settings.Channel.World3D);
                 if (sample != null) sample.Colors = System.Diagnostics.Stopwatch.GetTimestamp();
 
                 // 2) 判定是不是 PMC / Scav（兼容 AI 与玩家）：
-                bool isPMC = false, isSCAV = false;
-                try
-                {
-                    // 先看 AI 归类（Settings.GuessRoleKindFromAiType 的结果）
-                    isPMC = (kind == Settings.RoleKind.PmcBear || kind == Settings.RoleKind.PmcUsec);
-                    isSCAV = (kind == Settings.RoleKind.Scav);
-
-                    // 玩家侧再兜底一次——按 Side 区分 PMC/Scav
-                    if (speakerPlayer != null && !speakerIsAi)
-                    {
-                        var side = speakerPlayer.Side;
-                        if (side == EPlayerSide.Bear || side == EPlayerSide.Usec) isPMC = true;
-                        if (side == EPlayerSide.Savage) isSCAV = true;
-                    }
-                }
-                catch { }
+                bool isPMC = identity.Kind == Settings.RoleKind.PmcBear || identity.Kind == Settings.RoleKind.PmcUsec;
+                bool isSCAV = identity.Kind == Settings.RoleKind.Scav;
 
                 string roleColoredSub = RolePrefix(isPMC, isSCAV, Settings.Channel.Subtitle, showRoleSub && subStatus == Pending);
                 string roleColoredDm = RolePrefix(isPMC, isSCAV, Settings.Channel.Danmaku, showRoleDm && dmStatus == Pending);
@@ -397,7 +376,7 @@ public static partial class SubtitlePatch
                 var plan = EffectsFor(prefix, textSub);
                 bool accepted = manager != null && manager.isActiveAndEnabled &&
                     manager.TryAddSubtitle(WithOriginal(full, textSub, prefix,
-                        Settings.Channel.Subtitle), color, dur, kind, plan, voiceDurationSec: voiceDuration);
+                        Settings.Channel.Subtitle), color, dur, identity.Kind, plan, voiceDurationSec: voiceDuration);
                 if (botPlayback && accepted) botEffects = plan;
                 if (accepted) { acceptedChannels |= 1; trace?.AcceptedChannel(1); }
                 subStatus = manager == null || !manager.isActiveAndEnabled ? "DROP: manager unavailable" :
@@ -462,11 +441,11 @@ public static partial class SubtitlePatch
             string label = sharedRole;
             if (label == null)
             {
-                label = GetRoleTagFromPlayer(speakerPlayer, channel, speakerIsAi, aiTypeRaw, nameForShow, voiceKey, isFriendly);
-                if (!isLocalSpeaker && !isFriendly) sharedRole = label;
+                label = GetRoleTagFromPlayer(speakerPlayer, channel, identity, nameForShow, voiceKey);
+                if (!isLocalSpeaker && !identity.Friendly) sharedRole = label;
             }
             label = Settings.ChooseSpeakerLabel(channel, isPMC, isSCAV, label, nameForShow);
-            return Settings.WrapRoleTag(label + I18n.SpeakerSeparator, kind, channel);
+            return Settings.WrapRoleTag(label + I18n.SpeakerSeparator, identity.Kind, channel);
         }
 
         private SubtitleEffectPlan EffectsFor(string prefix, string body)
@@ -476,8 +455,8 @@ public static partial class SubtitlePatch
                 resolvedEffects = true;
                 using (SubtitlePerformance.Measure(PerfPart.EffectPlan))
                 {
-                    sharedEffects = SubtitleEffectRules.Build(null, body, aiTypeRaw, voiceKey, triggerText, netIdStr,
-                        cultist: kind == Settings.RoleKind.Cultist, sourceVoice: recent.Voice, sourceId: recent.Id);
+                    sharedEffects = SubtitleEffectRules.Build(null, body, identity.Role, voiceKey, triggerText, netIdStr,
+                        cultist: identity.Kind == Settings.RoleKind.Cultist, sourceVoice: recent.Voice, sourceId: recent.Id);
                     if (DebugDialogueEffects.Enabled) sharedEffects = DebugDialogueEffects.Apply(sharedEffects, body);
                 }
             }
@@ -534,7 +513,7 @@ public static partial class SubtitlePatch
         {
             using (SubtitlePerformance.Measure(PerfPart.VoiceHistory))
                 Subtitle.DebugTools.DebugDiagnostics.RecordVoice(voiceKey, triggerText, netIdStr,
-                    nameForShow, aiTypeRaw, distMeters, subStatus, dmStatus, w3dStatus);
+                    nameForShow, identity.Role, distMeters, subStatus, dmStatus, w3dStatus);
             trace?.Mark(VoicePoint.History);
         }
     }

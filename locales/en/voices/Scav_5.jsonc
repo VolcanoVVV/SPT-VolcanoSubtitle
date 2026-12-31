@@ -131,7 +131,8 @@
     "7": "Wow, that's great."
   },
   "HandBroken": {
-    "0": "The hand's gone."
+    "0": "The hand's gone.",
+    "1": "Ah, my arm! Fuck, my arm!"
   },
   "HurtHeavy": {
     "0": "We're done.",

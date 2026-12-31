@@ -35,15 +35,17 @@ namespace SubtitleSystem
         internal void BindBattleHud(Component screen)
         {
             _screen = screen;
-            _hudParent = screen.GetComponentInParent<Canvas>();
             _hudCanvases.Clear();
+            _hudParent = screen != null ? screen.GetComponentInParent<Canvas>() : null;
+            if (screen == null) return;
             foreach (var canvas in screen.GetComponentsInChildren<Canvas>(true))
                 _hudCanvases.Add(canvas);
         }
 
         private bool IsHudHidden()
         {
-            if (_screen != null && !_screen.gameObject.activeInHierarchy) return true;
+            // A spectator-only connection may have no battle screen at all.
+            if (_screen == null || !_screen.gameObject.activeInHierarchy) return true;
             if (_hudParent != null && !_hudParent.enabled) return true;
             bool found = false;
             foreach (var canvas in _hudCanvases)

@@ -291,6 +291,61 @@ internal static class Regression
         }
     }
 
+    private static void CheckLanguageFonts(string root)
+    {
+        foreach (var preset in Directory.GetFiles(Path.Combine(root, "presets", "styles", "built-in"), "*.jsonc"))
+        {
+            var settings = JObject.Parse(File.ReadAllText(preset))["Setting"];
+            Check(new[] { "Subtitle", "Danmaku", "World3D" }.All(name => (string)settings[name + "RussianFont"] == ""),
+                Path.GetFileName(preset) + " retains Western fallback until a Cyrillic font is chosen");
+        }
+        foreach (var pair in new[] { ("en", FontSlot.Western), ("ch", FontSlot.Chinese),
+            ("ru", FontSlot.Russian), ("ja", FontSlot.Japanese), ("other", FontSlot.Western) })
+        {
+            var visible = Enum.GetValues<FontSlot>().Where(x => FontLanguage.Visible(x, pair.Item1)).ToArray();
+            Check(visible.SequenceEqual(new[] { FontSlot.Western, pair.Item2 }.Distinct()),
+                pair.Item1 + " exposes only the relevant font choices");
+        }
+
+        var previous = I18n.CurrentLanguage;
+        var western = new TMPro.TMP_FontAsset();
+        var russian = new TMPro.TMP_FontAsset();
+        var chinese = new TMPro.TMP_FontAsset { HasCjk = true };
+        SubtitleFontLoader.FileResolver = name => name == "ru.ttf" ? russian : name == "west" ? western : name == "east" ? chinese : null;
+        try
+        {
+            foreach (Settings.Channel channel in Enum.GetValues(typeof(Settings.Channel)))
+            {
+                var view = new TMPro.TextMeshProUGUI();
+                Settings.RussianSelection = "ru.ttf";
+                I18n.Reload("ru");
+                const string raw = "<color=#ffffff>Привет</color> A1 Ёж中😀";
+                SubtitleChannelFonts.Apply(view, channel, "east", "west", null, raw);
+                string styled = view.text;
+                Check(view.font == western && styled.Contains(">Привет</font></color> A1 <font=") &&
+                    styled.Contains(">Ёж</font><font=") && styled.Contains(">中</font>😀") &&
+                    SubtitleChannelFonts.StripFontMarkup(styled) == raw,
+                    channel + " mixes Cyrillic, Latin and Chinese without touching markup or emoji");
+                SubtitleChannelFonts.SetText(view, styled, channel);
+                Check(styled == view.text, channel + " repeated font application is stable");
+                I18n.Reload("en");
+                SubtitleChannelFonts.SetText(view, "Hello мир", channel);
+                Check(view.text == "Hello мир" && Settings.RussianSelection == "ru.ttf",
+                    channel + " switching to English preserves the hidden Russian choice");
+                I18n.Reload("ru");
+                Settings.RussianSelection = "missing.ttf";
+                SubtitleChannelFonts.SetText(view, "Hello мир", channel);
+                Check(view.text == "Hello мир" && view.font == western, channel + " missing Russian font falls back to Western");
+            }
+        }
+        finally
+        {
+            I18n.Reload(previous);
+            Settings.RussianSelection = null;
+            SubtitleFontLoader.FileResolver = null;
+        }
+    }
+
     private static void CheckFontRouting()
     {
         var western = TMPro.TMP_Settings.defaultFontAsset = new TMPro.TMP_FontAsset();
@@ -967,6 +1022,62 @@ internal static class Regression
         SubtitlePerformance.Reset();
     }
 
+    // Snapshot of the SPT 4.1 EFT TagBanks. Integers count dense NetIds
+    // starting at zero. Arrays list the exact IDs when there are holes.
+    private static void CheckVoiceCoverage(string root)
+    {
+        var inventory = JObject.Parse(File.ReadAllText(Path.Combine(root, "Tests", "VoiceCoverage.40743.json")));
+        var voices = (JObject)inventory["voices"];
+        var triggers = (JObject)inventory["triggers"];
+        Check(voices.Count == 40 && triggers.Count == 110, "40743 voice and EPhraseTrigger inventory");
+        foreach (string language in new[] { "ch", "en", "ru" })
+        {
+            I18n.Reload(language);
+            PhraseSubtitle.InvalidateCache();
+            PhraseSubtitle.WarmCurrentLocaleAsync().GetAwaiter().GetResult();
+            int exact = 0, enemy = 0, banks = 0, defaults = 0;
+            foreach (var trigger in triggers.Properties())
+            {
+                string name = trigger.Name;
+                var result = PhraseSubtitle.ResolveEvent("not_in_database", name, "9999", true, true, true,
+                    null, out var recent, out var source);
+                if (string.IsNullOrWhiteSpace(I18n.Text("PhraseFilter.Trigger." + name, null)) ||
+                    string.IsNullOrWhiteSpace(result.Subtitle) || result.Subtitle != result.Danmaku ||
+                    result.Subtitle != result.World3D || source.Best != PhraseSubtitle.LineSource.DefaultGeneral ||
+                    recent.Voice != "Default_Voice" || recent.Id != "General")
+                    throw new Exception($"Missing {language} trigger label or fallback for {name}");
+                defaults++;
+            }
+            foreach (var voice in voices.Properties())
+            {
+                string asset = (string)inventory["assetNames"][voice.Name] ?? voice.Name;
+                foreach (var bank in ((JObject)voice.Value).Properties())
+                {
+                    if (triggers[bank.Name] == null) throw new Exception("Unknown bank " + bank.Name);
+                    banks++;
+                    IEnumerable<int> ids = bank.Value is JArray array ? array.Values<int>() :
+                        Enumerable.Range(0, (int)bank.Value);
+                    foreach (int number in ids)
+                    {
+                        string id = number.ToString(CultureInfo.InvariantCulture);
+                        string key = PhraseSubtitle.PlaybackVoice(asset, bank.Name, id);
+                        var result = PhraseSubtitle.ResolveEvent(key, bank.Name, id, true, true, true,
+                            null, out var recent, out var source);
+                        if (key != voice.Name || string.IsNullOrWhiteSpace(result.Subtitle) ||
+                            result.Subtitle != result.Danmaku || result.Subtitle != result.World3D ||
+                            source.Best != PhraseSubtitle.LineSource.VoiceExact ||
+                            recent.Voice != voice.Name || recent.Id != id || recent.Trigger != bank.Name)
+                            throw new Exception($"Expected exact {language}/{voice.Name}/{bank.Name}/{id}, got {key} {source.Best}");
+                        if (bank.Name == "OnEnemyConversation") enemy++;
+                        exact++;
+                    }
+                }
+            }
+            Check(banks == 2110 && exact == 16107 && enemy == 339 && defaults == 110,
+                $"{language} all channels: {exact} exact IDs ({enemy} OnEnemyConversation), {defaults} default events");
+        }
+    }
+
     private static void CheckSharedEventLookup(string temp)
     {
         string previous = PhraseFilterManager.Root;
@@ -988,9 +1099,25 @@ internal static class Regression
                 source["T" + present] = entries;
                 fallback["T" + present] = new JObject { ["10"] = "default", ["General"] = "shared" };
             }
+            fallback["OnEnemyConversation"] = new JObject { ["General"] = "发现敌人！" };
             File.WriteAllText(Path.Combine(dir, "voices", "row.jsonc"), source.ToString());
+            File.WriteAllText(Path.Combine(dir, "voices", "Tagilla.jsonc"), source.ToString());
             File.WriteAllText(Path.Combine(dir, "Default_Voice.jsonc"), fallback.ToString());
             PhraseSubtitle.InvalidateCache();
+            Check(PhraseSubtitle.PlaybackVoice("Tagilla", "T1", "10") == "Tagilla",
+                "an explicitly installed asset-name bank wins over its built-in voice alias");
+            // A General-only default bank may be disabled while numbered lines are allowed.
+            PhraseFilterManager.Filter = (_, voice) => (true, voice != "Default_Voice");
+            var muted = PhraseSubtitle.ResolveEvent("row", "OnEnemyConversation", "17", true, true, true, null,
+                out var mutedRecent, out var mutedSources);
+            Check(muted == (null, null, null) && mutedRecent.Text == null &&
+                mutedSources.Subtitle == PhraseSubtitle.LineSource.DefaultFiltered &&
+                mutedSources.Danmaku == PhraseSubtitle.LineSource.DefaultFiltered &&
+                mutedSources.Bubble == PhraseSubtitle.LineSource.DefaultFiltered,
+                "disabled default General must not produce a missing caption for OnEnemyConversation");
+            PhraseFilterManager.Filter = (channel, voice) => (true, voice != "Default_Voice" || channel == "Subtitle");
+            Check(PhraseSubtitle.GetEventSubtitles("row", "OnEnemyConversation", "17", true, true, true)
+                == ("发现敌人！", null, null), "one channel can allow a default General without overriding other filters");
             var texts = new[] { "exact", "general", "default", "shared", null };
             int flags = 0;
             PhraseFilterManager.Filter = (channel, voice) =>
@@ -1203,6 +1330,13 @@ internal static class Regression
         }
     }
 
+    // Two distinct instances can share a game-provided identity across reconnects.
+    private sealed class SameIdPlayer : EFT.Player
+    {
+        public override bool Equals(object other) => other is SameIdPlayer;
+        public override int GetHashCode() => 123;
+    }
+
     private sealed class ReplicaSpeaker { public void Play() { } }
     private sealed class ReplicaPlayer : EFT.IPlayer
     {
@@ -1239,6 +1373,21 @@ internal static class Regression
         var speaker = new object();
         var player = new EFT.Player();
         SpeakerIndex.BeginWorld(oldWorld);
+        var previous = new SameIdPlayer { Speaker = new object() };
+        var reconnected = new SameIdPlayer { Speaker = new object() };
+        SpeakerIndex.IndexPlayer(previous);
+        SpeakerIndex.IndexPlayer(reconnected);
+        SpeakerIndex.RemovePlayer(previous);
+        Check(ReferenceEquals(SpeakerIndex.TryGetBySpeaker(reconnected.Speaker), reconnected) &&
+            SpeakerIndex.TryGetBySpeaker(previous.Speaker) == null,
+            "a stale actor with equal game identity cannot remove the reconnected actor");
+        var left = new EFT.Player { Speaker = new string('s', 1) };
+        var right = new EFT.Player { Speaker = new string('s', 1) };
+        SpeakerIndex.IndexPlayer(left);
+        SpeakerIndex.IndexPlayer(right);
+        Check(ReferenceEquals(SpeakerIndex.TryGetBySpeaker(left.Speaker), left) &&
+            ReferenceEquals(SpeakerIndex.TryGetBySpeaker(right.Speaker), right),
+            "distinct voice objects with equal values retain separate owners");
         var replica = new ReplicaPlayer();
         SpeakerIndex.IndexPlayer(replica);
         replica.Audio = new ReplicaSpeaker();
@@ -1557,6 +1706,7 @@ internal static class Regression
             CheckRandomEffectTest();
             CheckRuleIndex(temp);
             CheckFontRouting();
+            CheckLanguageFonts(root);
             CheckChannelFallbacks();
             CheckSharedLineRules();
             CheckPreviewGeometry();
@@ -2594,6 +2744,7 @@ internal static class Regression
                 I18n.Text("WindowTitle", "MISSING") == "Volcano Subtitle - Settings",
                 "fresh language selection defaults to the English settings UI");
 
+            CheckVoiceCoverage(root);
             foreach (var (lang, cough) in new[] { ("ru", "(кашель)"), ("en", "(coughing)"), ("ch", "（咳嗽声）"), ("ru", "(кашель)") })
             {
                 I18n.Reload(lang);
@@ -2617,6 +2768,12 @@ internal static class Regression
             {
                 I18n.Reload(lang);
                 PhraseSubtitle.InvalidateCache();
+                var noDefault = PhraseSubtitle.ResolveEvent("unlisted", "OnEnemyConversation", "17",
+                    true, true, true, null, out var noDefaultRecent, out var noDefaultSources);
+                string eventLabel = "[" + (string)tables[lang]["Common"]["PhraseFilter.Trigger.OnEnemyConversation"] + "]";
+                Check(noDefault == (eventLabel, eventLabel, eventLabel) && noDefaultRecent.Text == null &&
+                    noDefaultSources.Best == PhraseSubtitle.LineSource.Missing,
+                    lang + " missing bank uses the event label while reporting a real miss to diagnostics");
                 Check(PhraseSubtitle.GetSubtitleForChannel("Subtitle", "unknown", "EnglishOnly", "0") ==
                     (string)tables[lang]["Common"]["Phrase.MissingText"] &&
                     PhraseSubtitle.DescribeResolution("Subtitle", "unknown", "EnglishOnly", "0") == "MISSING: current locale",

@@ -30,7 +30,7 @@
   },
   "HurtHeavy": {
     "0": "Rrrrrrraaawwwwww!",
-    "1": "Boo!",
+    "1": "(Cry of pain)",
     "2": "HOO!",
     "3": "Yeah!"
   },
@@ -75,22 +75,22 @@
     "3": "Hup!",
     "4": "uh",
     "5": "uh",
-    "6": "you",
+    "6": "(Groaning in pain)",
     "7": "oh",
-    "8": "you",
+    "8": "(Groaning in pain)",
     "2": "(death rattle)"
   },
   "OnBeingHurt": {
-    "0": "you",
-    "1": "I don't know.",
+    "0": "(Coughing)",
+    "1": "(Coughing)",
     "2": "(Cries of pain)",
     "3": "(Cries of pain)",
     "4": "(Cries of pain)"
   },
   "OnBeingHurtDissapoinment": {
-    "0": "Yeah.",
-    "1": "you",
-    "2": "I don't know."
+    "0": "(Coughing)",
+    "1": "(Coughing)",
+    "2": "(Coughing)"
   },
   "OnDeath": {
     "0": "Ah!",
@@ -152,7 +152,8 @@
     "25": "Gasim, Gasim!",
     "26": "Gasim, Gasim!",
     "27": "Let's get him!",
-    "28": "Let's get him!"
+    "28": "Let's get him!",
+    "19": "I'm just young and full of energy! Woo!"
   },
   "OnFirstContact": {
     "0": "SALARY, SALARY!",

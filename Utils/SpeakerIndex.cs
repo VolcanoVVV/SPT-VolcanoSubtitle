@@ -8,14 +8,28 @@ using Il2CppInterop.Runtime.InteropTypes;
 
 namespace Subtitle.Utils
 {
-   public static class SpeakerIndex
-   {
-        private static readonly Dictionary<object, IPlayer> _bySpeaker = new Dictionary<object, IPlayer>();
-        // 反向索引：玩家 → 其 Speaker，用于 O(1) 移除
-        private static readonly Dictionary<object, object> _byPlayer = new Dictionary<object, object>();
+    public static partial class SpeakerIndex
+    {
+#if GAME_IL2CPP
+        // IL2CPP identity keys are boxed native pointers.
+        private static readonly IEqualityComparer<object> Keys = EqualityComparer<object>.Default;
+#else
+        // Unity objects can compare equal by a recycled instance ID. On Mono the
+        // original managed object is stable for the lifetime of a speaker.
+        private sealed class InstanceKeys : IEqualityComparer<object>
+        {
+            public new bool Equals(object a, object b) => ReferenceEquals(a, b);
+            public int GetHashCode(object value) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(value);
+        }
 
-        // 全成员扫描兜底命中后缓存成员信息，避免每次注册都全量反射
-        private static readonly Dictionary<Type, MemberInfo> s_SpeakerMemberCache = new Dictionary<Type, MemberInfo>();
+        private static readonly IEqualityComparer<object> Keys = new InstanceKeys();
+#endif
+        private static readonly Dictionary<object, IPlayer> _bySpeaker = new Dictionary<object, IPlayer>(Keys);
+        // Reverse lookup permits O(1) removal on departure.
+        private static readonly Dictionary<object, object> _byPlayer = new Dictionary<object, object>(Keys);
+
+        // Non-EFT IPlayer implementations may expose a public speaker property.
+        private static readonly Dictionary<Type, PropertyInfo> PublicAudio = new Dictionary<Type, PropertyInfo>();
 
         private static GameWorld _world;
         private static bool _observed;
@@ -27,7 +41,7 @@ namespace Subtitle.Utils
         {
             if (!HasWorld) return false;
             if (IsWorld(current) && _world != null) { _observed = true; return false; }
-            if (!_observed && _world != null) return false;
+            if (!_observed && _world != null && current == null) return false;
             Clear();
             return true;
         }
@@ -53,121 +67,47 @@ namespace Subtitle.Utils
         public static void IndexPlayer(IPlayer p)
         {
             if (p == null) return;
-
-            const BindingFlags BF = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-            var t = p.GetType();
-            object spk = null;
-
-            // 0) 强类型快路径：Player.Speaker 是公开字段（4.1.x）
-            var pl = AsPlayer(p);
-            if (pl != null)
+            var player = AsPlayer(p);
+            // Player, FikaBot and ObservedPlayer all expose EFT's public Speaker.
+            // During spawn it may not be assigned yet. Repair it on the next event.
+            object speaker = !ReferenceEquals(player, null)
+                ? (player == null ? null : player.Speaker)
+                : ReadExternalAudio(p);
+            if (speaker == null)
             {
-                try { spk = pl.Speaker; } catch { }
-                // Standard players may register before the game assigns a speaker.
-                // Never evaluate hundreds of unrelated getters on each AI spawn.
-                if (spk == null && t == typeof(Player))
-                {
-                    RemovePlayer(p);
-                    return;
-                }
+                RemovePlayer(p);
+                return;
             }
 
-            // 1) 先试常见命名
-            if (spk == null) { try { var pi = t.GetProperty("PhraseSpeaker", BF); if (pi != null && pi.CanRead) spk = pi.GetValue(p, null); } catch { } }
-            if (spk == null) { try { var pi = t.GetProperty("Speaker", BF); if (pi != null && pi.CanRead) spk = pi.GetValue(p, null); } catch { } }
-            if (spk == null) { try { var fi = t.GetField("_phraseSpeaker", BF); if (fi != null) spk = fi.GetValue(p); } catch { } }
-            if (spk == null) { try { var fi = t.GetField("_speaker", BF); if (fi != null) spk = fi.GetValue(p); } catch { } }
+            var playerKey = UnityCompat.ObjectIdentity(p);
+            var speakerKey = UnityCompat.ObjectIdentity(speaker);
+            if (_byPlayer.TryGetValue(playerKey, out var old) && !Keys.Equals(old, speakerKey))
+                _bySpeaker.Remove(old);
+            if (_bySpeaker.TryGetValue(speakerKey, out var previous) && !UnityCompat.SameObject(previous, p))
+                _byPlayer.Remove(UnityCompat.ObjectIdentity(previous));
+            _bySpeaker[speakerKey] = p;
+            _byPlayer[playerKey] = speakerKey;
+        }
 
-            // 1.5) 上次全成员扫描命中的成员，同类型直接复用
-            if (spk == null)
+        private static object ReadExternalAudio(IPlayer player)
+        {
+            try
             {
-                MemberInfo cached;
-                if (s_SpeakerMemberCache.TryGetValue(t, out cached) && cached != null)
+                Type type = player.GetType();
+                if (!PublicAudio.TryGetValue(type, out var audio))
                 {
-                    spk = ReadMemberValue(cached, p);
-                }
-            }
-
-            // 2) 兜底：按“类型名”扫描成员，找含 PhraseSpeaker 的对象，或含 Speaker 且带 Play() 方法的对象
-            if (spk == null)
-            {
-                try
-                {
-                    var members = t.GetMembers(BF);
-                    for (int i = 0; i < members.Length; i++)
+                    foreach (var prop in type.GetProperties(BindingFlags.Instance | BindingFlags.Public))
                     {
-                        // Avoid invoking unrelated getters on bots and replicated
-                        // players that are registered before their speaker exists.
-                        MemberInfo member = members[i];
-                        Type valueType;
-                        if (member is FieldInfo field) valueType = field.FieldType;
-                        else if (member is PropertyInfo property && property.CanRead &&
-                            property.GetIndexParameters().Length == 0) valueType = property.PropertyType;
-                        else continue;
-                        if (valueType.IsValueType || valueType == typeof(string)) continue;
-                        if (valueType != typeof(object) && !valueType.IsInterface &&
-                            valueType.Name.IndexOf("Speaker", StringComparison.OrdinalIgnoreCase) < 0 &&
-                            member.Name.IndexOf("Speaker", StringComparison.OrdinalIgnoreCase) < 0) continue;
-                        object v = ReadMemberValue(member, p);
-                        if (v == null) continue;
-
-                        var n = v.GetType().Name;
-                        bool looksLikePhraseSpeaker =
-                            (n.IndexOf("PhraseSpeaker", StringComparison.OrdinalIgnoreCase) >= 0) ||
-                            (n.IndexOf("Speaker", StringComparison.OrdinalIgnoreCase) >= 0 &&
-                             HasPlayMethod(v));
-
-                        if (looksLikePhraseSpeaker)
-                        {
-                            spk = v;
-                            s_SpeakerMemberCache[t] = members[i]; // 缓存命中成员
-                            break;
-                        }
+                        if (prop.GetMethod?.IsPublic != true || prop.GetIndexParameters().Length != 0 ||
+                            prop.PropertyType.Name.IndexOf("Speaker", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                        audio = prop;
+                        break;
                     }
+                    PublicAudio[type] = audio;
                 }
-                catch { }
+                return audio?.GetValue(player, null);
             }
-
-            if (spk == null) RemovePlayer(p);
-            else
-            {
-                // 同一玩家重复注册时，先摘掉旧的正向映射
-                var playerKey = UnityCompat.ObjectIdentity(p);
-                var speakerKey = UnityCompat.ObjectIdentity(spk);
-                object oldSpk;
-                if (_byPlayer.TryGetValue(playerKey, out oldSpk) && !Equals(oldSpk, speakerKey))
-                    _bySpeaker.Remove(oldSpk);
-
-                if (_bySpeaker.TryGetValue(speakerKey, out var previous) && !UnityCompat.SameObject(previous, p))
-                    _byPlayer.Remove(UnityCompat.ObjectIdentity(previous));
-                _bySpeaker[speakerKey] = p; // 建立 “PhraseSpeaker实例 → IPlayer” 的映射
-                _byPlayer[playerKey] = speakerKey;
-            }
-        }
-
-        // 辅助：读取属性/字段成员的值
-        private static object ReadMemberValue(MemberInfo m, object instance)
-        {
-            try
-            {
-                var pi = m as PropertyInfo;
-                if (pi != null && pi.CanRead) return pi.GetValue(instance, null);
-                var fi = m as FieldInfo;
-                if (fi != null) return fi.GetValue(instance);
-            }
-            catch { }
-            return null;
-        }
-
-        // 辅助：判断该对象是否有 Play() 实例方法
-        private static bool HasPlayMethod(object o)
-        {
-            try
-            {
-                return o.GetType().GetMethod("Play",
-                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic) != null;
-            }
-            catch { return false; }
+            catch { return null; }
         }
 
         internal static Player AsPlayer(IPlayer player)
@@ -201,8 +141,14 @@ namespace Subtitle.Utils
 
         public static IPlayer TryGetBySpeaker(object speakerObj)
         {
-            if (speakerObj != null && _bySpeaker.TryGetValue(UnityCompat.ObjectIdentity(speakerObj), out var p)) return p;
+            if (speakerObj == null || !_bySpeaker.TryGetValue(UnityCompat.ObjectIdentity(speakerObj), out var p))
+                return null;
+            var player = AsPlayer(p);
+            if (ReferenceEquals(player, null) || (player != null && UnityCompat.SameObject(player.Speaker, speakerObj)))
+                return p;
+            // Reconnect can replace the speaker before an unregister event arrives.
+            RemovePlayer(p);
             return null;
         }
-   }
+    }
 }

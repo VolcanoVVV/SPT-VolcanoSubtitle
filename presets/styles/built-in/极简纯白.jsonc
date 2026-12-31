@@ -28,6 +28,7 @@
     "SubtitleZombieCooldownSec": 10,
     "SubtitleFontBundleName": "",
     "SubtitleChineseFont": "",
+    "SubtitleRussianFont": "",
     "SubtitleWesternFont": "",
     "SubtitleFontFamilyCsv": [
       "Microsoft YaHei",
@@ -109,6 +110,7 @@
     "DanmakuZombieCooldownSec": 5,
     "DanmakuFontBundleName": "",
     "DanmakuChineseFont": "",
+    "DanmakuRussianFont": "",
     "DanmakuWesternFont": "",
     "DanmakuFontFamilyCsv": [
       "Microsoft YaHei",
@@ -174,6 +176,7 @@
     ],
     "World3DFontBundleName": "",
     "World3DChineseFont": "",
+    "World3DRussianFont": "",
     "World3DWesternFont": "",
     "World3DFontFamilyCsv": [
       "SimHei",

@@ -88,7 +88,8 @@
     "1": "I'll be right back."
   },
   "HandBroken": {
-    "0": "I'm gonna kill you!"
+    "0": "I'm gonna kill you!",
+    "1": "My arm, fuck! Oh, shit!"
   },
   "HurtHeavy": {
     "0": "What, we're done?",
@@ -162,7 +163,8 @@
     "2": "What's wrong with you?",
     "3": "Come out, I won't hurt you!",
     "4": "How the fuck did he fucking fuck up?",
-    "5": "Where are you, where are you, where are you, and you fucking are?"
+    "5": "Where are you, where are you, where are you, and you fucking are?",
+    "1": "Hey, where the hell did he hide?"
   },
   "NeedAmmo": {
     "0": "There's no more oil!",
@@ -291,7 +293,8 @@
     "5": "Give it to you!",
     "6": "You fucking asshole!",
     "7": "Fuck you, bitch!",
-    "8": "Fuck you, fuck you, fuck you!"
+    "8": "Fuck you, fuck you, fuck you!",
+    "1": "You fucking ghoul!"
   },
   "OnFirstContact": {
     "0": "Get out, you cocksucker!",
@@ -307,7 +310,8 @@
     "12": "And you, fucking hat!",
     "13": "Come on, fucking berets, come on!",
     "14": "Fucking bear!",
-    "11": "Fuck up the guy in the cap!"
+    "11": "Fuck up the guy in the cap!",
+    "6": "You fucking ghoul!"
   },
   "OnFriendlyDown": {
     "0": "Bitch, we're fucked!"
@@ -319,7 +323,8 @@
     "0": "Where did he go?",
     "1": "What's wrong with you?",
     "2": "Come out, I won't hurt you!",
-    "4": "How the fuck did he fucking fuck up?"
+    "4": "How the fuck did he fucking fuck up?",
+    "3": "Hey, where the hell did he hide?"
   },
   "OnMutter": {
     "0": "Well, good day, huh?",

@@ -4,7 +4,7 @@
 
 [Build and deploy Mono](#build-and-deploy-mono) · [Build 5.0](#build-50) · [Automated regression](#automated-regression) · [Client verification](#client-verification) · [Package and release](#package-and-release)
 
-Mono and IL2CPP share the caption, scrolling comments, 3D bubble, settings, and locale code. Each build references its target game's assemblies. The 5.0 project and its platform-specific patches live in `IL2CPP/`.
+This branch maintains the Mono core for 3.11, 4.0 and 4.1. `FikaAddons/` targets SPT 4.1 only. Active 5.0 development is on [main](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/tree/main). The 5.0 instructions below are historical.
 
 ## Build and deploy Mono
 
@@ -19,6 +19,29 @@ dotnet build Subtitle.csproj -c Debug-4.1
 ```
 
 Deployment updates `BepInEx/plugins/subtitle/Subtitle.dll` and fills in missing locales, presets, and filters. To refresh existing resource files, back up edits and merge the matching package's resources.
+
+## Fika for SPT 4.1
+
+A normal solution build only builds the core. The companion requires BepInEx 5, the SPT 4.1 game references and the official Fika 2.4.x `Fika.Core.dll`. Build against 2.4.0, then verify the same binary against the other patches. A DLL from an extracted archive works without installing Fika. Omit `SubtitleCorePath` to build the local Release-4.1 core automatically with deployment disabled. Use separate empty package roots.
+
+```powershell
+$spt = 'D:\Games\SPT-4.1'
+$fika = 'D:\Reference\Fika-2.4.0\BepInEx\plugins\Fika\Fika.Core.dll'
+$coreRoot = Join-Path $PWD 'ReleasePackages\core-41'
+$addonRoot = Join-Path $PWD 'ReleasePackages\addon-41'
+$core = Join-Path $coreRoot 'BepInEx\plugins\subtitle\Subtitle.dll'
+$addon = Join-Path $addonRoot 'BepInEx\plugins\subtitle\Volcano.Subtitle.Fika.dll'
+
+dotnet build Subtitle.csproj -c Release-4.1 -t:Package -p:DeployToGame=false "-p:GameVersionPath=$spt" "-p:PackageRoot=$coreRoot"
+dotnet build FikaAddons/Subtitle.Fika.csproj -c Release -t:Package "-p:SptGamePath=$spt" "-p:FikaCorePath=$fika" "-p:SubtitleCorePath=$core" "-p:PackageRoot=$addonRoot"
+
+dotnet run --project Tests/Regression.csproj -c Release
+dotnet run --project FikaAddons/Tests/Coop.csproj -c Release
+dotnet run --project FikaAddons/Tests/Coop.csproj -c Release "-p:FikaSource=D:\Reference\Fika-Plugin-2.4.7"
+dotnet run --project FikaAddons/Verification/ApiCheck.csproj -c Release "-p:SptGamePath=$spt" -- "$spt" "$core" "$addon" "$fika"
+```
+
+`Coop` and `ApiCheck` use .NET 8. The optional `FikaSource` points to an official source checkout. This compiles the upstream event dispatcher and phrase packet against simulated game and network boundaries. `ApiCheck` uses the local BepInEx metadata API, checks public Fika references and EFT patch signatures, and prepares the extension's methods. Run a separate process per client version. Package only the companion output's `BepInEx` folder. Do not redistribute game or Fika assemblies. [Installation and co-op verification](docs/FIKA.md)
 
 ## Build 5.0
 

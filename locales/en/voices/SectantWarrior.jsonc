@@ -1,15 +1,15 @@
 {
   "CheckHim": {
-    "0": "you",
+    "0": "Let's see…",
     "1": "Sigh.",
     "2": "Hahahaha",
-    "3": "you",
-    "4": "Bye.",
+    "3": "(Indistinct whisper)",
+    "4": "(Indistinct whisper)",
     "5": "Yeah.",
     "6": "SIGHS",
     "7": "Come on, come on, Emmanent.",
     "8": "Hmm.",
-    "9": "you",
+    "9": "Who's there?",
     "10": "Okay.",
     "11": "I",
     "12": "Ahhhh.",
@@ -31,7 +31,8 @@
   "KnifeKill": {
     "1": "Ha-ha-ha.",
     "2": "There they are.",
-    "3": "Sigh."
+    "3": "Sigh.",
+    "0": "Who? Who? Who's there?"
   },
   "OnBeingHurt": {
     "0": "(Cries of pain)",
@@ -78,16 +79,16 @@
     "20": "(death rattle)"
   },
   "OnFight": {
-    "0": "you",
+    "0": "Let's see…",
     "1": "Sigh.",
     "2": "Hahahaha",
-    "3": "you",
-    "4": "Bye.",
+    "3": "(Indistinct whisper)",
+    "4": "(Indistinct whisper)",
     "5": "Yeah.",
     "6": "SIGHS",
     "7": "Come on, come on, Emmanent.",
     "8": "Hmm.",
-    "9": "you",
+    "9": "Who's there?",
     "10": "Okay.",
     "11": "I",
     "12": "Ahhhh.",

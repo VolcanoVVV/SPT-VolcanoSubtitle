@@ -134,7 +134,7 @@
   },
   "OnMutter": {
     "0": "I love this place.",
-    "1": "Na na na, na na na na, na na na na na, na na na na, na na na na, ba ba.",
+    "1": "(Humming)",
     "2": "What do they all want?",
     "3": "Bitches are nasty!",
     "4": "(mutters)",
@@ -165,6 +165,7 @@
   "WeaponBroken": {
     "0": "Ew, you're a bad guy.",
     "1": "He shot himself.",
-    "3": "I'm fine!"
+    "3": "I'm fine!",
+    "2": "Damn it! Jammed again!"
   }
 }

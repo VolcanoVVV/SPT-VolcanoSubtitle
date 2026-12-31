@@ -64,11 +64,6 @@ namespace Subtitle.Utils
             _view = null;
             _tracker = default;
             _sample = default;
-#if !GAME_IL2CPP
-            _fikaController = null;
-            _fikaActive = null;
-            _findFikaAfter = 0f;
-#endif
         }
 
         internal static SubtitleObserver Read()
@@ -99,13 +94,19 @@ namespace Subtitle.Utils
             Vector3? eye = camera != null ? (Vector3?)camera.transform.position : null;
             bool spectator = false;
 #if !GAME_IL2CPP
-            try { spectator = ReadOptionalControllers(world, ref eye); }
+            try { spectator = ReadCineKit(ref eye); }
             catch (Exception error)
             {
                 if (LogThrottle.Allow("observer.controller", 30))
                     Subtitle.Plugin.Log?.LogDebug("Free camera state unavailable: " + error.Message);
             }
 #endif
+            try { spectator |= SpeakerIdentity.Coop?.Spectating == true; }
+            catch (Exception e)
+            {
+                if (LogThrottle.Allow("observer.coop", 15))
+                    Plugin.Log?.LogWarning("[Subtitle] Using EFT camera state: " + e.Message);
+            }
             if (eye.HasValue && !Finite(eye.Value)) eye = null;
             float separation = 0f;
             if (!spectator && eye.HasValue && player != null)
@@ -138,13 +139,11 @@ namespace Subtitle.Utils
         }
 
 #if !GAME_IL2CPP
-        // Resolve optional Mono integrations once. Neither assembly is a dependency.
+        // CineKit remains optional. Fika is queried through the public add-on bridge.
         private static bool _resolved;
-        private static Component _cineKit, _fikaController;
-        private static Func<bool> _cineActive, _fikaActive;
+        private static Component _cineKit;
+        private static Func<bool> _cineActive;
         private static Func<Vector3> _cineEye;
-        private static Type _fikaType;
-        private static float _findFikaAfter;
 
         private static Func<T> Getter<T>(Component owner, string key)
         {
@@ -153,13 +152,11 @@ namespace Subtitle.Utils
             return method == null ? null : Delegate.CreateDelegate(typeof(Func<T>), owner, method, false) as Func<T>;
         }
 
-        private static bool ReadOptionalControllers(GameWorld world, ref Vector3? eye)
+        private static bool ReadCineKit(ref Vector3? eye)
         {
             if (!_resolved)
             {
                 _resolved = true;
-                if (Chainloader.PluginInfos.TryGetValue("com.fika.core", out var fika) && fika.Instance != null)
-                    _fikaType = fika.Instance.GetType().Assembly.GetType("Fika.Core.Main.FreeCamera.FreeCameraController");
                 if (Chainloader.PluginInfos.TryGetValue("com.hysocs.cinekit", out var plugin) && plugin.Instance != null)
                 {
                     _cineKit = plugin.Instance;
@@ -181,18 +178,7 @@ namespace Subtitle.Utils
                 }
             }
             catch { _cineActive = null; }
-            if (_fikaType == null) return false;
-            try
-            {
-                if (_fikaController == null && Time.unscaledTime >= _findFikaAfter)
-                {
-                    _findFikaAfter = Time.unscaledTime + .5f;
-                    _fikaController = world.GetComponent(_fikaType);
-                    if (_fikaController != null) _fikaActive = Getter<bool>(_fikaController, "IsScriptActive");
-                }
-                return _fikaController != null && _fikaActive?.Invoke() == true;
-            }
-            catch { _fikaActive = null; return false; }
+            return false;
         }
 #endif
     }

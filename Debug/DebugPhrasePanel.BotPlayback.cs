@@ -113,8 +113,8 @@ namespace Subtitle.DebugTools
                 for (int i = 0; i < players.Count; i++)
                 {
                     IPlayer player = players[i];
-                    if (!IsLivingBot(player)) continue;
-                    var speaker = GetPlayerSpeakerObject(player) as SpeakerClass;
+                    if (!IsLivingBot(player, out var identity)) continue;
+                    var speaker = GetPlayerSpeakerObject(player);
                     if (speaker == null) continue;
 
                     count++;
@@ -125,7 +125,7 @@ namespace Subtitle.DebugTools
                         World = world,
                         Player = player,
                         Speaker = speaker,
-                        Label = "#" + count + "  " + GetDisplayName(player) + "  ·  " + distance
+                        Label = "#" + count + "  " + GetDisplayName(player, identity) + "  ·  " + distance
                     };
 
                     var button = UiWidgets.InstantiateButton(_voiceBtnTpl, _voiceContent, target.Label,
@@ -199,9 +199,10 @@ namespace Subtitle.DebugTools
                 UiWidgets.AddInfoRow(_clipContent, I18n.Text("Debug.Bot.NoClips", "这个 Bot 暂无已加载的语音剪辑。"), false, Color.white);
         }
 
-        private static bool IsLivingBot(IPlayer player)
+        private static bool IsLivingBot(IPlayer player, out SpeakerIdentity identity)
         {
-            return player != null && player.IsAI && !player.IsYourPlayer && player.HealthController?.IsAlive == true;
+            identity = SpeakerIdentity.Read(player, player?.IsYourPlayer == true);
+            return identity.IsAi && player.HealthController?.IsAlive == true;
         }
 
         private static bool IsInAliveList(GameWorld world, IPlayer player)
@@ -221,7 +222,7 @@ namespace Subtitle.DebugTools
             {
                 var currentWorld = Singleton<GameWorld>.Instance;
                 if (currentWorld == null || !UnityCompat.SameObject(currentWorld, target.World) ||
-                    !IsLivingBot(target.Player) || !IsInAliveList(currentWorld, target.Player) ||
+                    !IsLivingBot(target.Player, out _) || !IsInAliveList(currentWorld, target.Player) ||
                     !UnityCompat.SameObject(GetPlayerSpeakerObject(target.Player), target.Speaker))
                 {
                     _hint.text = I18n.Text("Debug.Bot.StaleTarget", "这个 Bot 已经离场或不可用。请刷新列表。");

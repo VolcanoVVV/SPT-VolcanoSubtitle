@@ -824,9 +824,19 @@ namespace Subtitle.Config
 #if GAME_4_1 && !GAME_IL2CPP
             ReferenceEquals(entry, IntegrationChineseFont) || ReferenceEquals(entry, IntegrationWesternFont) ||
 #endif
-            ReferenceEquals(entry, SubtitleChineseFont) || ReferenceEquals(entry, SubtitleWesternFont) ||
-            ReferenceEquals(entry, DanmakuChineseFont) || ReferenceEquals(entry, DanmakuWesternFont) ||
-            ReferenceEquals(entry, World3DChineseFont) || ReferenceEquals(entry, World3DWesternFont);
+            ChannelFontSlot(entry).HasValue;
+
+        internal static FontSlot? ChannelFontSlot(ConfigEntryBase entry)
+        {
+            if (entry == null) return null;
+            if (ReferenceEquals(entry, SubtitleChineseFont) || ReferenceEquals(entry, DanmakuChineseFont) ||
+                ReferenceEquals(entry, World3DChineseFont)) return FontSlot.Chinese;
+            if (ReferenceEquals(entry, SubtitleRussianFont) || ReferenceEquals(entry, DanmakuRussianFont) ||
+                ReferenceEquals(entry, World3DRussianFont)) return FontSlot.Russian;
+            if (ReferenceEquals(entry, SubtitleWesternFont) || ReferenceEquals(entry, DanmakuWesternFont) ||
+                ReferenceEquals(entry, World3DWesternFont)) return FontSlot.Western;
+            return null;
+        }
 
         internal static string GetChannelChineseFont(Channel channel)
         {
@@ -835,6 +845,16 @@ namespace Subtitle.Config
                 case Channel.Danmaku: return DanmakuChineseFont?.Value;
                 case Channel.World3D: return World3DChineseFont?.Value;
                 default: return SubtitleChineseFont?.Value;
+            }
+        }
+
+        internal static string GetChannelRussianFont(Channel channel)
+        {
+            switch (channel)
+            {
+                case Channel.Danmaku: return DanmakuRussianFont?.Value;
+                case Channel.World3D: return World3DRussianFont?.Value;
+                default: return SubtitleRussianFont?.Value;
             }
         }
 
@@ -867,11 +887,11 @@ namespace Subtitle.Config
                 return;
             }
 #endif
-            if (ReferenceEquals(entry, SubtitleChineseFont) || ReferenceEquals(entry, SubtitleWesternFont))
+            if (ReferenceEquals(entry, SubtitleChineseFont) || ReferenceEquals(entry, SubtitleRussianFont) || ReferenceEquals(entry, SubtitleWesternFont))
                 TryRefreshSubtitleStyleRuntime();
-            else if (ReferenceEquals(entry, DanmakuChineseFont) || ReferenceEquals(entry, DanmakuWesternFont))
+            else if (ReferenceEquals(entry, DanmakuChineseFont) || ReferenceEquals(entry, DanmakuRussianFont) || ReferenceEquals(entry, DanmakuWesternFont))
                 TryRefreshDanmakuStyleRuntime();
-            else if (ReferenceEquals(entry, World3DChineseFont) || ReferenceEquals(entry, World3DWesternFont))
+            else if (ReferenceEquals(entry, World3DChineseFont) || ReferenceEquals(entry, World3DRussianFont) || ReferenceEquals(entry, World3DWesternFont))
                 TryRefreshWorld3DStyleRuntime();
         }
 
@@ -1045,179 +1065,6 @@ namespace Subtitle.Config
                 try { Subtitle.SettingsUI.SettingsWindow.ToggleVisible(); } catch { }
             }
             GUILayout.EndHorizontal();
-        }
-
-        // —— 硬编码的 AI 类型别名列表（全部小写；支持 * 前缀通配）——
-        private static readonly string[] kRogueAliasesLC = { "exusec" };
-        private static readonly string[] kRaiderAliasesLC = { "pmcbot" };
-        private static readonly string[] kScavAliasesLC = {
-        "assault",
-        "marksman",
-        "test",
-        "assaultgroup",
-        "cursedassault",
-        "crazyassaultevent",
-        "skier",
-        "peacemaker",
-        "gifter",
-        "arenafighter",
-        "shooterbtr",
-        "spiritwinter",
-        "spiritspring",
-        "arenafighterevent"
-    };
-        private static readonly string[] kCultistAliasesLC = {
-        "sectantpriest",
-        "sectantwarrior",
-        "sectactpriestevent"
-    };
-        private static readonly string[] kGoonsAliasesLC = {
-        "followerbigpipe",
-        "followerbirdeye",
-        "bossknight",
-        "sectantoni",
-        "sectantpredvestnik",
-        "sectantprizrak"
-    };
-        private static readonly string[] kBossFollowerAliasesLC = {
-        "followerboarclose1",
-        "followertest",
-        "followergluharassault",
-        "followergluharscout",
-        "followergluharsecurity",
-        "followergluharsnipe",
-        "followerboarclose2",
-        "followerboar",
-        "bossboarsniper",
-        "followerkolontayassault",
-        "followerkolontaysecurity",
-        "followerbully",
-        "followersanitar",
-        "followerkojaniy",
-        "followerzryachiy",
-        "followertagilla",
-        "tagillahelperagro",
-        "blackdivision"
-    };
-        private static readonly string[] kZombieAliasesLC = {
-        "infectedpmc",
-        "infectedlaborant",
-        "infectedassault",
-        "infectedcivil"
-    };
-        private static readonly string[] kBossAliasesLC = {
-        "bosstest",
-        "sectantprizrak",
-        "bossgluhar",
-        "bossboar",
-        "bosskilla",
-        "bosskolontay",
-        "sectantoni",
-        "sectantpredvestnik",
-        "bosspartisan",
-        "bossbully",
-        "bosssanitar",
-        "bosstagillaagro",
-        "bosskojaniy",
-        "bosstagilla",
-        "bosskillaagro",
-        "infectedtagilla",
-        "bosszryachiy",
-        "peacefullzryachiyevent",
-        "ravangezryachiyevent"
-    };
-
-        // 别名 -> 角色类别 的字典（按原 if 链顺序构建，重复别名只保留先命中的角色；
-        // 键保持数组里的原始写法、用 Ordinal 比较，与原先 In(t, arr) 的逐字节比较完全等价）
-        private static readonly Dictionary<string, RoleKind> s_RoleKindByAlias = BuildRoleKindAliasMap();
-
-        private static Dictionary<string, RoleKind> BuildRoleKindAliasMap()
-        {
-            var map = new Dictionary<string, RoleKind>(StringComparer.Ordinal);
-            AddRoleAliases(map, kRogueAliasesLC, RoleKind.Rogue);
-            AddRoleAliases(map, kRaiderAliasesLC, RoleKind.Raider);
-            AddRoleAliases(map, kScavAliasesLC, RoleKind.Scav);
-            AddRoleAliases(map, kCultistAliasesLC, RoleKind.Cultist);
-            AddRoleAliases(map, kGoonsAliasesLC, RoleKind.Goons);
-            AddRoleAliases(map, kBossFollowerAliasesLC, RoleKind.BossFollower);
-            AddRoleAliases(map, kZombieAliasesLC, RoleKind.Zombie);
-            AddRoleAliases(map, kBossAliasesLC, RoleKind.Bosses);
-            return map;
-        }
-
-        private static void AddRoleAliases(Dictionary<string, RoleKind> map, string[] aliases, RoleKind kind)
-        {
-            for (int i = 0; i < aliases.Length; i++)
-            {
-                if (!map.ContainsKey(aliases[i]))
-                    map.Add(aliases[i], kind);
-            }
-        }
-
-        private static bool TryParseRoleKind(string value, out RoleKind kind)
-        {
-            kind = RoleKind.Scav;
-            if (string.IsNullOrEmpty(value)) return false;
-            string normalized = value.Trim();
-            if (string.Equals(normalized, "Boss", StringComparison.OrdinalIgnoreCase)) normalized = "Bosses";
-            if (string.Equals(normalized, "Follower", StringComparison.OrdinalIgnoreCase)) normalized = "BossFollower";
-            return Enum.TryParse(normalized, true, out kind);
-        }
-
-        private static bool TryGetUserRoleKind(string aiTypeLower, out RoleKind kind)
-        {
-            kind = RoleKind.Scav;
-            if (string.IsNullOrEmpty(aiTypeLower)) return false;
-            EnsureUserRoleMapLoaded();
-
-            if (s_UserRoleKindMapExact != null && s_UserRoleKindMapExact.TryGetValue(aiTypeLower, out kind))
-                return true;
-
-            if (s_UserRoleKindMapPrefix != null)
-            {
-                for (int i = 0; i < s_UserRoleKindMapPrefix.Count; i++)
-                {
-                    var kv = s_UserRoleKindMapPrefix[i];
-                    if (aiTypeLower.StartsWith(kv.Key))
-                    {
-                        kind = kv.Value;
-                        return true;
-                    }
-                }
-            }
-            return false;
-        }
-
-        public static RoleKind GuessRoleKindFromAiType(string aiType)
-        {
-            try
-            {
-                if (string.IsNullOrEmpty(aiType)) return RoleKind.Scav;
-                var t = aiType.ToLowerInvariant();
-
-                // RoleType.jsonc 的对象写法可覆盖内置颜色类别，供第三方角色无代码扩展。
-                RoleKind userKind;
-                if (TryGetUserRoleKind(t, out userKind)) return userKind;
-
-                // 先查别名表（字典 O(1)，替代原来的 8 次数组线性扫描）
-                RoleKind aliased;
-                if (s_RoleKindByAlias.TryGetValue(t, out aliased)) return aliased;
-
-                // 再做规则 fallback（保持你现有的 startsWith/contains 逻辑）
-                if (t.StartsWith("pmcbear") || t == "pmcbear") return RoleKind.PmcBear;
-                if (t.StartsWith("pmcusec") || t == "pmcusec") return RoleKind.PmcUsec;
-                if (t.StartsWith("assault") || t == "scav") return RoleKind.Scav;
-                if (t.Contains("raider")) return RoleKind.Raider;
-                if (t.Contains("rogue")) return RoleKind.Rogue;
-                if (t.Contains("cultist")) return RoleKind.Cultist;
-                if (t.Contains("follower")) return RoleKind.BossFollower;
-                if (t.Contains("zombie")) return RoleKind.Zombie;
-                if (t.Contains("goons")) return RoleKind.Goons;
-                if (t.Contains("boss")) return RoleKind.Bosses;
-            }
-            catch { }
-            // 只有补丁层明确判定为玩家/队友时才覆盖对应类别；未知 AI 按约定归入 Scav。
-            return RoleKind.Scav;
         }
 
         // ===================== 构建：字体/布局/背景 =====================
@@ -1941,22 +1788,6 @@ namespace Subtitle.Config
                 s_Log.LogWarning("[Settings] Save preset failed: " + e);
                 return null;
             }
-        }
-
-        public enum Channel { Subtitle, Danmaku, World3D }
-
-        // 角色类别（补丁层会根据 IPlayer 判定归类）
-        public enum RoleKind
-        {
-            Unknown,
-            Player,
-            Teammate,
-            PmcBear, PmcUsec,
-            Scav, Raider, Rogue, Cultist,
-            BossFollower, Zombie, Goons, Bosses,
-#if GAME_IL2CPP
-            Narrator
-#endif
         }
 
         public static int GetSubtitleRolePriority(RoleKind kind)

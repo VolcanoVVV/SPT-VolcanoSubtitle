@@ -13,9 +13,9 @@
     "7": "UGH!"
   },
   "HurtNearDeath": {
-    "0": "you",
-    "1": "you",
-    "2": "Thank you.",
+    "0": "(Heavy breathing)",
+    "1": "(Coughing)",
+    "2": "(Coughing)",
     "3": "The labyrinth will eat you.",
     "4": "\"Minotaurus cannot die!\"",
     "5": "You're not getting out of here.",
@@ -34,7 +34,8 @@
     "8": "It's time to cut the meat!",
     "9": "You're scared, aren't you?",
     "10": "MWAHHAHA!",
-    "11": "N-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-e-e-n-n-e-n-n-n-n-n-n-n-n-n-n-n-n-n-"
+    "11": "I'll chop you in half!",
+    "12": "I'll cut you in half!"
   },
   "LocateHostiles": {
     "0": "The bird's in the cage!",
@@ -72,7 +73,7 @@
   "OnBeingHurtDissapoinment": {
     "0": "Hmm. Hmm. Hmm. Hmm.",
     "1": "Grrr. Grrr. Grrr.",
-    "2": "Thank you.",
+    "2": "(Coughing)",
     "3": "Cough. Cough.",
     "4": "Ahem. Ahem. Ahem.",
     "5": "Fuck!"
@@ -109,7 +110,7 @@
     "0": "I've already told you what crazy is!",
     "1": "The Minotaur wants to kill!",
     "2": "I'll cut you in half!",
-    "3": "N-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-e-e-n-n-e-n-n-n-n-n-n-n-n-n-n-n-n-n-",
+    "3": "I'll chop you in half!",
     "4": "I killed him!",
     "5": "Come here!",
     "6": "Kill!",
@@ -149,7 +150,11 @@
     "7": "Mmm. Mmm. Mmm.",
     "9": "MWAHHAHA!",
     "10": "BLOOD!",
-    "5": "(yells)"
+    "5": "(yells)",
+    "1": "No!",
+    "2": "Over there!",
+    "3": "(Angry shout)",
+    "8": "(Low growl)"
   },
   "OnFirstContact": {
     "0": "One more, come here!",
@@ -203,10 +208,10 @@
     "11": "The first rule of maze, no one leaves Minotaur!",
     "12": "Drink, kids, milk.",
     "13": "Drink, children, you'll be fine.",
-    "17": "you",
-    "18": "you",
+    "17": "(Heavy breathing)",
+    "18": "(Heavy breathing)",
     "19": "Fresh meat.",
-    "22": "you",
+    "22": "(Heavy breathing)",
     "23": "(mutters)",
     "24": "(mutters)",
     "25": "(mutters)",
@@ -223,7 +228,8 @@
     "3": "Come here!",
     "5": "Kill!",
     "6": "Catch him!",
-    "4": "Meat!"
+    "4": "Meat!",
+    "1": "Hey!"
   },
   "OnSwitchToMeleeWeapon": {
     "0": "Minotaur needs blood!",
@@ -237,12 +243,14 @@
     "8": "It's time to cut the meat!",
     "9": "You're scared, aren't you?",
     "10": "MWAHHAHA!",
-    "11": "N-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-n-e-e-n-n-e-n-n-n-n-n-n-n-n-n-n-n-n-n-"
+    "11": "I'll chop you in half!",
+    "12": "I'll cut you in half!"
   },
   "OnWeaponReload": {
     "0": "I don't give a shit!",
     "1": "There's no bullets, and fuck him!",
-    "3": "MWAHHAHA!"
+    "3": "MWAHHAHA!",
+    "2": "I'll cut you in half!"
   },
   "StartHeal": {
     "0": "Run, I'll catch up later.",

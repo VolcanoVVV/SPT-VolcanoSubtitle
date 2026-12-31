@@ -18,8 +18,8 @@
   },
   "KnifeKill": {
     "0": "(Growling and screaming zombies...)",
-    "1": "you",
-    "2": "you",
+    "1": "(Zombie growling)",
+    "2": "(Zombie growling)",
     "3": "(Growling and screaming zombies...)",
     "4": "(Growling and screaming zombies...)",
     "5": "(Growling and screaming zombies...)",
@@ -56,8 +56,8 @@
   },
   "NeedAmmo": {
     "0": "(Growling and screaming zombies...)",
-    "1": "you",
-    "2": "you"
+    "1": "(Zombie growling)",
+    "2": "(Zombie growling)"
   },
   "OnAgony": {
     "0": "(Groaning in pain)",
@@ -109,8 +109,8 @@
   },
   "OnEnemyConversation": {
     "0": "(Growling and screaming zombies...)",
-    "1": "you",
-    "2": "you",
+    "1": "(Zombie growling)",
+    "2": "(Zombie growling)",
     "3": "(Growling and screaming zombies...)",
     "4": "(Growling and screaming zombies...)",
     "5": "(Growling and screaming zombies...)",
@@ -147,8 +147,8 @@
   },
   "OnFight": {
     "0": "(Growling and screaming zombies...)",
-    "1": "you",
-    "2": "you",
+    "1": "(Zombie growling)",
+    "2": "(Zombie growling)",
     "3": "(Growling and screaming zombies...)",
     "4": "(Growling and screaming zombies...)",
     "5": "(Growling and screaming zombies...)",
@@ -177,8 +177,8 @@
   },
   "OnGoodWork": {
     "0": "(Growling and screaming zombies...)",
-    "1": "you",
-    "2": "you",
+    "1": "(Zombie growling)",
+    "2": "(Zombie growling)",
     "3": "(Growling and screaming zombies...)"
   },
   "OnGrenade": {
@@ -188,15 +188,15 @@
   },
   "OnLostVisual": {
     "0": "(indistinct roaring...)",
-    "1": "you",
-    "2": "you"
+    "1": "(Zombie growling)",
+    "2": "(Zombie growling)"
   },
   "OnMutter": {
     "0": "Mwahahahaha!",
     "1": "(Cries of pain)",
     "2": "(Zombie mutters)",
-    "3": "you",
-    "4": "you"
+    "3": "(Zombie growling)",
+    "4": "(Zombie growling)"
   },
   "OnRepeatedContact": {
     "0": "(Growling and screaming zombies...)",
@@ -209,21 +209,21 @@
   },
   "OnWeaponReload": {
     "0": "(Growling and screaming zombies...)",
-    "1": "you",
-    "2": "you"
+    "1": "(Zombie growling)",
+    "2": "(Zombie growling)"
   },
   "UnderFire": {
     "0": "(Growling and screaming zombies...)",
-    "1": "you",
-    "2": "you",
+    "1": "(Zombie growling)",
+    "2": "(Zombie growling)",
     "3": "(Growling and screaming zombies...)",
     "4": "(Growling and screaming zombies...)",
     "5": "(Growling and screaming zombies...)"
   },
   "WeaponBroken": {
     "0": "(Growling and screaming zombies...)",
-    "1": "you",
-    "2": "you",
+    "1": "(Zombie growling)",
+    "2": "(Zombie growling)",
     "3": "(Growling and screaming zombies...)"
   }
 }

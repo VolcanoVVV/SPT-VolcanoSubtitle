@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net471</TargetFramework>
+    <AssemblyName>Volcano.Subtitle.Fika</AssemblyName>
+    <Version>1.0.0</Version>
+    <LangVersion>7.3</LangVersion>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <SptGamePath Condition="'$(SptGamePath)' == ''">V:\EFToffline\EFToffline - 4.1debug</SptGamePath>
+    <Managed>$(SptGamePath)\EscapeFromTarkov_Data\Managed</Managed>
+    <FikaCorePath Condition="'$(FikaCorePath)' == ''">$(SptGamePath)\BepInEx\plugins\Fika\Fika.Core.dll</FikaCorePath>
+    <BuildLocalCore Condition="'$(SubtitleCorePath)' == ''">true</BuildLocalCore>
+    <SubtitleCorePath Condition="'$(SubtitleCorePath)' == ''">$(MSBuildProjectDirectory)\..\bin\Release-4.1\Subtitle.dll</SubtitleCorePath>
+    <PackageRoot Condition="'$(PackageRoot)' == ''">$(MSBuildProjectDirectory)\..\ReleasePackages\$(Configuration)-4.1-FikaAddons</PackageRoot>
+    <PackagePath>$(PackageRoot)\BepInEx\plugins\subtitle</PackagePath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="FikaPlugin.cs;FikaSession.cs" />
+    <Reference Include="$(SubtitleCorePath);$(FikaCorePath);$(SptGamePath)\BepInEx\core\BepInEx.dll" Private="false" />
+    <Reference Include="$(Managed)\Assembly-CSharp.dll;$(Managed)\Comfort.dll;$(Managed)\Comfort.Unity.dll;$(Managed)\DissonanceVoip.dll;$(Managed)\UnityEngine.dll;$(Managed)\UnityEngine.CoreModule.dll" Private="false" />
+  </ItemGroup>
+  <Target Name="CheckClient" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(FikaCorePath)')" Text="Set FikaCorePath to Fika.Core.dll from the official SPT 4.1 Fika 2.4.x package." />
+    <GetAssemblyIdentity AssemblyFiles="$(FikaCorePath)">
+      <Output TaskParameter="Assemblies" ItemName="_FikaIdentity" />
+    </GetAssemblyIdentity>
+    <Error Condition="'%(_FikaIdentity.Name)' != 'Fika.Core' Or '%(_FikaIdentity.Version)' &lt; '2.4.0.0' Or '%(_FikaIdentity.Version)' &gt;= '2.5.0.0'" Text="This Mono add-on requires Fika.Core 2.4.x." />
+    <MSBuild Condition="'$(BuildLocalCore)' == 'true'" Projects="..\Subtitle.csproj" Targets="Build"
+             Properties="Configuration=Release-4.1;GameVersionPath=$(SptGamePath);DeployToGame=false" />
+    <Error Condition="!Exists('$(SubtitleCorePath)')" Text="Set SubtitleCorePath to the SPT 4.1 build of Subtitle.dll." />
+    <GetAssemblyIdentity AssemblyFiles="$(SubtitleCorePath)">
+      <Output TaskParameter="Assemblies" ItemName="_CoreIdentity" />
+    </GetAssemblyIdentity>
+    <Error Condition="'%(_CoreIdentity.Name)' != 'Subtitle' Or '%(_CoreIdentity.Version)' &lt; '2.4.4.0' Or '%(_CoreIdentity.Version)' &gt;= '2.5.0.0'" Text="Install the SPT 4.1 build of Subtitle 2.4.4 or a later 2.4.x build." />
+  </Target>
+  <Target Name="Package" DependsOnTargets="Build">
+    <Error Condition="Exists('$(PackagePath)\Subtitle.dll') Or Exists('$(PackagePath)\locales')" Text="Provide an empty PackageRoot separate from the core package." />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(PackagePath)" />
+  </Target>
+</Project>

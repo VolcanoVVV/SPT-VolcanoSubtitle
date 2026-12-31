@@ -6,8 +6,6 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
-using System.Reflection;
-using HarmonyLib;
 using UnityEngine;
 using UnityEngine.UI;
 using Comfort.Common;
@@ -342,9 +340,8 @@ namespace Subtitle.DebugTools
                 var ip = GetSpeakerOwner(sp);
                 // ★ 优先：直接从 Speaker 拿 voiceKey（更稳）
                 string vk = GetSpeakerVoiceKey(sp);
-                if (string.IsNullOrEmpty(vk)) vk = GetVoiceKey(ip);
 
-                string displayName = GetDisplayName(ip);
+                string displayName = GetDisplayName(ip, SpeakerIdentity.Read(ip, ip?.IsYourPlayer == true));
                 string label;
                 if (ip != null)
                 {
@@ -385,217 +382,23 @@ namespace Subtitle.DebugTools
             }
         }
 
-        // 尝试把任意对象解包成 IPlayer（有的类包了一层 Player/Owner/PlayerOwner）
-        private static IPlayer TryUnwrapPlayer(object obj)
+        private static IPlayer GetSpeakerOwner(SpeakerClass speaker) =>
+            SpeakerIndex.ResolveSpeaker(speaker, Singleton<GameWorld>.Instance);
+
+        private static string GetSpeakerVoiceKey(SpeakerClass speaker) => speaker?.PlayerVoice;
+
+        private static string GetDisplayName(IPlayer player, SpeakerIdentity identity)
         {
-            if (obj == null) return null;
-            var ip = obj as IPlayer;
-            if (ip != null) return ip;
-
-            const System.Reflection.BindingFlags BF =
-                System.Reflection.BindingFlags.Instance |
-                System.Reflection.BindingFlags.Public |
-                System.Reflection.BindingFlags.NonPublic;
-
-            // 常见桥接属性/字段
-            string[] names = { "Player", "player", "_player", "Owner", "owner", "PlayerOwner", "playerOwner" };
-            for (int i = 0; i < names.Length; i++)
-            {
-                try
-                {
-                    var pi = obj.GetType().GetProperty(names[i], BF);
-                    if (pi != null && pi.CanRead)
-                    {
-                        var v = pi.GetValue(obj, null);
-                        ip = v as IPlayer;
-                        if (ip != null) return ip;
-                    }
-                    var fi = obj.GetType().GetField(names[i], BF);
-                    if (fi != null)
-                    {
-                        var v = fi.GetValue(obj);
-                        ip = v as IPlayer;
-                        if (ip != null) return ip;
-                    }
-                }
-                catch { }
-            }
-
-            // 广义兜底：扫描所有成员，遇到 IPlayer 就返回
-            var mems = obj.GetType().GetMembers(BF);
-            for (int i = 0; i < mems.Length; i++)
-            {
-                object v = null;
-                var pi = mems[i] as System.Reflection.PropertyInfo;
-                if (pi != null && pi.CanRead) { try { v = pi.GetValue(obj, null); } catch { } }
-                else
-                {
-                    var fi = mems[i] as System.Reflection.FieldInfo;
-                    if (fi != null) { try { v = fi.GetValue(obj); } catch { } }
-                }
-                ip = v as IPlayer;
-                if (ip != null) return ip;
-            }
-            return null;
+            if (player == null) return I18n.Text("Speaker.Generic", "说话者");
+            var name = player.Profile?.Nickname;
+            if (!identity.IsAi) return string.IsNullOrEmpty(name) ? I18n.Text("Speaker.Player", "玩家") : name;
+            var role = identity.AiLabel;
+            return string.IsNullOrEmpty(name) ? role : name + " · " + role;
         }
 
-        private static IPlayer GetSpeakerOwner(SpeakerClass sp)
-        {
-            if (sp == null) return null;
+        private static SpeakerClass GetPlayerSpeakerObject(IPlayer player) => SpeakerIndex.AsPlayer(player)?.Speaker;
 
-            // 正式字幕在玩家注册时维护的 Speaker → IPlayer 索引优先级最高。
-            var indexed = SpeakerIndex.TryGetBySpeaker(sp);
-            if (indexed != null) return indexed;
-
-            // 部分版本会在 Speaker 上直接保留 Player/Owner。
-            object v =
-                HarmonyLib.Traverse.Create(sp).Field("_player")?.GetValue() ??
-                HarmonyLib.Traverse.Create(sp).Property("Player")?.GetValue() ??
-                HarmonyLib.Traverse.Create(sp).Field("player")?.GetValue();
-
-            var ip = TryUnwrapPlayer(v);
-            if (ip != null) return ip;
-
-            // BaseSpeaker 通常只保留 Id，不一定反向持有玩家；从 GameWorld 玩家集合比较 Speaker。
-            var gw = Comfort.Common.Singleton<GameWorld>.Instance;
-            if (gw != null)
-            {
-                try
-                {
-                    var players = gw.AllAlivePlayersList;
-                    if (players != null)
-                    {
-                        int targetId = GetSpeakerId(sp);
-                        for (int i = 0; i < players.Count; i++)
-                        {
-                            IPlayer player = players[i];
-                            if (player == null) continue;
-                            SpeakerIndex.IndexPlayer(player);
-
-                            object playerSpeaker = GetPlayerSpeakerObject(player);
-                            if (object.ReferenceEquals(playerSpeaker, sp)) return player;
-                            if (targetId != int.MinValue && GetSpeakerId(playerSpeaker) == targetId) return player;
-                        }
-                    }
-                }
-                catch { }
-
-                try
-                {
-                    IPlayer mainPlayer = gw.MainPlayer;
-                    if (mainPlayer != null)
-                    {
-                        SpeakerIndex.IndexPlayer(mainPlayer);
-                        object mainSpeaker = GetPlayerSpeakerObject(mainPlayer);
-                        if (object.ReferenceEquals(mainSpeaker, sp)) return mainPlayer;
-                        int targetId = GetSpeakerId(sp);
-                        if (targetId != int.MinValue && GetSpeakerId(mainSpeaker) == targetId) return mainPlayer;
-                    }
-                }
-                catch { }
-            }
-
-            // 最后保留旧版全成员扫描兜底。
-            return TryUnwrapPlayer(sp);
-        }
-
-        private static string GetSpeakerVoiceKey(SpeakerClass sp)
-        {
-            if (sp == null) return null;
-
-            try
-            {
-                string direct = sp.PlayerVoice;
-                if (!string.IsNullOrEmpty(direct)) return direct;
-            }
-            catch { }
-
-            string[] names = { "PlayerVoice", "Voice", "VoiceKey", "voice", "voiceKey" };
-            for (int i = 0; i < names.Length; i++)
-            {
-                try
-                {
-                    object value = HarmonyLib.Traverse.Create(sp).Property(names[i])?.GetValue() ??
-                                   HarmonyLib.Traverse.Create(sp).Field(names[i])?.GetValue();
-                    if (value != null && !string.IsNullOrEmpty(value.ToString())) return value.ToString();
-                }
-                catch { }
-            }
-
-            return GetVoiceKey(GetSpeakerOwner(sp));
-        }
-
-        private static string GetDisplayName(IPlayer p)
-        {
-            if (p == null) return I18n.Text("Speaker.Generic", "说话者");
-            string nickname = null;
-            string role = null;
-            try
-            {
-                if (p.Profile != null)
-                {
-                    nickname = p.Profile.Nickname;
-                    if (p.Profile.Info != null)
-                        role = p.Profile.Info.Settings.Role.ToString();
-                }
-            }
-            catch { }
-
-            try
-            {
-                if (!p.IsAI)
-                    return string.IsNullOrEmpty(nickname) ? I18n.Text("Speaker.Player", "玩家") : nickname;
-
-                string roleLabel = string.IsNullOrEmpty(role) ? "AI" : Settings.GetRoleLabel(role, role);
-                if (!string.IsNullOrEmpty(nickname)) return nickname + " · " + roleLabel;
-                return roleLabel;
-            }
-            catch { }
-
-            if (!string.IsNullOrEmpty(nickname)) return nickname;
-            return I18n.Text("Speaker.Player", "玩家");
-        }
-
-        private static object GetPlayerSpeakerObject(IPlayer player)
-        {
-            if (player == null) return null;
-
-            var concrete = SpeakerIndex.AsPlayer(player);
-            if (concrete != null)
-            {
-                try { return concrete.Speaker; } catch { }
-            }
-
-            try
-            {
-                return HarmonyLib.Traverse.Create(player).Property("Speaker")?.GetValue() ??
-                       HarmonyLib.Traverse.Create(player).Property("PhraseSpeaker")?.GetValue() ??
-                       HarmonyLib.Traverse.Create(player).Field("Speaker")?.GetValue() ??
-                       HarmonyLib.Traverse.Create(player).Field("_speaker")?.GetValue() ??
-                       HarmonyLib.Traverse.Create(player).Field("_phraseSpeaker")?.GetValue();
-            }
-            catch { return null; }
-        }
-
-        private static int GetSpeakerId(object speaker)
-        {
-            if (speaker == null) return int.MinValue;
-            var typed = speaker as SpeakerClass;
-            if (typed != null)
-            {
-                try { return typed.Id; } catch { }
-            }
-
-            try
-            {
-                object value = HarmonyLib.Traverse.Create(speaker).Property("Id")?.GetValue() ??
-                               HarmonyLib.Traverse.Create(speaker).Field("Id")?.GetValue() ??
-                               HarmonyLib.Traverse.Create(speaker).Field("_id")?.GetValue();
-                if (value != null) return Convert.ToInt32(value);
-            }
-            catch { }
-            return int.MinValue;
-        }
+        private static int GetSpeakerId(SpeakerClass speaker) => speaker?.Id ?? int.MinValue;
 
         private void RefreshClipsForSpeaker(SpeakerClass speaker)
         {
@@ -622,7 +425,7 @@ namespace Subtitle.DebugTools
                 var groupRT = CreateClipGroup(trigger);
 
                 // Clips
-                var clips = ExtractTaggedClips(bank); // 用强化版，能抓到所有含 NetId 的集合
+                var clips = GetClipsFromBank(bank);
                 int count = 0;
 
                 if (clips != null)
@@ -662,20 +465,11 @@ row.onClick.AddManagedListener(delegate {
         // 组合更详细的日志
         var owner = GetSpeakerOwner(speaker);
         string voiceKey = GetSpeakerVoiceKey(speaker);
-        if (string.IsNullOrEmpty(voiceKey)) voiceKey = GetVoiceKey(owner);
         if (string.IsNullOrEmpty(voiceKey)) voiceKey = "?";
-
-        string aiType = GetAITypeOrPlayer(owner);
-        string nameForLog = GetDisplayName(owner);
-
-        // 尝试拿 bank 名（拿不到就用 trigger）
-        string bankName = trigger;
-        try
-        {
-            var bn = HarmonyLib.Traverse.Create(bank).Property("name")?.GetValue();
-            if (bn != null) bankName = bn.ToString();
-        }
-        catch { }
+        var identity = SpeakerIdentity.Read(owner, owner?.IsYourPlayer == true);
+        string aiType = identity.Role;
+        string nameForLog = GetDisplayName(owner, identity);
+        string bankName = (bank as TagBank)?.name ?? trigger;
 
         // 输出到 BepInEx 控制台
         try
@@ -1155,7 +949,7 @@ row.onClick.AddManagedListener(delegate {
             foreach (DictionaryEntry entry in map)
             {
                 if (entry.Key == null || entry.Value == null) continue;
-                CollectTaggedExportItems(ExtractTaggedClips(entry.Value), entry.Key.ToString(), outputPrefix,
+                CollectTaggedExportItems(GetClipsFromBank(entry.Value), entry.Key.ToString(), outputPrefix,
                     result, seenPaths, ref skipped, failures);
             }
             return result;
@@ -1356,17 +1150,9 @@ row.onClick.AddManagedListener(delegate {
                 {
                     if (tagged == null) continue;
 
-                    // netId / length
-                    object nidObj = null;
-                    object lenObj = null;
-                    try { nidObj = Traverse.Create(tagged).Property("NetId")?.GetValue(); } catch { }
-                    try { if (lenObj == null) lenObj = Traverse.Create(tagged).Property("Length")?.GetValue(); } catch { }
-
-                    string nid = nidObj != null ? nidObj.ToString() : "?";
-                    string len = lenObj != null ? lenObj.ToString() : "?";
-
-                    // AudioClip
                     var ac = GetAudioClipFromTagged(tagged);
+                    string nid = GetNetIdRobust(tagged)?.ToString() ?? "?";
+                    string len = GetLengthSecRobust(tagged, ac)?.ToString() ?? "?";
                     if (ac == null)
                     {
                         UiWidgets.AddInfoRow(_clipContent, string.Format(I18n.Text("Debug.NoAudioClip", "  (无 AudioClip) #{0}"), nid), false, new Color(0.9f, 0.9f, 0.9f, 1f));
@@ -1396,66 +1182,9 @@ row.onClick.AddManagedListener(delegate {
             return null;
         }
 
-        private static string GetVoiceName(object voiceObj)
-        {
-            if (voiceObj == null) return null;
-            const BindingFlags BF = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        private static string GetVoiceName(Voice voice) => voice?.Name;
 
-            // 优先属性 Name
-            try
-            {
-                var pi = voiceObj.GetType().GetProperty("Name", BF);
-                if (pi != null && pi.CanRead)
-                {
-                    object v = pi.GetValue(voiceObj, null);
-                    if (v != null) return v.ToString();
-                }
-            }
-            catch { }
-
-            // 退回字段 Name
-            try
-            {
-                var fi = voiceObj.GetType().GetField("Name", BF);
-                if (fi != null)
-                {
-                    object v = fi.GetValue(voiceObj);
-                    if (v != null) return v.ToString();
-                }
-            }
-            catch { }
-            return null;
-        }
-
-        private static string GetTriggerName(object tagBank)
-        {
-            if (tagBank == null) return null;
-            const BindingFlags BF = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-
-            try
-            {
-                var pi = tagBank.GetType().GetProperty("Trigger", BF);
-                if (pi != null && pi.CanRead)
-                {
-                    object v = pi.GetValue(tagBank, null);
-                    if (v != null) return v.ToString();
-                }
-            }
-            catch { }
-
-            try
-            {
-                var namePi = tagBank.GetType().GetProperty("name", BF);
-                if (namePi != null && namePi.CanRead)
-                {
-                    object v = namePi.GetValue(tagBank, null);
-                    if (v != null) return v.ToString();
-                }
-            }
-            catch { }
-
-            return null;
-        }
+        private static string GetTriggerName(object tagBank) => (tagBank as TagBank)?.Trigger.ToString() ?? "?";
 
         private static System.Collections.IEnumerable GetClipsFromBank(object bank)
         {
@@ -1470,7 +1199,6 @@ row.onClick.AddManagedListener(delegate {
             var merged = new List<object>();
             var indexByNetId = new Dictionary<int, int>();
 
-#if GAME_IL2CPP
             if (!(bank is TagBank nativeBank)) return null;
 
             MergeTaggedClips(nativeBank.Clips, merged, indexByNetId);
@@ -1483,70 +1211,9 @@ row.onClick.AddManagedListener(delegate {
                 }
             }
 
-            if (merged.Count == 0)
-            {
-                var fallback = nativeBank._clips;
-                if (fallback != null)
-                {
-                    for (int i = 0; i < fallback.Count; i++)
-                        merged.Add(fallback[i]);
-                }
-            }
-#else
-            const BindingFlags BF = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-            System.Collections.IEnumerable direct = GetEnumerableMember(
-                bank, BF, "Clips", "_clips", "clips");
-            MergeTaggedClips(direct, merged, indexByNetId);
-
-            System.Collections.IEnumerable spreadGroups = GetEnumerableMember(
-                bank, BF, "SpreadGroups", "_spreadGroups", "spreadGroups");
-            if (spreadGroups != null)
-            {
-                foreach (object group in spreadGroups)
-                {
-                    if (group == null) continue;
-                    System.Collections.IEnumerable groupClips = GetEnumerableMember(
-                        group, BF, "Clips", "_clips", "clips");
-                    MergeTaggedClips(groupClips, merged, indexByNetId);
-                }
-            }
-
-#endif
             return merged.Count > 0 ? merged : null;
         }
 
-#if !GAME_IL2CPP
-        private static System.Collections.IEnumerable GetEnumerableMember(
-            object owner,
-            BindingFlags bindingFlags,
-            params string[] names)
-        {
-            if (owner == null || names == null) return null;
-            var type = owner.GetType();
-            for (int i = 0; i < names.Length; i++)
-            {
-                try
-                {
-                    var property = type.GetProperty(names[i], bindingFlags);
-                    if (property != null && property.CanRead)
-                    {
-                        var value = property.GetValue(owner, null) as System.Collections.IEnumerable;
-                        if (value != null) return value;
-                    }
-
-                    var field = type.GetField(names[i], bindingFlags);
-                    if (field != null)
-                    {
-                        var value = field.GetValue(owner) as System.Collections.IEnumerable;
-                        if (value != null) return value;
-                    }
-                }
-                catch { }
-            }
-            return null;
-        }
-
-#endif
         private static void MergeTaggedClips(
             System.Collections.IEnumerable source,
             List<object> merged,
@@ -1581,57 +1248,8 @@ row.onClick.AddManagedListener(delegate {
             }
         }
 
-        private static AudioClip GetAudioClipFromTagged(object taggedClip)
-        {
-            if (taggedClip == null) return null;
-            const BindingFlags BF = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-            var t = taggedClip.GetType();
+        private static AudioClip GetAudioClipFromTagged(object taggedClip) => (taggedClip as TaggedClip)?.Clip;
 
-            try
-            {
-                var p = t.GetProperty("AudioClip", BF);
-                if (p != null && p.CanRead)
-                {
-                    var v = p.GetValue(taggedClip, null) as AudioClip;
-                    if (v != null) return v;
-                }
-            }
-            catch { }
-
-            try
-            {
-                var f = t.GetField("AudioClip", BF) ?? t.GetField("Clip", BF) ??
-                        t.GetField("_audioClip", BF) ?? t.GetField("_clip", BF) ??
-                        t.GetField("clip", BF);
-                if (f != null)
-                {
-                    var v = f.GetValue(taggedClip) as AudioClip;
-                    if (v != null) return v;
-                }
-            }
-            catch { }
-
-            // 兜底扫描
-            var mems = t.GetMembers(BF);
-            for (int i = 0; i < mems.Length; i++)
-            {
-                object v = null;
-                var pi = mems[i] as PropertyInfo;
-                if (pi != null && pi.CanRead) { try { v = pi.GetValue(taggedClip, null); } catch { } }
-                else
-                {
-                    var fi = mems[i] as FieldInfo;
-                    if (fi != null) { try { v = fi.GetValue(taggedClip); } catch { } }
-                }
-                var ac = v as AudioClip;
-                if (ac != null) return ac;
-            }
-            return null;
-        }
-
-        // ===== UI 辅助 =====
-
-        // 触发器分组标题（右侧列表用）
         private static void AddHeaderRow(RectTransform parent, string text)
         {
             // 父：带背景的容器（只挂 Image，不挂 Text）
@@ -1668,416 +1286,42 @@ row.onClick.AddManagedListener(delegate {
             t.alignment = TextAnchor.MiddleLeft;
         }
 
-        // 从 PhraseSpeaker 上找 “EPhraseTrigger -> TagBank” 的映射     
-        private static System.Collections.IDictionary GetTriggerBankMap(SpeakerClass spk)
+        private static IDictionary GetTriggerBankMap(SpeakerClass speaker) => speaker?.PhrasesBanks;
+
+        private static IEnumerable<SpeakerClass> GetAllSpeakers()
         {
-            if (spk == null) return null;
-#if GAME_IL2CPP
-            var banks = spk.PhrasesBanks;
-            if (banks == null) return null;
-
-            var managedBanks = new Dictionary<EPhraseTrigger, TagBank>();
-            foreach (var entry in banks)
-                managedBanks[entry.Key] = entry.Value;
-            return managedBanks;
-#else
-            const System.Reflection.BindingFlags BF =
-                System.Reflection.BindingFlags.Instance |
-                System.Reflection.BindingFlags.Public |
-                System.Reflection.BindingFlags.NonPublic;
-
-            // 优先找字典类型字段/属性，键类型名里包含 EPhraseTrigger
-            var fs = spk.GetType().GetFields(BF);
-            for (int i = 0; i < fs.Length; i++)
+            var result = new List<SpeakerClass>();
+            var world = Singleton<GameWorld>.Instance;
+            if (world == null) return result;
+            if (SpeakerIndex.BeginWorld(world)) Plugin.ClearRaidBindings();
+            var seen = new HashSet<SpeakerClass>();
+            void Add(SpeakerClass speaker)
             {
-                object v = null; try { v = fs[i].GetValue(spk); } catch { }
-                var dict = v as System.Collections.IDictionary;
-                if (dict == null) continue;
-
-                foreach (System.Collections.DictionaryEntry de in dict)
-                {
-                    if (de.Key == null) continue;
-                    string keyTypeName = de.Key.GetType().Name;
-                    if (keyTypeName.IndexOf("EPhraseTrigger", System.StringComparison.OrdinalIgnoreCase) >= 0)
-                        return dict;
-                    break; // 看到第一条就够了
-                }
+                if (speaker != null && seen.Add(speaker)) result.Add(speaker);
+            }
+            void AddPlayer(IPlayer player)
+            {
+                if (player == null) return;
+                SpeakerIndex.IndexPlayer(player);
+                Add(GetPlayerSpeakerObject(player));
             }
 
-            // 兜底：看看是否有属性暴露
-            var ps = spk.GetType().GetProperties(BF);
-            for (int i = 0; i < ps.Length; i++)
-            {
-                if (!ps[i].CanRead) continue;
-                object v = null; try { v = ps[i].GetValue(spk, null); } catch { }
-                var dict = v as System.Collections.IDictionary;
-                if (dict == null) continue;
-
-                foreach (System.Collections.DictionaryEntry de in dict)
-                {
-                    if (de.Key == null) continue;
-                    string keyTypeName = de.Key.GetType().Name;
-                    if (keyTypeName.IndexOf("EPhraseTrigger", System.StringComparison.OrdinalIgnoreCase) >= 0)
-                        return dict;
-                    break;
-                }
-            }
-
-            return null;
-#endif
-        }
-
-        private static void CollectSpeakersFromObject(object obj, System.Collections.Generic.List<SpeakerClass> dest)
-        {
-            if (obj == null) return;
-
-            const System.Reflection.BindingFlags BF =
-                System.Reflection.BindingFlags.Instance |
-                System.Reflection.BindingFlags.Public |
-                System.Reflection.BindingFlags.NonPublic;
-
-            var t = obj.GetType();
-            var members = t.GetMembers(BF);
-            for (int i = 0; i < members.Length; i++)
-            {
-                object v = null;
-                var pi = members[i] as System.Reflection.PropertyInfo;
-                if (pi != null && pi.CanRead)
-                {
-                    try { v = pi.GetValue(obj, null); } catch { v = null; }
-                }
-                else
-                {
-                    var fi = members[i] as System.Reflection.FieldInfo;
-                    if (fi != null)
-                    {
-                        try { v = fi.GetValue(obj); } catch { v = null; }
-                    }
-                }
-
-                if (v == null || v is string) continue;
-
-                // 直接就是一个 speaker
-                var single = v as SpeakerClass;
-                if (single != null)
-                {
-                    if (!dest.Contains(single)) dest.Add(single);
-                    continue;
-                }
-
-                // 字典：尝试 key/value
-                var dict = v as System.Collections.IDictionary;
-                if (dict != null)
-                {
-                    foreach (System.Collections.DictionaryEntry de in dict)
-                    {
-                        var sp1 = de.Key as SpeakerClass;
-                        if (sp1 != null && !dest.Contains(sp1)) dest.Add(sp1);
-                        var sp2 = de.Value as SpeakerClass;
-                        if (sp2 != null && !dest.Contains(sp2)) dest.Add(sp2);
-                    }
-                    continue;
-                }
-
-                // 可枚举：遍历元素
-                var en = v as System.Collections.IEnumerable;
-                if (en != null)
-                {
-                    foreach (object it in en)
-                    {
-                        var sp = it as SpeakerClass;
-                        if (sp != null && !dest.Contains(sp)) dest.Add(sp);
-                    }
-                }
-            }
-        }
-
-        // 取所有在场 PhraseSpeaker（主角 + AI），仅通过反射在 GameWorld / SpeakerManager 上找
-        private static System.Collections.Generic.IEnumerable<SpeakerClass> GetAllSpeakers()
-        {
-            var result = new System.Collections.Generic.List<SpeakerClass>();
-            var gw = Comfort.Common.Singleton<GameWorld>.Instance;
-            if (gw == null) return result;
-
-            // 优先从玩家集合取 Speaker：这条路径天然保留 IPlayer/Profile 关系，可直接显示名字。
-            try
-            {
-                var players = gw.AllAlivePlayersList;
-                if (players != null)
-                {
-                    for (int i = 0; i < players.Count; i++)
-                    {
-                        IPlayer player = players[i];
-                        if (player == null) continue;
-                        SpeakerIndex.IndexPlayer(player);
-                        var speaker = GetPlayerSpeakerObject(player) as SpeakerClass;
-                        if (speaker != null && !result.Contains(speaker)) result.Add(speaker);
-                    }
-                }
-            }
-            catch { }
-
-            try
-            {
-                IPlayer mainPlayer = gw.MainPlayer;
-                if (mainPlayer != null)
-                {
-                    SpeakerIndex.IndexPlayer(mainPlayer);
-                    var speaker = GetPlayerSpeakerObject(mainPlayer) as SpeakerClass;
-                    if (speaker != null && !result.Contains(speaker)) result.Add(speaker);
-                }
-            }
-            catch { }
-
-            // A) 常规入口：GameWorld.SpeakerManager
-            object mgr =
-                HarmonyLib.Traverse.Create(gw).Property("SpeakerManager")?.GetValue() ??
-                HarmonyLib.Traverse.Create(gw).Field("SpeakerManager")?.GetValue();
-
-            if (mgr != null)
-            {
-                // 先尝试常见集合：Speakers/_speakers
-                object raw =
-                    HarmonyLib.Traverse.Create(mgr).Property("Speakers")?.GetValue() ??
-                    HarmonyLib.Traverse.Create(mgr).Field("Speakers")?.GetValue() ??
-                    HarmonyLib.Traverse.Create(mgr).Field("_speakers")?.GetValue();
-
-                var en = raw as System.Collections.IEnumerable;
-                if (en != null)
-                {
-                    foreach (object o in en)
-                    {
-                        var sp = o as SpeakerClass;
-                        if (sp != null && !result.Contains(sp)) result.Add(sp);
-                    }
-                }
-
-                // 如果还没抓到，全面反射 Manager 自己
-                if (result.Count == 0) CollectSpeakersFromObject(mgr, result);
-            }
-
-            // B) 仍为空：全面反射 GameWorld
-            if (result.Count == 0) CollectSpeakersFromObject(gw, result);
-
+            var players = world.AllAlivePlayersList;
+            if (players != null)
+                for (int i = 0; i < players.Count; i++) AddPlayer(players[i]);
+            var registered = world.RegisteredPlayers;
+            if (registered != null)
+                for (int i = 0; i < registered.Count; i++) AddPlayer(registered[i]);
+            AddPlayer(world.MainPlayer);
+            var speakers = world.SpeakerManager?.Speakers;
+            if (speakers != null)
+                foreach (var speaker in speakers) Add(speaker);
             return result;
         }
 
-        // 从 IPlayer 里拿 voiceKey（Profile.Info.Voice），多重兜底
-        private static string GetVoiceKey(IPlayer p)
-        {
-            if (p == null) return null;
-            try
-            {
-                var profile = p.Profile;
-                if (profile == null) return null;
-                var info = HarmonyLib.Traverse.Create(profile).Property("Info")?.GetValue()
-                        ?? HarmonyLib.Traverse.Create(profile).Field("Info")?.GetValue();
-                if (info == null) return null;
-                var voice = HarmonyLib.Traverse.Create(info).Property("Voice")?.GetValue()
-                         ?? HarmonyLib.Traverse.Create(info).Field("Voice")?.GetValue();
-                return voice != null ? voice.ToString() : null;
-            }
-            catch { return null; }
-        }
+        private static int? GetNetIdRobust(object tagged) => (tagged as TaggedClip)?.NetId;
 
-        
-
-        // ai / player 标签（用于日志）
-        private static string GetAITypeOrPlayer(IPlayer p)
-        {
-            if (p == null) return "unknown";
-            try
-            {
-                if (!p.IsAI) return "player";
-                var role = p.Profile != null ? p.Profile.Info.Settings.Role.ToString() : "ai";
-                return role;
-            }
-            catch { return "ai"; }
-        }
-
-        // 兜底拿 NetId（优先 NetId/Id/Index；其次模糊搜索带 "net" 或 "id" 的整数字段/属性）
-        private static int? GetNetIdRobust(object tagged)
-        {
-            if (tagged == null) return null;
-            const System.Reflection.BindingFlags BF =
-                System.Reflection.BindingFlags.Instance |
-                System.Reflection.BindingFlags.Public |
-                System.Reflection.BindingFlags.NonPublic;
-
-            // 1) 常见名字
-            string[] names = { "NetId", "netId", "NetID", "netID", "Id", "id", "Index", "index" };
-            for (int i = 0; i < names.Length; i++)
-            {
-                try
-                {
-                    var pi = tagged.GetType().GetProperty(names[i], BF);
-                    if (pi != null && pi.CanRead)
-                    {
-                        object v = pi.GetValue(tagged, null);
-                        if (v != null) return System.Convert.ToInt32(v);
-                    }
-                    var fi = tagged.GetType().GetField(names[i], BF);
-                    if (fi != null)
-                    {
-                        object v = fi.GetValue(tagged);
-                        if (v != null) return System.Convert.ToInt32(v);
-                    }
-                }
-                catch { }
-            }
-
-            // 2) 模糊搜索：任何整型成员，名字含 "net" 或 "id"
-            var mems = tagged.GetType().GetMembers(BF);
-            for (int i = 0; i < mems.Length; i++)
-            {
-                object v = null;
-                string n = mems[i].Name.ToLowerInvariant();
-
-                var pi = mems[i] as System.Reflection.PropertyInfo;
-                if (pi != null && pi.CanRead)
-                {
-                    try { v = pi.GetValue(tagged, null); } catch { v = null; }
-                }
-                else
-                {
-                    var fi = mems[i] as System.Reflection.FieldInfo;
-                    if (fi != null) { try { v = fi.GetValue(tagged); } catch { v = null; } }
-                }
-
-                if (v == null) continue;
-
-                var t = v.GetType();
-                bool isIntLike =
-                    t == typeof(int) || t == typeof(uint) ||
-                    t == typeof(short) || t == typeof(ushort) ||
-                    t == typeof(long) || t == typeof(ulong) || t.IsEnum;
-
-                if (isIntLike && (n.Contains("net") || n == "id" || n.EndsWith("id") || n.Contains("index")))
-                {
-                    try { return System.Convert.ToInt32(v); } catch { }
-                }
-            }
-
-            return null;
-        }
-
-        // 兜底拿时长（秒）：优先 Length/Duration/ClipLength；否则用 AudioClip.length
-        private static float? GetLengthSecRobust(object tagged, AudioClip clipIfKnown)
-        {
-            const System.Reflection.BindingFlags BF =
-                System.Reflection.BindingFlags.Instance |
-                System.Reflection.BindingFlags.Public |
-                System.Reflection.BindingFlags.NonPublic;
-
-            if (tagged != null)
-            {
-                string[] names = { "Length", "length", "Duration", "duration", "ClipLength", "clipLength" };
-                for (int i = 0; i < names.Length; i++)
-                {
-                    try
-                    {
-                        var pi = tagged.GetType().GetProperty(names[i], BF);
-                        if (pi != null && pi.CanRead)
-                        {
-                            object v = pi.GetValue(tagged, null);
-                            if (v != null) return System.Convert.ToSingle(v);
-                        }
-                        var fi = tagged.GetType().GetField(names[i], BF);
-                        if (fi != null)
-                        {
-                            object v = fi.GetValue(tagged);
-                            if (v != null) return System.Convert.ToSingle(v);
-                        }
-                    }
-                    catch { }
-                }
-
-                // 模糊：任意浮点成员，名字含 length/duration/seconds/time
-                var mems = tagged.GetType().GetMembers(BF);
-                for (int i = 0; i < mems.Length; i++)
-                {
-                    object v = null;
-                    var pi = mems[i] as System.Reflection.PropertyInfo;
-                    if (pi != null && pi.CanRead) { try { v = pi.GetValue(tagged, null); } catch { v = null; } }
-                    else
-                    {
-                        var fi = mems[i] as System.Reflection.FieldInfo;
-                        if (fi != null) { try { v = fi.GetValue(tagged); } catch { v = null; } }
-                    }
-                    if (v == null) continue;
-
-                    var n = mems[i].Name.ToLowerInvariant();
-                    var t = v.GetType();
-                    bool isFloatLike = t == typeof(float) || t == typeof(double);
-
-                    if (isFloatLike && (n.Contains("length") || n.Contains("duration") || n.Contains("second") || n.Contains("time")))
-                    {
-                        try { return System.Convert.ToSingle(v); } catch { }
-                    }
-                }
-            }
-
-            // 兜底：AudioClip.length
-            if (clipIfKnown != null)
-                return clipIfKnown.length;
-
-            return null;
-        }
-
-        // 强化的 clips 抓取：如果没有 Clips/_clips，就扫描所有集合，找含有 NetId 成员的列表
-        private static System.Collections.IEnumerable ExtractTaggedClips(object bank)
-        {
-            if (bank == null) return null;
-
-            // 先走你原来的 GetClipsFromBank
-            var clips = GetClipsFromBank(bank);
-            if (clips != null) return clips;
-
-            const System.Reflection.BindingFlags BF =
-                System.Reflection.BindingFlags.Instance |
-                System.Reflection.BindingFlags.Public |
-                System.Reflection.BindingFlags.NonPublic;
-
-            var t = bank.GetType();
-            var members = t.GetMembers(BF);
-            for (int i = 0; i < members.Length; i++)
-            {
-                object v = null;
-                var pi = members[i] as System.Reflection.PropertyInfo;
-                if (pi != null && pi.CanRead) { try { v = pi.GetValue(bank, null); } catch { v = null; } }
-                else
-                {
-                    var fi = members[i] as System.Reflection.FieldInfo;
-                    if (fi != null) { try { v = fi.GetValue(bank); } catch { v = null; } }
-                }
-                var en = v as System.Collections.IEnumerable;
-                if (en == null) continue;
-
-                // 看第一个元素是否带 NetId
-                var enumerator = en.GetEnumerator();
-                try
-                {
-                    if (enumerator != null && enumerator.MoveNext())
-                    {
-                        var first = enumerator.Current;
-                        if (first != null)
-                        {
-                            var hasNetId =
-                                HarmonyLib.Traverse.Create(first).Property("NetId")?.GetValue() != null ||
-                                first.GetType().GetField("NetId", BF) != null ||
-                                first.GetType().GetProperty("NetId", BF) != null;
-                            if (hasNetId) return en;
-                        }
-                    }
-                }
-                finally
-                {
-                    var disp = enumerator as System.IDisposable;
-                    if (disp != null) disp.Dispose();
-                }
-            }
-            return null;
-        }
+        private static float? GetLengthSecRobust(object tagged, AudioClip clipIfKnown) =>
+            (tagged as TaggedClip)?.Length ?? clipIfKnown?.length;
     }
-
 }

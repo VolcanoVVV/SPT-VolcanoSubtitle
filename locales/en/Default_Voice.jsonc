@@ -1,6 +1,10 @@
 {
   // Global fallback voice lines.
   // If a character has no text for a voice line, one of the entries below is played at random.
+  "None": { "General": ["(Indistinct sound)"] },
+  "Mooing": { "General": ["(Mooing)"] },
+  "PhraseNone": { "General": ["(Indistinct sound)"] },
+  "MumblePhrase": { "General": ["(Mumbling)"] },
   "OnCough": { "General": ["(coughing)"] },
   "OnTearGasCough": { "General": ["(coughing)"] },
   "OnDeath": {
@@ -199,7 +203,7 @@
     "General": ["I'm pinned down!","They're firing at me!","They're suppressing me!"]
   },
   "OnEnemyShot": {
-    "General": ["Enemy spotted!","I see the enemy!","I've got eyes on him!","I see him!"]
+    "General": ["Target hit!", "He's hit!", "Direct hit!"]
   },
   "OnAgony":{
     "General":["(cries of agony)"]

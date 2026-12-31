@@ -193,10 +193,13 @@ namespace SubtitleSystem
 
             int key = anchor.Transform.GetInstanceID();
             World3DBubbleGroup group;
-            if (!_world3dBubbles.TryGetValue(key, out group) || group == null || !group.Anchor.Matches(anchor))
+            if (!_world3dBubbles.TryGetValue(key, out group) || group == null ||
+                !group.Anchor.Matches(anchor) || !UnityCompat.SameObject(group.Speaker, speaker))
             {
-                if (!ReserveWorld3DCharacterSlot(anchor)) return false;
+                // A reconnect can reuse a transform. Release the previous owner
+                // before checking capacity, so a full pool still accepts its replacement.
                 if (group != null) RecycleWorld3DGroup(key, group);
+                if (!ReserveWorld3DCharacterSlot(anchor)) return false;
                 group = new World3DBubbleGroup(speaker, anchor);
                 _world3dBubbles[key] = group;
             }

@@ -8,7 +8,15 @@
 
 在 SPT 中，把玩家、AI 和实验室广播的语音显示为字幕。角色说话时，模组按实际播放的录音查找本地台词，可显示为屏幕字幕、弹幕或头顶 3D 气泡。界面支持中、英、俄三种语言，逐句翻译的覆盖度随声线和语言而异。
 
-本分支的 **2.4.3** 适用于 SPT 4.1.7。GitHub 安装包的新配置默认使用英文，可在 F9 切换语言。
+## [2.4.4 · SPT 4.1.x 专用适配](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/tag/2.4.4-spt-4.1.x)
+
+[下载字幕本体 2.4.4](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/download/2.4.4-spt-4.1.x/VolcanoSubtitle-2.4.4-SPT-4.1.x.zip) · [下载可选 Fika 扩展 1.0.0](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/download/2.4.4-spt-4.1.x/VolcanoSubtitle-Fika-Addons-1.0.0-SPT-4.1.x.zip) · [SPT 5.0 下载页](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/tag/2.4.4)
+
+本次更新仅适用于 **SPT 4.1.x**（EFT 0.16.9.40743，Mono），本机验证基准为 SPT 4.1.7。新安装默认英文，按 F9 可切换。
+
+**单机只装本体。** 使用 Fika 2.4.x 的玩家可以在本体上加装 [Volcano's subtitle fika addons 1.0.0](docs/FIKA.md)。扩展区分 Boss 随从与玩家 Scav，观战时支持按摄像机距离过滤。安装 4.1 对应的两个包即可，5.0 的 DLL 无法混用。
+
+中、英、俄台词按 4.1 的录音编号补齐。每种语言核对了 16,107 个编号，新增文本尚未逐句听译校对。切换为俄语后，可为三个显示频道分别设置俄文字体。留空时沿用西文字体。
 
 ## 安装与第一次使用
 

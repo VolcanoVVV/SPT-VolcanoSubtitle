@@ -36,34 +36,19 @@ namespace Subtitle.Utils
             return null;
         }
 
-        // —— 本地玩家 GroupId 缓存：每条语音都会判定多次友军，避免反复 Singleton+反射 ——
-        private static IPlayer s_CachedMainPlayer;
-        private static string s_CachedMainGroupId;
+        // Keep the public entry point for extensions compiled against 2.4.3.
+        // Group membership is now read on demand, so no invalidation is needed.
+        public static void InvalidateMainPlayerCache() { }
 
-        // 对局结束（本地玩家注销）时调用，清空缓存
-        public static void InvalidateMainPlayerCache()
-        {
-            s_CachedMainPlayer = null;
-            s_CachedMainGroupId = null;
-        }
-
-        // ★ 友军判定：与本地玩家 GroupId 一致，且不是本地玩家本人
+        // Fika can assign GroupId after registration, even on a reused local
+        // player. Only human speakers need this check, so read the current group.
         public static bool IsFriendlyToMain(this IPlayer player)
         {
             try
             {
-                var main = GetMainPlayer();
-                if (player == null || main == null) return false;
-
-                // 本地玩家引用不变时直接复用缓存的 GroupId
-                if (!UnityCompat.SameObject(main, s_CachedMainPlayer))
-                {
-                    s_CachedMainPlayer = main;
-                    s_CachedMainGroupId = GetGroupIdSafe(main);
-                }
-
-                var mg = s_CachedMainGroupId;
-                return !string.IsNullOrEmpty(mg) && mg == GetGroupIdSafe(player) && !player.IsYourPlayer;
+                if (player == null || player.IsYourPlayer) return false;
+                var group = GetGroupIdSafe(GetMainPlayer());
+                return !string.IsNullOrEmpty(group) && group == GetGroupIdSafe(player);
             }
             catch { return false; }
         }

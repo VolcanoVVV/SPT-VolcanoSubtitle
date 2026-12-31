@@ -920,5 +920,48 @@
     "3": "I'm broke!",
     "4": "The fucking gun's broken!",
     "5": "I can't fucking shoot!"
+  },
+  "OnAgony": {
+    "0": "(Groaning in pain)",
+    "1": "(Groaning in pain)",
+    "2": "(Groaning in pain)",
+    "3": "(Groaning in pain)",
+    "4": "Oh, shit…"
+  },
+  "OnBeingHurt": {
+    "0": "(Cry of pain)",
+    "1": "(Cry of pain)",
+    "2": "(Cry of pain)",
+    "3": "(Cry of pain)",
+    "4": "(Cry of pain)",
+    "5": "(Cry of pain)",
+    "6": "(Cry of pain)",
+    "7": "(Cry of pain)",
+    "8": "(Cry of pain)",
+    "9": "(Cry of pain)",
+    "10": "(Cry of pain)",
+    "11": "(Cry of pain)",
+    "12": "(Cry of pain)",
+    "13": "(Cry of pain)",
+    "14": "(Cry of pain)",
+    "15": "(Cry of pain)",
+    "16": "Damn it!",
+    "17": "(Cry of pain)"
+  },
+  "OnBreath": {
+    "0": "(Heavy breathing)",
+    "1": "(Heavy breathing)",
+    "2": "(Heavy breathing)",
+    "3": "(Heavy breathing)"
+  },
+  "OnDeath": {
+    "0": "(Dying groan)",
+    "1": "(Dying groan)",
+    "2": "(Dying groan)",
+    "3": "(Dying groan)",
+    "4": "(Dying groan)",
+    "5": "(Dying groan)",
+    "6": "(Dying groan)",
+    "7": "(Dying groan)"
   }
 }

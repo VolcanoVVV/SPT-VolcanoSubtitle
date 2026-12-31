@@ -8,7 +8,15 @@
 
 Read player speech, AI dialogue, and Lab announcements in SPT. The mod matches each voice clip to a local dialogue table. Character lines can appear as screen subtitles, scrolling comments, or overhead 3D bubbles. The UI supports Chinese, English, and Russian. Dialogue coverage varies by language and voice bank.
 
-Version **2.4.3** for SPT 4.1.7 starts in English on a fresh installation. Change the language in F9.
+## [2.4.4 · SPT 4.1.x only](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/tag/2.4.4-spt-4.1.x)
+
+[Download the core 2.4.4](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/download/2.4.4-spt-4.1.x/VolcanoSubtitle-2.4.4-SPT-4.1.x.zip) · [Download the optional Fika add-on 1.0.0](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/download/2.4.4-spt-4.1.x/VolcanoSubtitle-Fika-Addons-1.0.0-SPT-4.1.x.zip) · [SPT 5.0 downloads](https://github.com/VolcanoVVV/SPT-VolcanoSubtitle/releases/tag/2.4.4)
+
+This update is for **SPT 4.1.x only** (EFT 0.16.9.40743, Mono). The local reference build is SPT 4.1.7. A fresh installation starts in English. Press F9 to switch languages.
+
+**Solo players only need the core.** Players on Fika 2.4.x can also install [Volcano's subtitle fika addons 1.0.0](docs/FIKA.md) to distinguish boss guards from player Scavs and follow the spectator camera. Use the 4.1 builds of both packages. The 5.0 DLLs are incompatible.
+
+Chinese, English and Russian captions were checked against 16,107 recording IDs per language. New lines still need a human review against the audio. With Russian selected, each channel has a separate Cyrillic font option. Leaving it blank keeps the Western font.
 
 ## Install and start
 
